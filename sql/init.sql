@@ -84,3 +84,22 @@ INSERT INTO app_config (key, value) VALUES ('purge_grace_period_days', '30');
 -- liste JSON (array de strings) encodée en TEXT ; configurable à chaud via
 -- GET/PUT /api/config/default_layers, sans redémarrage du backend.
 INSERT INTO app_config (key, value) VALUES ('default_layers', '["applicatif","infra","organisationnel","fonctionnel","metier"]');
+
+-- Outil d'ingestion avec binding (plan-mark4.md action 7) : stockage DÉDIÉ,
+-- hors du modèle dynamique (object/attribute/attribute_value/definition) -
+-- un binding n'est pas un objet métier et n'apparaît jamais dans Navigation.
+-- Table multi-ligne (contrairement à app_config, clé/valeur unique) : chaque
+-- binding a son propre cycle de vie CRUD (GET/POST/PUT/DELETE
+-- /api/ingestion/bindings, backend/routes/routes_ingestion.py).
+CREATE TABLE ingestion_binding (
+    id SERIAL PRIMARY KEY,
+    name TEXT NOT NULL,
+    target_meta_class TEXT NOT NULL,
+    target_class TEXT NOT NULL,
+    -- Liste JSON [{"source_field": str, "target_attribute": str}] : une
+    -- entrée par colonne CSV mappée vers un attribut de target_class.
+    -- source_field = nom de colonne attendu dans la ligne d'en-tête du CSV
+    -- uploadé à l'exécution (POST /api/ingestion/bindings/<id>/run).
+    mapping JSONB NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);

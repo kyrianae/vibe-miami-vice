@@ -840,3 +840,82 @@ de `purge_grace_period_days` ci-dessus :
   disponibles) et `ConfigurationPage.tsx` (`apiGetDefaultLayers`/
   `apiSetDefaultLayers`, lecture/édition de la liste, même union pour le
   registre de layers connus affiché à l'utilisateur).
+
+## 4.12 Outil d'ingestion avec binding (ajout 2026-11-30, `plan-mark4.md` action 7)
+
+Nouveau module `backend/routes/routes_ingestion.py` (blueprint
+`ingestion_bp`, enregistré dans `app.py`), CRUD sur la table dédiée
+`ingestion_binding` (§3.2nonies de [03-modele-donnees.md](03-modele-donnees.md))
++ exécution manuelle unique à la demande. **Les 5 routes** sont protégées
+par préfixe entier `/api/ingestion/` (`backend/auth/auth.py`,
+`_PROTECTED_PREFIXES`) — `401` systématique sans Bearer JWT valide, comme
+`/api/write/`/`/api/delete/` — **et** gardées dans le handler par le même
+mécanisme que `write_object` (`ctx.is_tenant_readonly` → `403`), y compris
+le `GET` liste (contrairement aux routes `/api/read/*`, ouvertes en lecture
+anonyme) : un binding n'est accessible à aucun rôle en lecture seule.
+
+**`GET /api/ingestion/bindings`** — liste tous les bindings, triés par
+`id`. Réponse : tableau d'objets `{id, name, target_meta_class,
+target_class, mapping, created_at}` (`created_at` en ISO 8601).
+
+**`POST /api/ingestion/bindings`** — crée un binding. Corps JSON `{name,
+target_meta_class, target_class, mapping}` ; `400` si un champ manque, si
+`name`/`target_meta_class`/`target_class` n'est pas une chaîne non vide, ou
+si `mapping` n'est pas une liste non vide d'objets `{source_field,
+target_attribute}` (chaînes non vides) — validation de **forme** uniquement,
+`target_meta_class`/`target_class`/`target_attribute` ne sont **jamais
+vérifiées contre le modèle réel** à la sauvegarde (seulement à l'exécution,
+voir `.../run` ci-dessous) : un binding incohérent avec le modèle courant
+reste sauvegardable sans erreur. Réponse `201` : `{"status":"ok","id": int}`.
+
+**`PUT /api/ingestion/bindings/<int:id>`** — met à jour un binding
+(remplacement complet des 4 champs, même validation de forme que `POST`).
+`404` si l'id n'existe pas.
+
+**`DELETE /api/ingestion/bindings/<int:id>`** — supprime un binding. `404`
+si l'id n'existe pas. Réponse `{"status":"ok","id": int}`.
+
+**`POST /api/ingestion/bindings/<int:id>/run`** — exécution **manuelle,
+unique, à la demande** (pas de scheduler/récurrence, hors scope) : upload
+`multipart/form-data`, champ `file` (CSV, validé par `validate_csv_content`,
+même fonction que l'attribut `csv`, §4.6 — extension `.csv` + contenu
+décodable UTF-8/latin-1). `404` si le binding n'existe pas.
+- La première ligne du CSV est l'**en-tête** (noms de colonnes = valeurs
+  `source_field` possibles du `mapping`) ; `400` si une colonne référencée
+  par le `mapping` est absente de l'en-tête (erreur de configuration,
+  globale à tout l'import, pas une erreur de ligne) ; `400` si le fichier
+  est vide (pas même d'en-tête).
+- Chaque ligne de **données** restante est transformée en un appel à
+  `create_or_update_object(ctx, conn, body)` (`backend/routes/
+  routes_write.py`) — **la même fonction Python** que celle appelée par
+  `POST /api/write/object` pour la création générique d'un objet (§4.3),
+  **sans round-trip HTTP interne** : `body = {"meta_class":
+  target_meta_class, "class": target_class, "attributes": {...}}`, les
+  attributs étant construits en résolvant chaque entrée du `mapping` contre
+  la colonne `source_field` correspondante de la ligne (colonne absente de
+  la ligne, ou valeur vide : attribut simplement omis de `attributes`, pas
+  une erreur — même sémantique que l'omission d'un attribut dans
+  `POST /api/write/object`, §4.3). Si plusieurs entrées du `mapping` ciblent
+  le même `target_attribute`, leurs valeurs CSV non vides sont agrégées en
+  liste (attribut multi-valué, déjà supporté par `create_or_update_object`,
+  §4.3) ; une seule entrée pour cet attribut conserve la valeur scalaire.
+  `create_or_update_object` ne commit/
+  rollback jamais lui-même (factorisé exprès pour ça) : c'est `run_binding`
+  qui committe après chaque ligne réussie, et **rollback puis continue**
+  après une ligne en échec (attribut non déclaré par le modèle, type
+  incompatible, contrainte regex, valeur `select` hors liste, etc. — toute
+  `abort()` levée par `create_or_update_object`/`_apply_attribute_diff` est
+  interceptée ici) — jamais d'abandon du lot entier pour une ligne fautive,
+  même esprit que `Promise.allSettled` (déjà en place côté frontend,
+  `DashboardPage.tsx`).
+- Convention `row` de la réponse : **1-based, en comptant uniquement les
+  lignes de DONNÉES** (l'en-tête n'est jamais comptée) — la première ligne
+  après l'en-tête est `row: 1`.
+- Réponse `200` (même en cas d'erreurs partielles, jamais un code d'erreur
+  HTTP global pour un échec de ligne) : `{"status":"ok", "created": int,
+  "errors": [{"row": int, "message": str}, ...]}`.
+
+Consommé côté frontend par `ConfigurationPage.tsx` (`apiListIngestionBindings`/
+`apiCreateIngestionBinding`/`apiUpdateIngestionBinding`/
+`apiDeleteIngestionBinding`/`apiRunIngestionBinding`, détail IHM : §6.17 de
+[05-frontend.md](05-frontend.md)).

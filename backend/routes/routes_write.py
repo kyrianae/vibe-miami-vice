@@ -63,144 +63,8 @@ def write_object():
 
     conn = app.get_db()
     try:
-        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur: # RealDictCursor pour la lecture
-            # Chercher la définition de la classe
-            cur.execute("SELECT data FROM definition WHERE meta_class = %s", (body["meta_class"],))
-            defn = cur.fetchone()
-
-            class_def = None
-            if defn:
-                for cls in defn["data"].get("classes", []):
-                    if cls["class"] == body["class"]:
-                        class_def = cls
-                        break
-
-        if defn is None or class_def is None:
-            abort(400, description=f"meta_class {body['meta_class']!r} / class {body['class']!r} non définie")
-
-        # RBAC multi-tenant : un tenant-admin ne peut écrire que dans les
-        # classes non taguées (globales) ou taguées pour l'un de ses tenants.
-        if ctx.is_tenant_admin:
-            class_tenants = (class_def or {}).get("tenants") or []
-            if class_tenants and not (set(class_tenants) & set(ctx.tenants)):
-                abort(403, description=f"Classe '{body['class']}' non autorisée pour votre tenant")
-
-        object_id = body.get("id")
-        existing_by_name = {}
-
-        with conn.cursor() as cur:
-            if object_id:
-                # UPDATE : vérifier que l'objet existe, sous verrou de ligne.
-                # FOR NO KEY UPDATE et non FOR UPDATE : la vérification FK de
-                # tout INSERT attribute_value(joint_id) prend un KEY SHARE sur
-                # la ligne object cible ; FOR UPDATE le bloque (deadlock si deux
-                # objets se référencent en croisé), NO KEY UPDATE le laisse passer
-                # tout en sérialisant deux écritures sur le même objet.
-                cur.execute("SELECT id, tenants, deleted_at FROM object WHERE id = %s FOR NO KEY UPDATE", (object_id,))
-                existing = cur.fetchone()
-                if not existing:
-                    abort(404, description=f"Objet {object_id} non trouvé")
-                if existing[2] is not None:
-                    abort(404, description=f"Objet {object_id} non trouvé")
-                existing_tenants = _tenants_db_to_list(existing[1])
-
-                if ctx.is_tenant_admin and existing_tenants and not (set(existing_tenants) & set(ctx.tenants)):
-                    abort(403, description="Objet hors de votre périmètre tenant")
-
-                object_tenants = _determine_object_tenants(ctx, body, existing_tenants)
-
-                # Mettre à jour meta_class, class et tenants
-                cur.execute(
-                    "UPDATE object SET meta_class = %s, class = %s, tenants = %s WHERE id = %s",
-                    (body["meta_class"], body["class"], _tenants_list_to_db(object_tenants), object_id)
-                )
-
-                # Historisation (plan-mark2.md action 6.0) : plus de
-                # delete-then-recreate. L'état actif actuel est chargé pour
-                # être diffé, attribut par attribut, contre le corps de la
-                # requête (voir _apply_attribute_diff) - une valeur active
-                # retrouvée telle quelle dans la requête n'est jamais
-                # touchée (ni fermée ni réinsérée), seules les valeurs
-                # effectivement différentes sont historisées.
-                existing_by_name = _load_active_attributes_by_name(conn, object_id)
-            else:
-                # CREATE
-                object_tenants = _determine_object_tenants(ctx, body, None)
-                cur.execute(
-                    "INSERT INTO object (meta_class, class, tenants) VALUES (%s, %s, %s) RETURNING id",
-                    (body["meta_class"], body["class"], _tenants_list_to_db(object_tenants))
-                )
-                object_id = cur.fetchone()[0]
-
-            attrs = body.get("attributes", {})
-            seen_attr_names = set()
-            all_classes = defn["data"].get("classes", [])
-            for attr_name, attr_value in attrs.items():
-                seen_attr_names.add(attr_name)
-
-                # Résolution deny-priority (plan-mark3.md action 21bis) :
-                # jamais la PREMIÈRE déclaration rencontrée du nom - si une
-                # quelconque déclaration de ce nom (attribut dupliqué dans la
-                # classe, ou classe elle-même dupliquée dans la meta-classe)
-                # est `secret`, c'est elle qui est utilisée, pour que
-                # _coerce_typed_value chiffre systématiquement la valeur
-                # plutôt que de risquer un stockage en clair (voir
-                # _resolve_attr_def, routes_read.py).
-                attr_def = _resolve_attr_def(all_classes, body["class"], attr_name)
-
-                if attr_def is None:
-                    abort(400, description=f"Attribut {attr_name!r} non déclaré dans le modèle de la classe {body['class']!r}")
-
-                # Types fichier (plan-mark3.md action 3) : jamais via ce
-                # endpoint JSON générique, pas d'encodage JSON fiable d'un
-                # pointeur "<version>:<nom>" côté client - seule la route
-                # dédiée POST /api/write/object/<id>/file/<attribute>
-                # (multipart, routes_files.py) construit ce pointeur après
-                # avoir réellement écrit le contenu via FileStorage.
-                if attr_def.get("type") in ("file", "image", "csv"):
-                    abort(400, description=f"Attribut {attr_name!r} (type {attr_def['type']}) : écriture réservée à POST /api/write/object/<id>/file/<attribute> (multipart)")
-
-                received_values = attr_value if isinstance(attr_value, list) else [attr_value]
-                _apply_attribute_diff(
-                    cur, object_id, attr_name, attr_def,
-                    existing_by_name.get(attr_name), received_values
-                )
-
-            # Attribut actif entier non repassé dans le corps de la requête
-            # (sémantique « remplacement complet », specifications.md §4.3) :
-            # fermeture de toutes ses valeurs actives, sans nouvelle
-            # insertion - l'attribut devient fermé, plus de version active.
-            #
-            # Exception volontaire pour le type "secret" (plan-mark3.md
-            # action 8, point non tranché par l'utilisateur - solution la
-            # plus sûre retenue à l'implémentation) : un champ secret laissé
-            # vide à l'édition (NavigationPage.tsx) n'envoie jamais sa clé
-            # dans "attributes" (même logique de omission que tout autre
-            # type vidé), mais contrairement aux autres types ceci ne doit
-            # JAMAIS fermer la valeur active - le frontend n'a par
-            # construction plus accès au texte en clair pour le resoumettre
-            # à l'identique (lecture générique masquée), et un oubli de
-            # ressaisie ne doit jamais effacer silencieusement un secret.
-            for attr_name, existing_attr in existing_by_name.items():
-                if attr_name in seen_attr_names:
-                    continue
-                # Résolution deny-priority (plan-mark3.md action 21bis,
-                # cohérent avec la boucle d'écriture ci-dessus) : un nom
-                # ambigu (secret quelque part parmi ses déclarations) ne doit
-                # jamais être traité comme un attribut scalaire ordinaire
-                # qu'une omission referme silencieusement.
-                omitted_attr_def = _resolve_attr_def(all_classes, body["class"], attr_name)
-                if omitted_attr_def and omitted_attr_def.get("type") == "secret":
-                    # Limite connue acceptée (pas à corriger ici) : aucune voie
-                    # n'existe pour fermer explicitement un secret actif via
-                    # l'API - une valeur vide serait chiffrée et stockée comme
-                    # valeur active normale, pas comme fermeture.
-                    continue
-                for ev in existing_attr["values"]:
-                    cur.execute("UPDATE attribute_value SET valid_to = now() WHERE id = %s", (ev["id"],))
-
+        object_id, action, object_tenants = create_or_update_object(ctx, conn, body)
         conn.commit()
-        action = "updated" if body.get("id") else "created"
         return jsonify({"status": "ok", "id": object_id, "action": action, "tenants": object_tenants}), 200 if action == "updated" else 201
     except psycopg2.errors.DeadlockDetected:
         conn.rollback()
@@ -208,6 +72,166 @@ def write_object():
     except Exception as e:
         conn.rollback()
         raise e
+
+
+def create_or_update_object(ctx, conn, body):
+    """Cœur de la création/mise à jour d'un objet avec ses attributs,
+    factorisé hors de write_object() (plan-mark4.md action 7) pour être
+    appelé directement par l'ingestion CSV (routes_ingestion.py) SANS
+    round-trip HTTP interne - seul chemin de création d'objet du modèle
+    dynamique, partagé par les deux appelants.
+
+    `body` : dict avec 'meta_class', 'class', 'attributes' (optionnel) et,
+    pour une mise à jour, 'id'. Même forme que le corps JSON de
+    write_object. Ne commit/rollback JAMAIS la transaction (laissé à
+    l'appelant : write_object pour une seule requête HTTP, l'ingestion CSV
+    pour committer/rollback ligne par ligne sans qu'une ligne en échec
+    n'annule les lignes déjà créées). Peut lever abort() (werkzeug
+    HTTPException), comme le reste de ce module - à catcher par l'appelant
+    s'il veut convertir un échec en simple ligne de rapport plutôt qu'en
+    réponse HTTP (cf. _run_binding, routes_ingestion.py).
+
+    Retourne (object_id, action, object_tenants) où action = "created" ou
+    "updated" selon la présence de body.get("id").
+    """
+    with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur: # RealDictCursor pour la lecture
+        # Chercher la définition de la classe
+        cur.execute("SELECT data FROM definition WHERE meta_class = %s", (body["meta_class"],))
+        defn = cur.fetchone()
+
+        class_def = None
+        if defn:
+            for cls in defn["data"].get("classes", []):
+                if cls["class"] == body["class"]:
+                    class_def = cls
+                    break
+
+    if defn is None or class_def is None:
+        abort(400, description=f"meta_class {body['meta_class']!r} / class {body['class']!r} non définie")
+
+    # RBAC multi-tenant : un tenant-admin ne peut écrire que dans les
+    # classes non taguées (globales) ou taguées pour l'un de ses tenants.
+    if ctx.is_tenant_admin:
+        class_tenants = (class_def or {}).get("tenants") or []
+        if class_tenants and not (set(class_tenants) & set(ctx.tenants)):
+            abort(403, description=f"Classe '{body['class']}' non autorisée pour votre tenant")
+
+    object_id = body.get("id")
+    existing_by_name = {}
+
+    with conn.cursor() as cur:
+        if object_id:
+            # UPDATE : vérifier que l'objet existe, sous verrou de ligne.
+            # FOR NO KEY UPDATE et non FOR UPDATE : la vérification FK de
+            # tout INSERT attribute_value(joint_id) prend un KEY SHARE sur
+            # la ligne object cible ; FOR UPDATE le bloque (deadlock si deux
+            # objets se référencent en croisé), NO KEY UPDATE le laisse passer
+            # tout en sérialisant deux écritures sur le même objet.
+            cur.execute("SELECT id, tenants, deleted_at FROM object WHERE id = %s FOR NO KEY UPDATE", (object_id,))
+            existing = cur.fetchone()
+            if not existing:
+                abort(404, description=f"Objet {object_id} non trouvé")
+            if existing[2] is not None:
+                abort(404, description=f"Objet {object_id} non trouvé")
+            existing_tenants = _tenants_db_to_list(existing[1])
+
+            if ctx.is_tenant_admin and existing_tenants and not (set(existing_tenants) & set(ctx.tenants)):
+                abort(403, description="Objet hors de votre périmètre tenant")
+
+            object_tenants = _determine_object_tenants(ctx, body, existing_tenants)
+
+            # Mettre à jour meta_class, class et tenants
+            cur.execute(
+                "UPDATE object SET meta_class = %s, class = %s, tenants = %s WHERE id = %s",
+                (body["meta_class"], body["class"], _tenants_list_to_db(object_tenants), object_id)
+            )
+
+            # Historisation (plan-mark2.md action 6.0) : plus de
+            # delete-then-recreate. L'état actif actuel est chargé pour
+            # être diffé, attribut par attribut, contre le corps de la
+            # requête (voir _apply_attribute_diff) - une valeur active
+            # retrouvée telle quelle dans la requête n'est jamais
+            # touchée (ni fermée ni réinsérée), seules les valeurs
+            # effectivement différentes sont historisées.
+            existing_by_name = _load_active_attributes_by_name(conn, object_id)
+        else:
+            # CREATE
+            object_tenants = _determine_object_tenants(ctx, body, None)
+            cur.execute(
+                "INSERT INTO object (meta_class, class, tenants) VALUES (%s, %s, %s) RETURNING id",
+                (body["meta_class"], body["class"], _tenants_list_to_db(object_tenants))
+            )
+            object_id = cur.fetchone()[0]
+
+        attrs = body.get("attributes", {})
+        seen_attr_names = set()
+        all_classes = defn["data"].get("classes", [])
+        for attr_name, attr_value in attrs.items():
+            seen_attr_names.add(attr_name)
+
+            # Résolution deny-priority (plan-mark3.md action 21bis) :
+            # jamais la PREMIÈRE déclaration rencontrée du nom - si une
+            # quelconque déclaration de ce nom (attribut dupliqué dans la
+            # classe, ou classe elle-même dupliquée dans la meta-classe)
+            # est `secret`, c'est elle qui est utilisée, pour que
+            # _coerce_typed_value chiffre systématiquement la valeur
+            # plutôt que de risquer un stockage en clair (voir
+            # _resolve_attr_def, routes_read.py).
+            attr_def = _resolve_attr_def(all_classes, body["class"], attr_name)
+
+            if attr_def is None:
+                abort(400, description=f"Attribut {attr_name!r} non déclaré dans le modèle de la classe {body['class']!r}")
+
+            # Types fichier (plan-mark3.md action 3) : jamais via ce
+            # endpoint JSON générique, pas d'encodage JSON fiable d'un
+            # pointeur "<version>:<nom>" côté client - seule la route
+            # dédiée POST /api/write/object/<id>/file/<attribute>
+            # (multipart, routes_files.py) construit ce pointeur après
+            # avoir réellement écrit le contenu via FileStorage.
+            if attr_def.get("type") in ("file", "image", "csv"):
+                abort(400, description=f"Attribut {attr_name!r} (type {attr_def['type']}) : écriture réservée à POST /api/write/object/<id>/file/<attribute> (multipart)")
+
+            received_values = attr_value if isinstance(attr_value, list) else [attr_value]
+            _apply_attribute_diff(
+                cur, object_id, attr_name, attr_def,
+                existing_by_name.get(attr_name), received_values
+            )
+
+        # Attribut actif entier non repassé dans le corps de la requête
+        # (sémantique « remplacement complet », specifications.md §4.3) :
+        # fermeture de toutes ses valeurs actives, sans nouvelle
+        # insertion - l'attribut devient fermé, plus de version active.
+        #
+        # Exception volontaire pour le type "secret" (plan-mark3.md
+        # action 8, point non tranché par l'utilisateur - solution la
+        # plus sûre retenue à l'implémentation) : un champ secret laissé
+        # vide à l'édition (NavigationPage.tsx) n'envoie jamais sa clé
+        # dans "attributes" (même logique de omission que tout autre
+        # type vidé), mais contrairement aux autres types ceci ne doit
+        # JAMAIS fermer la valeur active - le frontend n'a par
+        # construction plus accès au texte en clair pour le resoumettre
+        # à l'identique (lecture générique masquée), et un oubli de
+        # ressaisie ne doit jamais effacer silencieusement un secret.
+        for attr_name, existing_attr in existing_by_name.items():
+            if attr_name in seen_attr_names:
+                continue
+            # Résolution deny-priority (plan-mark3.md action 21bis,
+            # cohérent avec la boucle d'écriture ci-dessus) : un nom
+            # ambigu (secret quelque part parmi ses déclarations) ne doit
+            # jamais être traité comme un attribut scalaire ordinaire
+            # qu'une omission referme silencieusement.
+            omitted_attr_def = _resolve_attr_def(all_classes, body["class"], attr_name)
+            if omitted_attr_def and omitted_attr_def.get("type") == "secret":
+                # Limite connue acceptée (pas à corriger ici) : aucune voie
+                # n'existe pour fermer explicitement un secret actif via
+                # l'API - une valeur vide serait chiffrée et stockée comme
+                # valeur active normale, pas comme fermeture.
+                continue
+            for ev in existing_attr["values"]:
+                cur.execute("UPDATE attribute_value SET valid_to = now() WHERE id = %s", (ev["id"],))
+
+    action = "updated" if body.get("id") else "created"
+    return object_id, action, object_tenants
 
 
 def _cleanup_saved_files(storage, saved_files):

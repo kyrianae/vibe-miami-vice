@@ -17,5 +17,5 @@
 | 4 | Champ conditionnel (affichage indexé sur une autre valeur/calcul) | ✅ fait |
 | 5 | Révélation d'un secret (bouton œil) + permissions de visibilité | 🔷 conçu, en attente (conflit fichier avec #4, puis #7) |
 | 6 | Sélection en cascade Salle → Bâtiment → Étage | ✅ fait |
-| 7 | Outil d'ingestion avec binding (reporté de Mark 3 action 11) | 🔷 conçu, en attente (conflit fichier avec #5) |
+| 7 | Outil d'ingestion avec binding (reporté de Mark 3 action 11) | ✅ fait |
 | 8 | Investiguer l'auto-expand de NavigationPage.tsx sur grosse meta-classe | ⬜ à faire |

@@ -65,7 +65,12 @@ def get_jwk_client():
 # (routes_admin.py set_default_layers) : donc 403 sans token/droit, pas
 # 401. Différence assumée vis-à-vis de purge_grace_period_days, pas un
 # oubli.
-_PROTECTED_PREFIXES = ("/api/write/", "/api/delete/")
+# /api/ingestion/ (plan-mark4.md action 7) : les 4 routes CRUD ET la route
+# d'exécution (.../run) sont TOUTES réservées aux rôles autorisés à écrire
+# (même garde ctx.is_tenant_readonly que write_object, y compris le GET liste
+# - cf. routes_ingestion.py), contrairement à /api/read/* - protégée par
+# préfixe entier comme /api/write/ ci-dessus (401 systématique sans token).
+_PROTECTED_PREFIXES = ("/api/write/", "/api/delete/", "/api/ingestion/")
 _PROTECTED_EXACT_PATHS = ("/api/init", "/api/purge", "/api/config/purge_grace_period_days")
 
 # Route de lecture ciblée réservée global-admin strict (plan-mark3.md

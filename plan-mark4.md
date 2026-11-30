@@ -1049,9 +1049,10 @@
   potentiellement aussi visé par la nouvelle IHM d'administration des
   règles de permission de l'action 5 — ne pas dispatcher les workers des
   actions 5 et 7 en parallèle sur ce même fichier ; séquencer.
-- **Statut** : ✅ conçu, prêt à implémenter (en attente de la fin des
-  actions 4 et 5 avant dispatch, cf. conflits de fichier ci-dessus et
-  dans l'action 5).
+- **Statut** : ✅ fait (implémenté le 2026-11-30, 2 itérations :
+  correction validation CRUD target_meta_class/target_class [400 au
+  lieu de 500] + correction agrégation multi-mapping vers un même
+  target_attribute ; testeur/testeur-global OK).
 
 ## 8. [Dette technique / bug potentiel] Investiguer l'auto-expand de `NavigationPage.tsx` sur une meta-classe à fort volume
 

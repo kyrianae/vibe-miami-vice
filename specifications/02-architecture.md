@@ -47,7 +47,8 @@ dépendance d'ordre vis-à-vis de `before_request`, qui s'applique à toutes
 les routes quel que soit l'ordre d'enregistrement) :
 `routes_read.read_bp`, `routes_write.write_bp`, `routes_init.init_bp`,
 `routes_admin.admin_bp`, `routes_files.files_bp` (24 routes applicatives au
-total, action 12).
+total, action 12 ; voir plus bas pour les Blueprints ajoutés depuis,
+`routes_search.search_bp` et `routes_ingestion.ingestion_bp`).
 
 Depuis `plan-mark3.md` action 12 (2026-11-22), `backend/` **n'est plus
 plat** : les modules ci-dessus (hors `app.py`) sont répartis en 5 packages
@@ -82,9 +83,14 @@ Python (déplacement mécanique, aucun changement de comportement) :
   [04-api-backend.md](04-api-backend.md)), `routes_search.py` (Blueprint
   `search_bp`, ajouté `plan-mark3.md` action 21, `GET /api/search` —
   recherche globale toutes classes/meta-classes confondues, détail
-  complet : §4.10 de [04-api-backend.md](04-api-backend.md)) — 6
+  complet : §4.10 de [04-api-backend.md](04-api-backend.md)),
+  `routes_ingestion.py` (Blueprint `ingestion_bp`, ajouté `plan-mark4.md`
+  action 7, CRUD `/api/ingestion/bindings` + exécution `.../run` — outil
+  d'ingestion CSV avec binding, détail complet : §4.12 de
+  [04-api-backend.md](04-api-backend.md) et §3.2nonies de
+  [03-modele-donnees.md](03-modele-donnees.md)) — 7
   Blueprints enregistrés dans `app.py` depuis cette action (5 avant,
-  action 12).
+  action 12 ; 6 depuis l'action 21).
 - `backend/tests/` : les 11 fichiers `test_*.py` (invocation :
   `SCHEMA_PATH=<chemin absolu>/model/schema.json pytest backend/tests/ -v`
   depuis la racine du dépôt — le chemin a changé par rapport à l'ancienne

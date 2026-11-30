@@ -204,3 +204,18 @@ tous les points de code qui résolvent un attribut par nom (chiffrement,
 masquage en lecture, routes dédiées). Ferme une fuite potentielle de secret
 en clair découverte en revue croisée. Détail technique :
 [04-api-backend.md](04-api-backend.md) §4.4/§4.7/§4.9.
+
+### 1.1.16 Outil d'ingestion avec binding
+
+Permet de définir un *binding* (nom, meta-classe/classe cible, mapping de
+colonnes CSV vers des attributs) et de l'exécuter manuellement, à la
+demande, sur un fichier CSV uploadé : une ligne de données = une tentative
+de création d'un objet de la classe cible, via la même fonction de création
+d'objet que l'API générique. Une ligne en échec (attribut inconnu, valeur
+non convertible...) est reportée sans bloquer le reste de l'import. Stockage
+dédié (`ingestion_binding`), hors du modèle dynamique — un binding n'est pas
+un objet métier, il n'apparaît jamais dans Navigation. Pas de scheduler/
+récurrence (exécution unique à la demande uniquement). Détail technique :
+[03-modele-donnees.md](03-modele-donnees.md) §3.2nonies,
+[04-api-backend.md](04-api-backend.md) §4.12,
+[05-frontend.md](05-frontend.md) §6.17.

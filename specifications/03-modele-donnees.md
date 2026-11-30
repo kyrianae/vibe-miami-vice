@@ -391,6 +391,39 @@ seulement si `type = "x"`), sans dupliquer la classe en sous-classes.
   risque de perte silencieuse à la ré-sauvegarde d'une classe : §6.16 de
   [05-frontend.md](05-frontend.md).
 
+## 3.2nonies Extensions Mark 4 (suite) : outil d'ingestion avec binding — table dédiée `ingestion_binding` (ajout 2026-11-30, action 7)
+
+**Nouvelle table SQL dédiée `ingestion_binding`** (`sql/init.sql`), HORS du
+modèle dynamique (`object`/`attribute`/`attribute_value`/`definition`) : un
+binding n'est **pas un objet métier**, il n'apparaît jamais dans Navigation,
+sur le même principe que `app_config` (configuration applicative, §3.4
+ci-dessous) mais en table dédiée multi-ligne (pas une clé `app_config`) —
+chaque binding a son propre cycle de vie CRUD (`GET`/`POST`/`PUT`/`DELETE
+/api/ingestion/bindings`, détail complet §4.12 de
+[04-api-backend.md](04-api-backend.md)).
+
+- `id` SERIAL PK, `name` TEXT NOT NULL, `target_meta_class` TEXT NOT NULL,
+  `target_class` TEXT NOT NULL (meta-classe/classe cible de l'objet créé à
+  chaque ligne de CSV importée), `mapping` JSONB NOT NULL, `created_at`
+  TIMESTAMPTZ NOT NULL DEFAULT now().
+- `mapping` : liste d'objets `{"source_field": str, "target_attribute": str}`
+  — `source_field` = nom de colonne attendu dans la ligne d'en-tête du CSV
+  uploadé à l'exécution, `target_attribute` = nom d'attribut de
+  `target_class` (résolu/validé au moment de l'exécution via la même
+  résolution d'attribut que l'écriture générique, pas au moment de la
+  sauvegarde du binding — un binding référençant un attribut qui n'existe
+  plus/pas encore reste sauvegardable, l'échec ne survient qu'à l'exécution,
+  ligne par ligne, cf. §4.12).
+- Exécution **manuelle, unique, à la demande** (pas de scheduler/récurrence,
+  hors scope) : une ligne CSV en échec (attribut non déclaré, conversion de
+  type impossible...) est capturée et reportée, le reste de l'import
+  continue — jamais d'abandon du lot entier pour une ligne fautive (même
+  esprit que `Promise.allSettled`, déjà en place dans `DashboardPage.tsx`).
+- Aucune contrainte FK vers `definition`/`object` : `target_meta_class`/
+  `target_class` ne sont jamais vérifiées à la sauvegarde du binding, la
+  cohérence au modèle n'est vérifiée qu'à l'exécution (même philosophie que
+  `definition.data`, non contraint par FK non plus, §3.4).
+
 ## 3.3 Fichiers de modèle fournis
 
 **`model/organisation.json`** — meta-classe `organisation` (action 17,
@@ -555,6 +588,10 @@ attribute_value(id SERIAL PK, attribute_id INT NOT NULL REFERENCES attribute(id)
                  CHECK (exactement une des 4 colonnes de valeur est non-NULL))
 
 definition(id SERIAL PK, meta_class TEXT NOT NULL UNIQUE, data JSONB NOT NULL)
+
+ingestion_binding(id SERIAL PK, name TEXT NOT NULL, target_meta_class TEXT NOT NULL,
+                   target_class TEXT NOT NULL, mapping JSONB NOT NULL,
+                   created_at TIMESTAMPTZ NOT NULL DEFAULT now())
 ```
 
 Points clés :

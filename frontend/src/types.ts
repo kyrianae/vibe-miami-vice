@@ -228,3 +228,25 @@ export interface SearchResponse {
   truncated: boolean;
   fuzzy_suggestions: string[];
 }
+
+// Outil d'ingestion avec binding (plan-mark4.md action 7) : une paire
+// colonne source (en-tête CSV) -> attribut cible, élément de
+// `IngestionBinding.mapping`.
+export interface FieldMapping {
+  source_field: string;
+  target_attribute: string;
+}
+
+// Binding d'ingestion (plan-mark4.md action 7) : stockage DÉDIÉ
+// (`ingestion_binding`, table SQL hors du modèle dynamique), géré via
+// GET/POST/PUT/DELETE /api/ingestion/bindings - pas un objet métier, jamais
+// visible dans Navigation. `created_at` au format ISO 8601 (identique à
+// SearchResultRow/ObjectDetail - stringifié côté backend).
+export interface IngestionBinding {
+  id: number;
+  name: string;
+  target_meta_class: string;
+  target_class: string;
+  mapping: FieldMapping[];
+  created_at: string;
+}

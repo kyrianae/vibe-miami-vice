@@ -177,6 +177,10 @@ dépliables par groupe.
   deux derniers n'étaient des gardes **que** backend (`409`) jusqu'ici.
   Contrôle réel de tous ces cas côté backend dans tous les cas
   (`routes_write.py`), ces validations frontend ne sont qu'une garde UX.
+- Section « Ingestion » (ajout 2026-11-30, `plan-mark4.md` action 7),
+  indépendante de l'éditeur de schéma ci-dessus (pas liée à la meta-classe
+  sélectionnée) : liste des bindings + formulaire création/édition + bouton
+  d'exécution par binding — détail complet : §6.17.
 
 ## 6.4 Page Diagramme (`pages/DiagramPage.tsx`)
 
@@ -955,3 +959,66 @@ parser d'expression arithmétique.
     (qui porte sur les endroits qui itèrent les attributs d'une classe
     pour construire un rendu), mais signalé comme fuite d'affichage
     possible d'une valeur par ailleurs masquée dans les autres vues.
+
+## 6.17 Section Ingestion (`pages/ConfigurationPage.tsx`, ajout 2026-11-30, `plan-mark4.md` action 7)
+
+Nouvelle section « Ingestion » dans `ConfigurationPage.tsx` (pas une page
+Navigation séparée : les bindings ne sont pas des objets métier, cf. §3.2nonies
+de [03-modele-donnees.md](03-modele-donnees.md)), indépendante de l'éditeur
+de schéma de la même page (§6.3) — chargée une seule fois au montage, pas
+liée à `selectedMetaClass`.
+
+- **Types** (`types.ts`) : `FieldMapping` `{source_field, target_attribute}`
+  et `IngestionBinding` `{id, name, target_meta_class, target_class,
+  mapping: FieldMapping[], created_at}`.
+- **Client API** (`api.ts`) : `apiListIngestionBindings`/
+  `apiCreateIngestionBinding`/`apiUpdateIngestionBinding`/
+  `apiDeleteIngestionBinding` (JSON, `fetchJsonAuth`, même pattern que
+  `apiWriteMetaClass`) et `apiRunIngestionBinding(id, file)` (multipart,
+  champ `file`, même pattern bas niveau `fetch` + `FormData` que
+  `apiWriteObjectFile`/`apiWriteObjectCreateMultipart` — pas de wrapper
+  `fetchJson` générique, qui ne sait pas poser un `Content-Type`
+  `multipart/form-data` avec boundary).
+- **Liste des bindings existants** : nom, badges meta-classe/classe cible
+  (mêmes classes CSS `badge-meta`/`badge-class` que le reste de l'IHM) et
+  résumé textuel du mapping (`source → cible`, une ligne par paire).
+- **Formulaire création/édition** : nom (texte libre), sélecteur
+  meta-classe/classe cible — **même pattern à deux `<select>` en cascade**
+  (meta-classe puis classe, la seconde liste filtrée sur la première) que
+  la modale de création d'objet de `NavigationPage.tsx`
+  (`newMetaClass`/`newClass`), réutilisé tel quel plutôt qu'un nouveau
+  composant dédié ; source de la liste : `allClasses` (`apiReadClasses()`,
+  déjà chargé par la page pour l'éditeur de schéma, §6.3).
+- **Éditeur de paires source ↔ attribut** : tableau de lignes (deux champs
+  texte — colonne CSV source, attribut cible — + bouton « Retirer » par
+  ligne, toujours au moins 1 ligne, même esprit minimal que décrit dans la
+  conception §10.13/action 7) et bouton « + Ajouter une paire » — PAS
+  l'éditeur de « chips » de la cascade `joint-1-1` (§6.10bis) : ce dernier
+  gère une liste ORDONNÉE à un seul champ par entrée (noms d'attributs à
+  remonter), alors qu'un mapping d'ingestion est une liste de PAIRES
+  non ordonnées (deux champs par ligne) — forme différente, pattern non
+  réutilisable tel quel, d'où le tableau de lignes simple choisi ici.
+  Nettoyage avant envoi (`handleSaveBinding`) : lignes avec `source_field`/
+  `target_attribute` vide (après `trim()`) silencieusement filtrées, erreur
+  bloquante (toast) si le mapping nettoyé est vide.
+- **Exécution** : bouton « Exécuter (CSV) » par binding, habillé en
+  `<label>` cliquable dissimulant un `<input type="file" accept=".csv">`
+  caché (évite un second clic de confirmation) — sélection d'un fichier
+  déclenche immédiatement `apiRunIngestionBinding(binding.id, file)`.
+  Pendant l'appel : bouton désactivé, libellé « Import en cours... ».
+  Résultat affiché **par binding** (pas un état global) : nombre d'objets
+  créés + liste des lignes en erreur (`Ligne <row> : <message>`), ainsi
+  qu'un toast de résumé (succès si 0 erreur, sinon erreur) — cohérent avec
+  le pattern toast déjà en place pour toutes les autres actions de cette
+  page (`addToast`).
+- **Pas de validation de forme du mapping contre le modèle réel** côté
+  frontend à la sauvegarde (symétrique du choix backend, §4.12) : le
+  sélecteur meta-classe/classe garantit une cible existante au moment de la
+  saisie, mais `target_attribute` reste un champ texte libre, jamais
+  vérifié contre les attributs réels de la classe cible (pas de dropdown
+  d'attributs) — un nom d'attribut invalide n'échoue qu'à l'exécution,
+  ligne par ligne (reporté dans `errors`, pas un blocage de sauvegarde du
+  binding). Limite connue assumée, pas traitée ici : une amélioration future
+  pourrait proposer un dropdown d'attributs réels de `target_class`
+  (`allClasses.find(...).attributes`) au lieu d'un champ texte libre pour
+  `target_attribute`.

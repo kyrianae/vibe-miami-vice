@@ -6,6 +6,8 @@ import type {
   ObjectDetail,
   LogoEntry,
   SearchResponse,
+  IngestionBinding,
+  FieldMapping,
 } from './types';
 
 const BASE = '/api';
@@ -285,6 +287,60 @@ export const apiSetDefaultLayers = (layers: string[]) =>
       body: JSON.stringify({ value: layers }),
     }
   );
+
+// Ingestion avec binding (plan-mark4.md action 7) : CRUD sur
+// `ingestion_binding` (stockage dédié, hors modèle dynamique) + exécution
+// manuelle (`run`, upload CSV multipart, champ 'file'). Réservé aux rôles
+// autorisés à écrire côté backend (même garde que apiWriteObject).
+export const apiListIngestionBindings = () =>
+  fetchJsonAuth<IngestionBinding[]>(`${BASE}/ingestion/bindings`);
+
+export const apiCreateIngestionBinding = (data: { name: string; target_meta_class: string; target_class: string; mapping: FieldMapping[] }) =>
+  fetchJsonAuth<{ status: string; id: number }>(
+    `${BASE}/ingestion/bindings`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data),
+    }
+  );
+
+export const apiUpdateIngestionBinding = (id: number, data: { name: string; target_meta_class: string; target_class: string; mapping: FieldMapping[] }) =>
+  fetchJsonAuth<{ status: string; id: number }>(
+    `${BASE}/ingestion/bindings/${id}`,
+    {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data),
+    }
+  );
+
+export const apiDeleteIngestionBinding = (id: number) =>
+  fetchJsonAuth<{ status: string; id: number }>(
+    `${BASE}/ingestion/bindings/${id}`,
+    { method: 'DELETE' }
+  );
+
+// Exécution manuelle unique à la demande : une ligne CSV en échec est
+// reportée dans `errors` (row = numéro de ligne de DONNÉES, 1-based, hors
+// en-tête) sans jamais abandonner le reste de l'import.
+export const apiRunIngestionBinding = async (id: number, file: File) => {
+  const token = getAuthToken();
+  const headers = new Headers();
+  if (token) headers.set('Authorization', `Bearer ${token}`);
+  const formData = new FormData();
+  formData.append('file', file);
+  const res = await fetch(`${BASE}/ingestion/bindings/${id}/run`, {
+    method: 'POST',
+    headers,
+    body: formData,
+  });
+  if (!res.ok) {
+    const body = await res.text();
+    throw new Error(`${res.status}: ${body}`);
+  }
+  return res.json() as Promise<{ status: string; created: number; errors: { row: number; message: string }[] }>;
+};
 
 // Auth - login direct Keycloak (Resource Owner Password Credentials)
 // Appel direct au navigateur vers Keycloak (port 8080 publié sur l'hôte),

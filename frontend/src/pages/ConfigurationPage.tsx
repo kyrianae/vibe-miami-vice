@@ -3,8 +3,10 @@ import {
   apiReadMetaClass, apiWriteMetaClass, apiInit, apiReadClasses,
   apiGetPurgeGracePeriod, apiSetPurgeGracePeriod,
   apiGetDefaultLayers, apiSetDefaultLayers,
+  apiListIngestionBindings, apiCreateIngestionBinding, apiUpdateIngestionBinding,
+  apiDeleteIngestionBinding, apiRunIngestionBinding,
 } from '../api';
-import type { MetaClassDefinition, ClassDefinition, AttributeDefinition, ClassInfo } from '../types';
+import type { MetaClassDefinition, ClassDefinition, AttributeDefinition, ClassInfo, IngestionBinding, FieldMapping } from '../types';
 import type { AuthInfo } from '../auth';
 import { CLASS_ICONS, classIconDataUri } from '../classIcons';
 
@@ -54,6 +56,119 @@ export default function ConfigurationPage({ selectedMetaClass, authInfo }: Confi
   const [defaultLayersStored, setDefaultLayersStored] = useState<string[]>([]);
   const [defaultLayersDraft, setDefaultLayersDraft] = useState<string>('');
   const [defaultLayersSaving, setDefaultLayersSaving] = useState(false);
+
+  // Outil d'ingestion avec binding (plan-mark4.md action 7) : stockage
+  // dédié, hors du modèle dynamique - liste chargée indépendamment de
+  // selectedMetaClass. emptyBindingForm() sert à la fois à l'initialisation
+  // et à la réinitialisation après création/annulation d'édition.
+  const [ingestionBindings, setIngestionBindings] = useState<IngestionBinding[]>([]);
+  const [bindingForm, setBindingForm] = useState<{ id: number | null; name: string; target_meta_class: string; target_class: string; mapping: FieldMapping[] }>(
+    { id: null, name: '', target_meta_class: '', target_class: '', mapping: [{ source_field: '', target_attribute: '' }] }
+  );
+  const [bindingSaving, setBindingSaving] = useState(false);
+  const [bindingRunResults, setBindingRunResults] = useState<Record<number, { created: number; errors: { row: number; message: string }[] } | 'loading'>>({});
+
+  const reloadIngestionBindings = useCallback(() => {
+    apiListIngestionBindings().then(setIngestionBindings).catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    reloadIngestionBindings();
+  }, [reloadIngestionBindings]);
+
+  const emptyBindingForm = () => ({
+    id: null, name: '', target_meta_class: '', target_class: '',
+    mapping: [{ source_field: '', target_attribute: '' }] as FieldMapping[],
+  });
+
+  const startEditBinding = (b: IngestionBinding) => {
+    setBindingForm({
+      id: b.id, name: b.name, target_meta_class: b.target_meta_class, target_class: b.target_class,
+      mapping: b.mapping.length > 0 ? b.mapping : [{ source_field: '', target_attribute: '' }],
+    });
+  };
+
+  const updateMappingRow = (idx: number, patch: Partial<FieldMapping>) => {
+    setBindingForm((prev) => ({
+      ...prev,
+      mapping: prev.mapping.map((m, i) => i === idx ? { ...m, ...patch } : m),
+    }));
+  };
+
+  const addMappingRow = () => {
+    setBindingForm((prev) => ({ ...prev, mapping: [...prev.mapping, { source_field: '', target_attribute: '' }] }));
+  };
+
+  const removeMappingRow = (idx: number) => {
+    setBindingForm((prev) => {
+      if (prev.mapping.length <= 1) return prev;
+      return { ...prev, mapping: prev.mapping.filter((_, i) => i !== idx) };
+    });
+  };
+
+  const handleSaveBinding = async () => {
+    const name = bindingForm.name.trim();
+    if (!name) { addToast('error', 'Le nom du binding est requis'); return; }
+    if (!bindingForm.target_meta_class || !bindingForm.target_class) {
+      addToast('error', 'Meta-classe et classe cible requises'); return;
+    }
+    const cleanMapping = bindingForm.mapping
+      .map((m) => ({ source_field: m.source_field.trim(), target_attribute: m.target_attribute.trim() }))
+      .filter((m) => m.source_field && m.target_attribute);
+    if (cleanMapping.length === 0) {
+      addToast('error', 'Au moins une paire colonne source / attribut cible requise'); return;
+    }
+    const payload = {
+      name,
+      target_meta_class: bindingForm.target_meta_class,
+      target_class: bindingForm.target_class,
+      mapping: cleanMapping,
+    };
+    setBindingSaving(true);
+    try {
+      if (bindingForm.id != null) {
+        await apiUpdateIngestionBinding(bindingForm.id, payload);
+        addToast('success', `Binding "${name}" mis à jour`);
+      } else {
+        await apiCreateIngestionBinding(payload);
+        addToast('success', `Binding "${name}" créé`);
+      }
+      setBindingForm(emptyBindingForm());
+      reloadIngestionBindings();
+    } catch (e: unknown) {
+      addToast('error', e instanceof Error ? e.message : 'Erreur');
+    } finally {
+      setBindingSaving(false);
+    }
+  };
+
+  const handleDeleteBinding = async (b: IngestionBinding) => {
+    try {
+      await apiDeleteIngestionBinding(b.id);
+      addToast('success', `Binding "${b.name}" supprimé`);
+      if (bindingForm.id === b.id) setBindingForm(emptyBindingForm());
+      reloadIngestionBindings();
+    } catch (e: unknown) {
+      addToast('error', e instanceof Error ? e.message : 'Erreur');
+    }
+  };
+
+  const handleRunBinding = async (b: IngestionBinding, file: File) => {
+    setBindingRunResults((prev) => ({ ...prev, [b.id]: 'loading' }));
+    try {
+      const res = await apiRunIngestionBinding(b.id, file);
+      setBindingRunResults((prev) => ({ ...prev, [b.id]: { created: res.created, errors: res.errors } }));
+      addToast(res.errors.length > 0 ? 'error' : 'success',
+        `Import "${b.name}" : ${res.created} objet(s) créé(s), ${res.errors.length} erreur(s)`);
+    } catch (e: unknown) {
+      setBindingRunResults((prev) => {
+        const next = { ...prev };
+        delete next[b.id];
+        return next;
+      });
+      addToast('error', e instanceof Error ? e.message : 'Erreur');
+    }
+  };
 
   const addToast = useCallback((type: 'success' | 'error', text: string) => {
     const id = ++toastIdRef.current;
@@ -138,6 +253,13 @@ export default function ConfigurationPage({ selectedMetaClass, authInfo }: Confi
     ...allClasses.map((c) => c.class),
     ...classDefs.map((c) => c.class).filter(Boolean),
   ])];
+
+  // Sélecteur meta-classe/classe cible du binding (section Ingestion
+  // ci-dessous) : même pattern cascade (deux <select>) que la modale de
+  // création d'objet de NavigationPage.tsx (newMetaClass/newClass), réutilisé
+  // tel quel ici plutôt qu'un nouveau composant.
+  const bindingMetaClassOptions = [...new Set(allClasses.map((c) => c.meta_class))];
+  const bindingClassOptions = allClasses.filter((c) => c.meta_class === bindingForm.target_meta_class);
 
   // Registre des layers (plan-mark3.md action 14, point 3 ; union avec
   // default_layers ajoutée action 18) : pas de meta-classe dédiée - union
@@ -989,6 +1111,136 @@ export default function ConfigurationPage({ selectedMetaClass, authInfo }: Confi
           </div>
         </>
       )}
+
+      {/* Ingestion avec binding (plan-mark4.md action 7) : stockage dédié,
+          hors du modèle dynamique - jamais affiché dans Navigation. Liste
+          des bindings existants + formulaire création/édition + exécution
+          manuelle (upload CSV) par binding. */}
+      <div className="card">
+        <h2 style={{ margin: 0, marginBottom: 12 }}>Ingestion</h2>
+
+        {ingestionBindings.length === 0 ? (
+          <p style={{ color: 'var(--color-text-muted)', fontSize: 13 }}>Aucun binding d'ingestion configuré.</p>
+        ) : (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 16 }}>
+            {ingestionBindings.map((b) => {
+              const result = bindingRunResults[b.id];
+              return (
+                <div key={b.id} style={{ border: '1px solid var(--color-border)', borderRadius: 6, padding: 10 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                    <div>
+                      <strong>{b.name}</strong>{' '}
+                      <span className="badge badge-meta" style={{ marginLeft: 6 }}>{b.target_meta_class}</span>{' '}
+                      <span className="badge badge-class">{b.target_class}</span>
+                      <div style={{ fontSize: 11, color: 'var(--color-text-muted)', marginTop: 4 }}>
+                        {b.mapping.map((m) => `${m.source_field} → ${m.target_attribute}`).join(', ')}
+                      </div>
+                    </div>
+                    <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                      <label className="btn btn-secondary" style={{ fontSize: 12, cursor: 'pointer', margin: 0 }}>
+                        {result === 'loading' ? 'Import en cours...' : 'Exécuter (CSV)'}
+                        <input type="file" accept=".csv" style={{ display: 'none' }}
+                          disabled={result === 'loading'}
+                          onChange={(e) => {
+                            const file = e.target.files?.[0];
+                            e.target.value = '';
+                            if (file) handleRunBinding(b, file);
+                          }}
+                        />
+                      </label>
+                      <button className="btn btn-secondary" style={{ fontSize: 12 }}
+                        onClick={() => startEditBinding(b)}
+                      >Éditer</button>
+                      <button style={{ ...iconBtn, color: '#ef4444' }} title="Supprimer"
+                        onClick={() => handleDeleteBinding(b)}
+                      >✕</button>
+                    </div>
+                  </div>
+
+                  {result && result !== 'loading' && (
+                    <div style={{ marginTop: 8, fontSize: 12 }}>
+                      <span style={{ color: result.errors.length > 0 ? '#ef4444' : 'var(--color-text-muted)' }}>
+                        {result.created} objet(s) créé(s), {result.errors.length} erreur(s)
+                      </span>
+                      {result.errors.length > 0 && (
+                        <ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>
+                          {result.errors.map((err, i) => (
+                            <li key={i}>Ligne {err.row} : {err.message}</li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {/* Formulaire création/édition */}
+        <div style={{ borderTop: '1px solid var(--color-border)', paddingTop: 12 }}>
+          <h3 style={{ margin: 0, marginBottom: 8, fontSize: 14 }}>
+            {bindingForm.id != null ? 'Modifier le binding' : 'Nouveau binding'}
+          </h3>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12, marginBottom: 12 }}>
+            <div className="form-group" style={{ marginBottom: 0 }}>
+              <label style={{ fontSize: 12 }}>Nom</label>
+              <input type="text" value={bindingForm.name}
+                onChange={(e) => setBindingForm((prev) => ({ ...prev, name: e.target.value }))}
+                placeholder="ex: import personnes" style={smallInput} />
+            </div>
+            <div className="form-group" style={{ marginBottom: 0 }}>
+              <label style={{ fontSize: 12 }}>Meta-classe cible</label>
+              <select value={bindingForm.target_meta_class} style={smallSelect}
+                onChange={(e) => setBindingForm((prev) => ({ ...prev, target_meta_class: e.target.value, target_class: '' }))}
+              >
+                <option value="">-- Sélectionner --</option>
+                {bindingMetaClassOptions.map((mc) => <option key={mc} value={mc}>{mc}</option>)}
+              </select>
+            </div>
+            <div className="form-group" style={{ marginBottom: 0 }}>
+              <label style={{ fontSize: 12 }}>Classe cible</label>
+              <select value={bindingForm.target_class} style={smallSelect}
+                disabled={!bindingForm.target_meta_class}
+                onChange={(e) => setBindingForm((prev) => ({ ...prev, target_class: e.target.value }))}
+              >
+                <option value="">-- Sélectionner --</option>
+                {bindingClassOptions.map((c) => <option key={c.class} value={c.class}>{c.class}</option>)}
+              </select>
+            </div>
+          </div>
+
+          <label style={{ fontSize: 12, display: 'block', marginBottom: 4 }}>
+            Mapping <span style={{ color: 'var(--color-text-muted)' }}>(colonne CSV source → attribut cible)</span>
+          </label>
+          {bindingForm.mapping.map((m, idx) => (
+            <div key={idx} style={{ display: 'grid', gridTemplateColumns: '1fr 1fr auto', gap: 8, marginBottom: 6 }}>
+              <input type="text" value={m.source_field}
+                onChange={(e) => updateMappingRow(idx, { source_field: e.target.value })}
+                placeholder="colonne CSV (ex: Nom)" style={smallInput} />
+              <input type="text" value={m.target_attribute}
+                onChange={(e) => updateMappingRow(idx, { target_attribute: e.target.value })}
+                placeholder="attribut cible (ex: nom)" style={smallInput} />
+              <button style={{ ...iconBtn, color: '#ef4444' }} title="Retirer"
+                disabled={bindingForm.mapping.length <= 1}
+                onClick={() => removeMappingRow(idx)}
+              >✕</button>
+            </div>
+          ))}
+          <button onClick={addMappingRow}
+            style={{ background: 'none', border: 'none', color: 'var(--color-accent)', cursor: 'pointer', fontSize: 12, padding: '4px 0', textDecoration: 'underline' }}
+          >+ Ajouter une paire</button>
+
+          <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
+            <button className="btn btn-primary" onClick={handleSaveBinding} disabled={bindingSaving}>
+              {bindingForm.id != null ? 'Mettre à jour' : 'Créer'}
+            </button>
+            {bindingForm.id != null && (
+              <button className="btn btn-secondary" onClick={() => setBindingForm(emptyBindingForm())}>Annuler</button>
+            )}
+          </div>
+        </div>
+      </div>
 
       {/* Toast stack */}
       {toasts.length > 0 && (

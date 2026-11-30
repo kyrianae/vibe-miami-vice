@@ -117,25 +117,20 @@ Détail technique : §3.2ter de [03-modele-donnees.md](03-modele-donnees.md),
 Catalogue fonctionnel : §1.1.11 de [01-fonctionnelle.md](01-fonctionnelle.md).
 Détail technique : §6.10 de [05-frontend.md](05-frontend.md).
 
-## 10.13 Outil d'ingestion avec binding (`tocheck.md` #11, conçu)
+## 10.13 Outil d'ingestion avec binding (`tocheck.md` #11, fait — `plan-mark4.md` action 7)
 
-Idée : mapping champs source → attributs, pensé comme fondation
-réutilisable (CSV, API...).
+Reportée de `plan-mark3.md` action 11 (jamais traitée dans Mark 3), puis
+conçue pour de bon via démarche interactive avec l'utilisateur (2026-11-30) :
+stockage dédié (`ingestion_binding`, hors du modèle dynamique — tranchant le
+point ouvert ci-dessus en sa défaveur, un binding n'est pas un objet
+métier), upload CSV direct (pas de réutilisation du type `csv` existant),
+exécution manuelle unique à la demande incluse (pas de scheduler/récurrence,
+resté hors scope comme prévu ici).
 
-Conception à esquisser :
-- Définition d'un « mapping »/« binding » : format (probablement JSON)
-  décrivant source → champ → attribut cible d'une classe.
-- Réutilisation du type `csv` existant (§10.8) comme première source
-  d'entrée possible, ou upload direct.
-- ⚠️ Point ouvert : où est stockée la config de binding — nouvelle
-  classe du modèle dynamique, comme envisagé pour §10.12 ? Cohérence à
-  rechercher avec §10.12 si les deux se font un jour : les deux ont
-  besoin d'un endroit pour stocker de la config applicative, pas des
-  objets métier.
-- Pas d'exécution ni de scheduler ici (ça reste `tocheck.md` #12, hors
-  scope, non demandé).
-
-Détail complet et suivi : `plan-mark3.md` action 11.
+Catalogue fonctionnel : §1.1.16 de [01-fonctionnelle.md](01-fonctionnelle.md).
+Détail technique : §3.2nonies de [03-modele-donnees.md](03-modele-donnees.md),
+§4.12 de [04-api-backend.md](04-api-backend.md), §6.17 de
+[05-frontend.md](05-frontend.md).
 
 ## 10.14 Extension du modèle CMDB embarqué (implémenté — `plan-mark3.md` action 17)
 
