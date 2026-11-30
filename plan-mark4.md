@@ -1082,6 +1082,82 @@
 - **Fichiers** : `frontend/src/pages/NavigationPage.tsx`.
 - **Statut** : ⬜ à faire.
 
+## 9. [Nouvelle fonctionnalité] Token de service (Keycloak) + chiffrement dédié pour l'export de secret
+
+> Demande utilisateur (2026-11-30), née en marge de l'action 5 (reveal
+> secret + permissions) : besoin d'un moyen non-interactif (machine-à-
+> machine) d'authentifier un consommateur externe ET de protéger la
+> confidentialité d'un secret exporté via l'API.
+
+- **Problème** : pas de mécanisme de token de service gérable depuis
+  l'application. Le seul service account existant (`miami-vice-service`,
+  Keycloak) est unique, statique, provisionné en dur dans
+  `keycloak/miami-vice-realm.json` — pas d'IHM pour en créer d'autres à la
+  volée avec des rôles choisis, et aucune couche de confidentialité
+  supplémentaire pour un export de secret consommé par automatisation.
+- **Correctif** (issu de la démarche interactive du 2026-11-30) :
+  - **Nature du token** : nouveau **service account Keycloak** (client
+    confidentiel, `serviceAccountsEnabled: true`, `client-secret` auth) —
+    pas un système de token maison. Créé/géré depuis une nouvelle section
+    de `ConfigurationPage.tsx`, via des appels backend vers l'**API Admin
+    Keycloak** (même pattern d'authentification admin que
+    `keycloak/provision-realm.sh` : `admin-cli` +
+    `KEYCLOAK_ADMIN`/`KEYCLOAK_ADMIN_PASSWORD`).
+  - **Rôles** : assignables à la création (sélection parmi les rôles
+    realm existants — `global-admin`/`tenant-admin`/`tenant-readonly` —
+    et les rôles custom référencés par `permission_rules`, action 5),
+    mappés côté Keycloak via l'API Admin (role mapping du service
+    account). Aucun changement à `backend/auth/auth.py` : il valide déjà
+    n'importe quel JWT Keycloak valide, quel que soit le grant d'origine
+    (le consommateur externe obtient son JWT via le grant standard
+    `client_credentials`, `client_id` + `client_secret`).
+  - **Chiffrement — paire de clés dédiée, indépendante du JWT/
+    client_secret** (justification actée avec l'utilisateur : un JWT
+    d'accès Keycloak est de courte durée et rejouable par son détenteur —
+    le chiffrer avec une clé dérivée de lui-même ne protégerait contre
+    rien, puisqu'un attaquant en possession du JWT peut de toute façon
+    rappeler la route en clair). Paire asymétrique générée côté backend
+    **au moment de la création du service account, uniquement si au
+    moins un rôle autorisant la lecture de secret est assigné**
+    (`global-admin`, ou rôle `permission_rules` couvrant l'action
+    `secret_reveal`). Clé privée affichée **une seule fois** à la
+    création (jamais re-consultable ensuite, à charge de l'opérateur de
+    la copier) ; clé publique seule conservée côté backend.
+  - **Périmètre du chiffrement** : **uniquement** la réponse de la route
+    reveal/export de secret existante (`GET /api/read/object/<id>/
+    secret/<attribute>`), quand l'appelant est un service account
+    disposant d'une clé de chiffrement — réponse alors scellée avec sa
+    clé publique au lieu du texte en clair direct. Chiffrer toute l'API
+    aurait été un chantier transverse disproportionné par rapport à la
+    demande, écarté volontairement (décision prise ici, l'utilisateur
+    n'avait pas d'avis explicite sur ce point).
+  - **Cycle de vie** : création (rôles + génération clé si applicable),
+    liste, suppression (révocation immédiate — supprime le client
+    Keycloak, invalide tout JWT futur), **+ expiration optionnelle**
+    (date au-delà de laquelle le service account est désactivé/supprimé)
+    **+ rotation** (régénérer `client_secret` et/ou la paire de clés de
+    chiffrement sans toucher aux rôles assignés).
+- **Effort** : élevé — intégration API Admin Keycloak (nouveau module
+  backend), génération/stockage de clé publique + affichage one-shot de
+  la clé privée, variante chiffrée de la route reveal existante, nouvelle
+  section IHM complète.
+- **Fichiers** : `backend/auth/keycloak_admin.py` (nouveau, appels API
+  Admin Keycloak), `backend/routes/routes_service_tokens.py` (nouveau,
+  CRUD + rotation/expiration), `backend/routes/routes_read.py`
+  (branchement chiffrement sur `reveal_object_secret`), `sql/init.sql`
+  (table liant `client_id` Keycloak ↔ clé publique ↔ expiration),
+  `frontend/src/types.ts`, `frontend/src/pages/ConfigurationPage.tsx`
+  (nouvelle section), `specifications/04-api-backend.md`,
+  `specifications/05-frontend.md`. Pas de modification du realm statique
+  `keycloak/miami-vice-realm.json` — tout passe par l'API Admin au
+  runtime.
+- **Attention conflit de fichier** : encore `ConfigurationPage.tsx`
+  (actions 5 et 7), et aussi `routes_read.py` (déjà touché par l'action
+  5 pour le calcul du booléen par-attribut) — séquencer strictement
+  après les actions 5 et 7, pas de dispatch en parallèle.
+- **Statut** : ✅ conçu, prêt à implémenter (en file d'attente derrière
+  les actions 5 et 7).
+
 > **Tableau récapitulatif** : plus dupliqué ici — voir [`resume.md`](resume.md)
 > à la racine du dépôt, tenu à jour en même temps que le champ **Statut**
 > de chaque action ci-dessus.
