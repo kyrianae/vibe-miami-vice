@@ -1,6 +1,7 @@
 import { useEffect, useState, useCallback, useRef, useMemo, type MouseEvent } from 'react';
 import { apiReadObjects, apiReadObject, apiWriteObject, apiWriteObjectCreateMultipart, apiWriteAttribute, apiDeleteObject, apiReadClasses, apiWriteObjectFile, apiReadObjectFileBlob, apiListLogos, apiSetObjectFileReference, apiSuggest } from '../api';
 import type { ObjectSummary, ObjectDetail, ClassInfo, AttributeDefinition, LogoEntry } from '../types';
+import { isFieldVisible, objectDetailToValues } from '../types';
 import type { AuthInfo } from '../auth';
 
 // --- Types file/image/csv (plan-mark3.md action 3) ---
@@ -735,8 +736,11 @@ export default function NavigationPage({ selectedMetaClass, selectedClass, readO
   const resolveDisplayName = (detail: ObjectDetail): string => {
     const classDef = classes.find((c) => c.meta_class === detail.meta_class && c.class === detail.class);
     const template = classDef?.displayname;
+    const currentValues = objectDetailToValues(detail);
     if (template) {
       return template.replace(/\{\{(\w+)\}\}/g, (_m, name) => {
+        const attrDef = classDef?.attributes.find((x) => x.name === name);
+        if (attrDef && !isFieldVisible(attrDef, currentValues)) return '';
         const a = detail.attributes.find((x) => x.name === name);
         if (!a || a.values.length === 0) return '';
         const v = a.values[0];
@@ -745,6 +749,10 @@ export default function NavigationPage({ selectedMetaClass, selectedClass, readO
     }
     const parts = detail.attributes
       .filter((a) => a.domain === 'details' && a.values.length > 0 && typeof a.values[0] !== 'object')
+      .filter((a) => {
+        const attrDef = classDef?.attributes.find((x) => x.name === a.name);
+        return !attrDef || isFieldVisible(attrDef, currentValues);
+      })
       .map((a) => String(a.values[0]));
     return parts.length > 0 ? parts.join(' ') : `${detail.class} #${detail.id}`;
   };
@@ -766,10 +774,12 @@ export default function NavigationPage({ selectedMetaClass, selectedClass, readO
     const parts: string[] = [String(obj.id)];
     const detail = detailCache[obj.id];
     if (detail) {
+      const currentValues = objectDetailToValues(detail);
       for (const name of attrNames) {
         const attrDef = attrDefs.find((a) => a.name === name);
         const attr = detail.attributes.find((a) => a.name === name);
         if (!attr || attr.values.length === 0) continue;
+        if (attrDef && !isFieldVisible(attrDef, currentValues)) continue;
         if (attrDef?.type === 'file' || attrDef?.type === 'image' || attrDef?.type === 'csv') {
           const pointer = parseFilePointer(attr.values[0]);
           if (pointer) parts.push(pointer.filename);
@@ -822,6 +832,18 @@ export default function NavigationPage({ selectedMetaClass, selectedClass, readO
 
   // --- Form helpers (create/edit modal) ---
   const selectedClassDef = classes.find((c) => c.meta_class === newMetaClass && c.class === newClass);
+
+  // Valeurs courantes du formulaire de création/édition en cours
+  // (plan-mark4.md action 4, `visible_if`) : newAttrs (scalaires) + premier
+  // id sélectionné de chaque joint-1-1/joint-1-n déjà choisi dans
+  // jointValues - réactif en live (recalculé à chaque rendu, pas figé sur
+  // les valeurs sauvegardées en base).
+  const currentFormValues: Record<string, unknown> = {
+    ...newAttrs,
+    ...Object.fromEntries(
+      Object.entries(jointValues).filter(([, ids]) => ids.length > 0).map(([k, ids]) => [k, ids[0]])
+    ),
+  };
 
   // Logos réutilisables (plan-mark3.md action 4, point 2) : chargés
   // seulement si la classe sélectionnée porte l'attribut réservé "logo" -
@@ -1319,7 +1341,9 @@ export default function NavigationPage({ selectedMetaClass, selectedClass, readO
     if (!quickCreate) return null;
     const def = classes.find((c) => c.class === quickCreate.targetClass);
     if (!def) return null;
-    const scalarAttrs = def.attributes.filter((a) => a.type !== 'joint-1-1' && a.type !== 'joint-1-n');
+    const scalarAttrs = def.attributes
+      .filter((a) => a.type !== 'joint-1-1' && a.type !== 'joint-1-n')
+      .filter((a) => isFieldVisible(a, quickCreate.attrs));
     return (
       <div style={{ marginTop: 8, padding: '10px 12px', border: '1px dashed var(--color-accent)', borderRadius: 6, background: 'rgba(233,69,96,0.05)' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
@@ -1445,6 +1469,7 @@ export default function NavigationPage({ selectedMetaClass, selectedClass, readO
             )}
 
             {selectedClassDef && selectedClassDef.attributes.map((attr) => {
+              if (!isFieldVisible(attr, currentFormValues)) return null;
               if (attr.type === 'joint-1-1') {
                 const selected = jointValues[attr.name] || [];
                 const cascadeChain = computeCascadeChain(attr, classes);
@@ -1909,6 +1934,7 @@ export default function NavigationPage({ selectedMetaClass, selectedClass, readO
                   <tbody>
                     {visibleObjects.map((obj) => {
                       const detail = detailCache[obj.id];
+                      const rowValues = objectDetailToValues(detail);
                       return (
                         <tr key={obj.id}
                           onDoubleClick={() => { if (!readOnly) handleEditObject(obj); }}
@@ -1929,8 +1955,17 @@ export default function NavigationPage({ selectedMetaClass, selectedClass, readO
                             )}
                           </td>
                           {attrNames.map((name) => {
-                            const isInlineEditing = inlineEdit?.objectId === obj.id && inlineEdit?.attrName === name;
                             const attrDef = attrDefs.find((a) => a.name === name);
+                            // Champ conditionnel (plan-mark4.md action 4,
+                            // `visible_if`) : masqué complètement - cellule
+                            // vide (pas de `null`, pour garder l'alignement
+                            // des colonnes avec les autres lignes) et pas
+                            // d'édition inline possible tant que la
+                            // condition n'est pas vraie.
+                            if (attrDef && !isFieldVisible(attrDef, rowValues)) {
+                              return <td key={name} />;
+                            }
+                            const isInlineEditing = inlineEdit?.objectId === obj.id && inlineEdit?.attrName === name;
                             const isJoint11 = attrDef?.type === 'joint-1-1';
                             const isJoint1N = attrDef?.type === 'joint-1-n';
                             const isSelect = attrDef?.type === 'select';

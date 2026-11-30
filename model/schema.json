@@ -120,6 +120,34 @@
                                         "type": "string"
                                     },
                                     "description": "Sélection en cascade (plan-mark4.md action 6), optionnel, réservé au type 'joint-1-1'. Tableau ORDONNÉ de noms d'attributs 'joint-1-1' à remonter depuis la classe cible de CET attribut ('classes[0]'). Exemple : attribut 'salle' (joint-1-1 -> 'salle') avec cascade: ['etage', 'batiment'] signifie que la classe 'salle' porte elle-même un attribut joint-1-1 'etage' (-> classe 'etage'), qui porte elle-même un attribut joint-1-1 'batiment' (-> classe 'batiment') - la chaîne complète que l'IHM remonte pour proposer un sélecteur en cascade (du sommet 'batiment' jusqu'à la classe cible 'salle'). Purement une aide de sélection côté IHM (NavigationPage.tsx) : la valeur réellement stockée reste un simple joint-1-1 vers l'objet final choisi, aucun changement de format de stockage. Non vérifié strictement par ce schéma (pas de contrainte allOf croisée validant que chaque nom existe bien comme attribut joint-1-1 de la classe précédente de la chaîne - même niveau de validation que 'layer_map'/'autosuggest' ci-dessus) - une chaîne mal formée est simplement ignorée côté frontend (repli sur le sélecteur simple). Sans objet pour les autres types."
+                                },
+                                "visible_if": {
+                                    "type": "array",
+                                    "items": {
+                                        "type": "object",
+                                        "required": ["attribute", "op"],
+                                        "properties": {
+                                            "attribute": {
+                                                "type": "string",
+                                                "description": "Nom d'un AUTRE attribut de LA MÊME classe (jamais de jointure traversée, jamais l'attribut lui-même)."
+                                            },
+                                            "op": {
+                                                "type": "string",
+                                                "enum": ["in", "regex"]
+                                            },
+                                            "values": {
+                                                "type": "array",
+                                                "items": { "type": "string" },
+                                                "description": "Requis si op = 'in' : la valeur courante (stringifiée) de 'attribute' doit appartenir à cette liste."
+                                            },
+                                            "pattern": {
+                                                "type": "string",
+                                                "description": "Requis si op = 'regex' : la valeur courante (stringifiée) de 'attribute' doit matcher ce pattern."
+                                            }
+                                        },
+                                        "additionalProperties": false
+                                    },
+                                    "description": "Champ conditionnel intra-classe (plan-mark4.md action 4), optionnel, réservé à aucun type en particulier. Tableau de conditions, chacune testant la valeur courante d'un autre attribut de la même classe (op 'in' = appartenance à 'values', op 'regex' = correspondance à 'pattern'). Plusieurs entrées = ET implicite. La seule présence (non vide) marque l'attribut comme conditionnel - pas de flag booléen séparé. Condition fausse = attribut complètement masqué (formulaire ET lecture), jamais juste désactivé. Absent/vide = attribut toujours visible. Non vérifié strictement par ce schéma au-delà de la forme ci-dessus (pas de contrainte croisée validant que 'attribute' existe réellement comme autre attribut de la classe - même niveau de validation documentaire que 'layer_map'/'cascade' ci-dessus). Calcul 100% frontend (isFieldVisible/objectDetailToValues, types.ts), indépendant de 'layer_map' (aucune fusion)."
                                 }
                             },
                             "additionalProperties": false,

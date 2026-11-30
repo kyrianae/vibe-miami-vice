@@ -843,3 +843,115 @@ scénario bout-en-bout profond.
   reproduit sur 3 exécutions consécutives.
 
 Détail complet et suivi : `plan-mark4.md` action 2.
+
+## 6.16 Champ conditionnel `visible_if` (`types.ts`, ajout 2026-11-30, `plan-mark4.md` action 4)
+
+Masquage complet (formulaire de saisie ET affichage en lecture, jamais
+simple désactivation) d'un attribut d'une classe selon la valeur courante
+d'un AUTRE attribut de LA MÊME classe — pas de jointure traversée, pas de
+parser d'expression arithmétique.
+
+- **Type `VisibleCondition`** (`types.ts`) : `{ attribute, op: 'in'|'regex',
+  values?, pattern? }`. `op: 'in'` teste l'appartenance de la valeur
+  courante (stringifiée) de `attribute` à `values` ; `op: 'regex'` teste la
+  correspondance de cette même valeur stringifiée au `pattern` (un
+  `RegExp` compilé à l'évaluation, jamais stocké précompilé). Pattern
+  invalide (ne compile pas) = condition fausse + `console.warn`, jamais de
+  crash.
+- **`AttributeDefinition.visible_if?: VisibleCondition[]`** — même
+  convention documentaire que `layer_map`/`cascade` (§3.2sexies/§3.2septies
+  de [03-modele-donnees.md](03-modele-donnees.md)) : la seule présence
+  (non vide) marque l'attribut comme conditionnel, pas de flag booléen
+  séparé. Plusieurs entrées = **ET implicite** (toutes vraies pour que le
+  champ soit visible). Absent/vide = champ toujours visible (comportement
+  inchangé, non régressif).
+- **`isFieldVisible(attr, currentObjectValues)`** (`types.ts`, exportée) :
+  fonction d'évaluation pure. `currentObjectValues` est un
+  `Record<string, unknown>` à une seule valeur scalaire par attribut
+  (jointures aplaties sur leur `joint_id`, même convention que
+  `jointValues`/`newAttrs` du formulaire de `NavigationPage.tsx`).
+  **Valeur de l'attribut référencé absente/`null`/chaîne vide = condition
+  fausse** (champ masqué par défaut tant que la valeur pilote n'est pas
+  renseignée) — choix explicite, cohérent avec le repli de `layer_map`
+  (§3.2sexies) sur l'absence de valeur.
+- **`objectDetailToValues(detail)`** (`types.ts`, exportée) : utilitaire
+  partagé convertissant un `ObjectDetail` déjà sauvegardé (table/affichage)
+  en `Record<string, unknown>` consommable par `isFieldVisible` — même
+  calcul que la valeur courante du formulaire, mais à partir des valeurs
+  lues plutôt que de l'état React en cours de saisie.
+- **Branchement, un par endroit qui itère réellement les attributs d'une
+  classe pour construire un formulaire ou un affichage** (vérifié par
+  lecture de tout le frontend — `DiagramPage.tsx` ne liste jamais les
+  attributs un par un, pas de branchement nécessaire ; `ConfigurationPage.tsx`
+  édite la définition de classe elle-même, pas une instance, hors
+  scope) :
+  - `NavigationPage.tsx` modale de création/édition (`selectedClassDef.
+    attributes.map`) : valeurs courantes = `newAttrs` (scalaires) + premier
+    id sélectionné de chaque `jointValues` déjà choisi — **réactif en
+    live** (recalculé à chaque rendu, formulaire contrôlé), pas figé sur
+    les valeurs sauvegardées en base.
+  - `NavigationPage.tsx` formulaire de création rapide (« quick-create »,
+    `renderQuickCreateForm`) : valeurs courantes = `quickCreate.attrs`.
+  - `NavigationPage.tsx` tableau groupé (lecture + édition inline de
+    cellule) : valeurs courantes par LIGNE = `objectDetailToValues(detail)`
+    de CET objet (chaque ligne peut avoir une visibilité différente selon
+    ses propres valeurs). Cellule masquée → `<td />` vide (colonne
+    conservée pour l'alignement avec les autres lignes, jamais de colonne
+    retirée) et pas d'édition inline possible sur cette cellule tant que
+    la condition n'est pas vraie.
+  - `DashboardPage.tsx` tableau de lecture seule d'un onglet (`targetData.
+    attributes.map`) : même principe, valeurs courantes par ligne =
+    `objectDetailToValues(o)` de l'objet de cette ligne.
+  - `NavigationPage.tsx` `resolveDisplayName(detail)` : construit le
+    libellé lisible d'un objet (titre de sa propre modale d'édition,
+    libellé `→ Label` affiché via `formatValue` quand un AUTRE objet le
+    référence en jointure, labels de dropdown `getCandidateLabel`, titre
+    `jointEdit`). Chemin template (`displayname` avec `{{attr}}`) :
+    substitution par `''` si l'attribut référencé est masqué pour cet
+    objet (`isFieldVisible`). Chemin fallback (concaténation des attributs
+    `domain === 'details'`) : exclut également les attributs masqués.
+    Sans ce filtrage, un attribut masqué fuyait quand même via le libellé
+    de l'objet lui-même — corrigé pour fermer ce canal.
+  - `NavigationPage.tsx` `rowMatchesFilter` (filtre texte « Filtrer les
+    lignes… ») : exclut du texte de recherche construit par ligne les
+    valeurs des attributs masqués pour cet objet — même garde que la
+    cellule du tableau, sinon un attribut masqué restait devinable en
+    tapant sa valeur dans le filtre (canal auxiliaire).
+- **Indépendant de `layer_map`** (§3.2sexies) : aucune fusion entre les
+  deux mécanismes, coexistence sans interaction.
+- **Persistance `visible_if` au ré-enregistrement d'une classe** : le
+  filtre `clean` de `ConfigurationPage.tsx` (`handleSave`) recopie
+  `visible_if` tel quel s'il est non vide, même convention que
+  `cascade`/`layer_map` — un attribut portant `visible_if` défini
+  directement dans `model/*.json` n'est plus effacé par une sauvegarde de
+  classe depuis l'IHM de configuration.
+- **Garde anti-boucle auto-référence** (`isFieldVisible`) : une condition
+  dont `attribute` est le nom de l'attribut lui-même est ignorée (traitée
+  comme vraie), pour éviter un attribut verrouillé invisible en boucle sur
+  lui-même (sinon, tant que sa propre valeur est vide, la condition serait
+  toujours fausse → champ jamais saisissable via l'IHM).
+- **Point signalé, non traité dans cette action** (scope explicitement
+  limité par la conception) :
+  - Aucune UI d'édition de `visible_if` dans `ConfigurationPage.tsx` —
+    contrairement à `cascade`/`layer_map` qui ont chacun leur éditeur dédié
+    (§6.10bis, §6.10), `visible_if` ne peut être posé qu'en éditant
+    directement le fichier de modèle (`model/*.json`), jamais depuis l'IHM
+    de configuration. Incohérence potentielle signalée pour une action
+    future, pas traitée ici (hors scope explicite de cette action).
+  - **Valeur déjà saisie non purgée si le champ se masque en cours
+    d'édition** : si l'utilisateur modifie l'attribut pilote en cours
+    d'édition de façon à masquer un champ déjà rempli, la valeur
+    précédemment saisie dans ce champ N'EST PAS effacée de l'état du
+    formulaire — elle peut donc être soumise telle quelle à
+    l'enregistrement, même si le champ n'est plus visible au moment du
+    clic « Enregistrer ». Comportement accepté pour cette action (pas un
+    bug) : le mécanisme ne couvre que l'affichage/la saisie, pas la purge
+    de données déjà présentes dans l'état du formulaire.
+  - `RecherchePage.tsx` (résultats de recherche plein texte, `GET
+    /api/search`) n'est **pas filtré** par `visible_if` : ces résultats
+    proviennent directement de lignes retournées par le backend, jamais
+    d'une itération côté frontend de `ClassDefinition.attributes` -
+    structurellement hors du périmètre de branchement de cette action
+    (qui porte sur les endroits qui itèrent les attributs d'une classe
+    pour construire un rendu), mais signalé comme fuite d'affichage
+    possible d'une valeur par ailleurs masquée dans les autres vues.

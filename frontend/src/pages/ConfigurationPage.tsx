@@ -394,6 +394,11 @@ export default function ConfigurationPage({ selectedMetaClass, authInfo }: Confi
             }
             if (a.constraint) clean.constraint = a.constraint;
             if (a.sql_constraint) clean.sql_constraint = a.sql_constraint;
+            // visible_if (plan-mark4.md action 4) : préservé tel quel au
+            // ré-enregistrement de la classe, même convention que
+            // cascade/layer_map ci-dessus (pas d'édition IHM dédiée pour
+            // l'instant, défini via model/*.json).
+            if (a.visible_if && a.visible_if.length > 0) clean.visible_if = a.visible_if;
             return clean;
           });
         const def: ClassDefinition = { class: c.class, attributes: cleanAttrs };

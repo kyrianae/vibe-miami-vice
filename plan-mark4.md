@@ -733,20 +733,54 @@
   dynamique — tous les attributs déclarés sur une classe sont toujours
   affichés, jamais indexés sur la valeur d'un autre attribut de l'objet
   ni sur un calcul dérivé.
-- **Correctif** : **non conçu ici** — l'utilisateur a explicitement demandé
-  une démarche interactive pour définir ce point (voir note en tête de
-  document). Avant toute conception : poser des questions sur, a minima —
-  quelle syntaxe pour la condition (référence à un autre attribut de la
-  même classe uniquement, ou aussi à des attributs joints ?), un calcul
-  signifie quoi exactement ici (expression simple sur des attributs
-  numériques, ou plus large ?), ce mécanisme s'applique-t-il au formulaire
-  de saisie, à l'affichage en lecture, aux deux ?, interaction avec les
-  mécanismes déjà existants qui conditionnent un affichage (`layer_map`
-  de Mark 3 action 18, qui indexe déjà un *layer* — pas un *champ* — sur
-  la valeur d'un attribut `select`).
-- **Effort** : à évaluer après la démarche interactive.
-- **Fichiers** : à déterminer.
-- **Statut** : ⬜ démarche interactive requise (pas encore conçu).
+- **Correctif** (issu de la démarche interactive du 2026-11-30) :
+  nouveau champ `visible_if?: VisibleCondition[]` sur `AttributeDefinition`
+  (frontend/src/types.ts), même convention que `layer_map`/`cascade` —
+  présence seule marque l'attribut comme conditionnel, pas de flag booléen
+  séparé.
+  ```ts
+  interface VisibleCondition {
+    attribute: string;   // nom d'un autre attribut de LA MÊME classe
+    op: 'in' | 'regex';
+    values?: string[];   // requis si op = 'in' : l'attribut référencé doit
+                          // valoir une de ces valeurs
+    pattern?: string;    // requis si op = 'regex' : la valeur (stringifiée)
+                          // de l'attribut référencé doit matcher ce pattern
+  }
+  ```
+  - Portée : uniquement un autre attribut de la même classe (pas de
+    jointure traversée) — tranché par l'utilisateur, pas de généralisation
+    anticipée.
+  - "Calcul" = en réalité pas une expression arithmétique mais un test
+    d'appartenance (`in`) ou de correspondance (`regex`) sur la valeur
+    brute de l'attribut référencé — pas de parser d'expression à écrire.
+  - Plusieurs entrées dans `visible_if` = ET implicite (toutes doivent
+    être vraies pour que le champ soit visible).
+  - Si une condition est fausse → champ **masqué**, pas seulement
+    désactivé : absent du formulaire de saisie ET de l'affichage en
+    lecture (les deux contextes sont concernés, même logique des deux
+    côtés).
+  - Indépendant de `layer_map` (Mark 3 action 18) : pas de fusion/
+    généralisation, les deux mécanismes coexistent sans interaction
+    (l'un pilote un *layer*, l'autre la visibilité d'un *champ*).
+- **Effort** : moyen — nouveau champ de type + fonction d'évaluation
+  (ex. `isFieldVisible(attr, currentObjectValues)`) + branchement dans les
+  composants de formulaire et d'affichage en lecture qui itèrent les
+  attributs d'une classe.
+- **Fichiers** : `frontend/src/types.ts` (type `VisibleCondition` +
+  `visible_if` sur `AttributeDefinition`), composants de rendu de
+  formulaire/affichage par attribut (probablement `NavigationPage.tsx` et
+  éventuellement `DiagramPage.tsx`/`ConfigurationPage.tsx` selon qui
+  itère les attributs) — à confirmer par le worker à l'implémentation.
+- **Statut** : ✅ fait.
+  Implémentation en 2 itérations : 1re — mécanisme de base
+  `VisibleCondition`/`isFieldVisible`/`objectDetailToValues` + branchement
+  NavigationPage.tsx (modale, quick-create, tableau)/DashboardPage.tsx ;
+  2e itération après arbitrage croisé — correction fuite de valeur masquée
+  via `resolveDisplayName`/`rowMatchesFilter`, préservation `visible_if` au
+  save ConfigurationPage.tsx, garde anti-boucle auto-référence dans
+  `isFieldVisible`. testeur-global OK (build frontend propre, 299 tests
+  backend OK, validation JSON schema OK).
 
 ## 5. [Nouvelle fonctionnalité] Révélation d'un secret dans l'IHM (bouton œil) + permissions de visibilité par classe
 
@@ -760,25 +794,89 @@
   révéler directement, ce qui soulève une question plus large : qui a le
   droit de voir quoi, et comment le définir finement (par classe, par
   attribut, par rôle) ?
-- **Correctif** : **non conçu ici** — démarche interactive requise sur
-  deux volets distincts signalés par l'utilisateur lui-même :
-  1. Jusqu'où élargir le droit de reveal au-delà du global-admin actuel
-     (Mark 3 action 8) — quels rôles, et comment l'exprimer dans le
-     modèle RBAC existant (`backend/auth/rbac.py`) ?
-  2. Ce que Keycloak permet concrètement de faire ici (rôles/scopes
-     disponibles dans le royaume déjà configuré,
-     `keycloak/miami-vice-realm.json`) — à explorer avant de s'engager sur
-     un mécanisme précis.
-  Question ouverte notée par l'utilisateur, « peut-être » : définir qui
-  peut voir quoi directement dans la configuration de la classe
-  (`ConfigurationPage.tsx`) plutôt que globalement.
-- **Effort** : à évaluer après la démarche interactive — potentiellement
-  élevé si un nouveau mécanisme de permission fine est retenu.
-- **Fichiers** : à déterminer (probablement `backend/auth/rbac.py`,
-  `backend/routes/routes_read.py` route reveal existante, `frontend/src/
-  pages/NavigationPage.tsx`, `frontend/src/pages/ConfigurationPage.tsx`,
-  potentiellement `keycloak/miami-vice-realm.json`).
-- **Statut** : ⬜ démarche interactive requise (pas encore conçu).
+- **Correctif** (issu de la démarche interactive du 2026-11-30) : moteur
+  de permission **générique** (pas câblé en dur au seul reveal — pensé
+  pour être réutilisé plus tard par d'autres actions, tranché par
+  l'utilisateur), piloté par des règles **rôle Keycloak + conditions**,
+  éditées via une **IHM d'administration** (pas un fichier de config à
+  éditer à la main) :
+  ```ts
+  interface PermissionCondition {
+    field: 'tenant' | 'class' | 'attribute';
+    attribute?: string;  // nom d'attribut testé, requis si field = 'attribute'
+    op: 'eq' | 'in' | 'regex';
+    value?: string;      // pour 'eq'
+    values?: string[];   // pour 'in'
+    pattern?: string;    // pour 'regex'
+  }
+  interface PermissionRule {
+    role: string;              // nom de rôle realm_access.roles (Keycloak),
+                                // PAS limité aux 3 rôles RBAC actuels
+    action: 'secret_reveal';   // seule valeur branchée pour de vrai
+                                // aujourd'hui ; champ prévu pour accueillir
+                                // d'autres actions plus tard, sans
+                                // sur-concevoir ce qui n'est pas demandé
+    conditions: PermissionCondition[];  // ET implicite entre elles
+  }
+  ```
+  - Stockage : nouvelle clé `permission_rules` dans le registre
+    `app_config` existant (même mécanisme que `default_layers`/
+    `purge_grace_period_days`, `specifications/04-api-backend.md` §4.11) —
+    pas de nouvelle table. `GET`/`PUT /api/config/permission_rules`
+    réservés **strictement global-admin** (contenu sensible, à la
+    différence de `default_layers` qui est en lecture anonyme) : la
+    liste brute des règles n'est JAMAIS exposée à un non-admin.
+  - IHM d'administration : nouvel écran (ou nouvel onglet dans
+    `ConfigurationPage.tsx`) pour créer/éditer/supprimer ces règles —
+    champ rôle (texte libre), sélecteur d'action (une seule option pour
+    l'instant), éditeur de conditions (même esprit que l'éditeur de
+    chips de l'action 6).
+  - Évaluation : `get_auth_context()` continue de gérer uniquement les 3
+    rôles RBAC existants (`backend/auth/rbac.py`, inchangé) — nouvelle
+    fonction séparée (ex. `has_permission(action, tenant, cls, attrs)`
+    dans `backend/auth/`) qui lit `realm_access.roles` brut du token (pas
+    seulement les 3 rôles reconnus) et évalue les règles de
+    `permission_rules`. `global-admin` reste toujours autorisé en plus
+    des règles (plancher inchangé, jamais retiré).
+  - Branchement sur le reveal existant
+    (`reveal_object_secret`, `routes_read.py`) : `403` sauf
+    global-admin **ou** `has_permission('secret_reveal', tenant=...,
+    cls=..., attribute=...)` vrai.
+  - Frontend : la réponse de lecture d'objet embarque désormais, pour
+    chaque attribut `secret` masqué, si CET appelant est autorisé à le
+    révéler (booléen calculé côté backend avec le même moteur — jamais
+    les règles brutes envoyées au client). Bouton « œil » dans
+    `NavigationPage.tsx` : **toujours visible, grisé/désactivé** si non
+    autorisé (confirmé par l'utilisateur — ni masqué, ni 403 surprise au
+    clic). Une fois révélé : ajouter un bouton **copier dans le
+    presse-papier** à côté de la valeur en clair (demande explicite de
+    l'utilisateur, en plus du reveal).
+  - Keycloak (`keycloak/miami-vice-realm.json`) : pas de contrainte
+    particulière à explorer finalement — les rôles référencés dans
+    `permission_rules` sont des noms libres comparés à
+    `realm_access.roles` du token, il suffit qu'ils existent côté royaume
+    (création de rôle Keycloak standard, hors scope applicatif).
+- **Effort** : élevé — nouveau moteur de permission (types + évaluation
+  + clé `app_config` + routes `GET`/`PUT`), nouvelle IHM d'administration
+  de règles, branchement reveal existant, calcul du booléen par-attribut
+  côté lecture d'objet, bouton œil grisé + copier presse-papier côté
+  `NavigationPage.tsx`.
+- **Fichiers** : `backend/auth/` (nouvelle fonction d'évaluation),
+  `backend/routes/routes_admin.py` (`GET`/`PUT /api/config/
+  permission_rules`), `backend/routes/routes_read.py` (branchement
+  `reveal_object_secret` + calcul du booléen par-attribut en lecture
+  d'objet), `sql/init.sql` (seed `permission_rules` vide `[]`),
+  `frontend/src/types.ts` (`PermissionRule`/`PermissionCondition`),
+  nouvel écran/onglet d'administration des règles, `frontend/src/pages/
+  NavigationPage.tsx` (bouton œil grisé + copier presse-papier),
+  `specifications/04-api-backend.md`.
+- **Attention conflit de fichier** : `NavigationPage.tsx` est aussi
+  modifié par l'action 4 (champ conditionnel), en cours d'implémentation
+  en parallèle — ne PAS dispatcher le worker de l'action 5 avant que
+  l'action 4 soit committée, pour éviter deux agents sur le même fichier
+  en même temps.
+- **Statut** : ✅ conçu, prêt à implémenter (en attente de la fin de
+  l'action 4 avant dispatch, cf. conflit de fichier ci-dessus).
 
 ## 6. [Nouvelle fonctionnalité] Sélection en cascade Salle → Bâtiment → Étage
 
@@ -889,16 +987,71 @@
   la config de binding — nouvelle classe du modèle dynamique (cohérence à
   rechercher avec le framework dashboard de Mark 3, qui a le même besoin
   de stocker de la config applicative, pas des objets métier) ?
-- **Correctif** : **non re-conçu ici** — démarche interactive requise
-  avant de formaliser, comme demandé par l'utilisateur. La conception
-  antérieure ci-dessus sert de point de départ à la discussion, pas de
-  spécification figée.
-- **Effort estimé à l'époque** : élevé (difficulté 4/4, fondation
-  réutilisable) — à réévaluer après la démarche interactive.
-- **Fichiers** : rien n'a jamais été codé pour cette action — tout reste à
-  déterminer, y compris à la lumière de la démarche interactive à venir.
-- **Statut** : ⬜ démarche interactive requise (pas encore conçu pour de
-  bon).
+- **Correctif** (issu de la démarche interactive du 2026-11-30) :
+  l'utilisateur a explicitement écarté le précédent dashboard (stockage en
+  objets ordinaires du modèle dynamique) — les bindings ne sont **pas**
+  des objets métier et ne doivent pas apparaître dans Navigation : stockage
+  **dédié, côté configuration**, séparé du modèle dynamique
+  (`object`/`attribute_value`/`definition`).
+  - **Stockage** : nouvelle table SQL dédiée `ingestion_binding` (`id`,
+    `name`, `target_meta_class`, `target_class`, `mapping` JSONB — liste
+    `[{"source_field": str, "target_attribute": str}]`, `created_at`).
+    Hors du modèle dynamique, comme `app_config`/`permission_rules`
+    (action 5) mais multi-ligne (table dédiée, pas une clé `app_config` —
+    ce n'est pas un scalaire/une liste unique de config globale, mais des
+    enregistrements multiples avec leur propre cycle de vie CRUD).
+  - **Source v1** : upload direct de fichier CSV, dédié à l'ingestion —
+    **pas** de réutilisation du type d'attribut `csv` existant sur un
+    objet du modèle (tranché par l'utilisateur, écarté explicitement).
+    CSV avec ligne d'en-tête ; les noms de colonnes de cette ligne sont
+    les `source_field` référencés par le `mapping`.
+  - **Exécution** : **incluse**, décision prise ici faute d'arbitrage
+    explicite de l'utilisateur (« fais au mieux ») — un outil de binding
+    qui ne fait jamais rien n'a pas de valeur d'usage immédiate. Scope
+    volontairement minimal : exécution **manuelle, unique, à la
+    demande** (bouton « Exécuter »), toujours **pas de scheduler/
+    récurrence** (reste hors scope, cohérent avec la conception
+    antérieure jamais remise en cause sur ce point). Une ligne CSV en
+    échec (valeur manquante pour un attribut requis, type cible non
+    convertible...) est **ignorée et reportée**, le reste de l'import
+    continue (même esprit tolérant que `Promise.allSettled` déjà en
+    place dans `DashboardPage.tsx`) — pas d'abandon du lot entier pour
+    une ligne fautive.
+  - **Backend** : nouveau fichier `backend/routes/routes_ingestion.py` —
+    `GET/POST /api/ingestion/bindings`, `PUT/DELETE
+    /api/ingestion/bindings/<id>` (CRUD dédié sur la nouvelle table,
+    réservé aux rôles autorisés à écrire — même garde que la création
+    d'objet générique, pas un nouveau niveau RBAC) et `POST
+    /api/ingestion/bindings/<id>/run` (upload CSV multipart, applique le
+    `mapping` ligne par ligne, crée un objet par ligne de la
+    `target_class` via la même logique interne que la création d'objet
+    générique — pas de round-trip HTTP interne). Réponse :
+    `{"status":"ok","created":int,"errors":[{"row":int,"message":str}]}`.
+  - **Frontend** : nouvelle section dans `ConfigurationPage.tsx` (pas une
+    page Navigation séparée — « côté configuration » confirmé par
+    l'utilisateur) : liste des bindings existants, formulaire création/
+    édition (sélecteur meta-classe/classe cible déjà existant ailleurs
+    dans cet écran + éditeur de paires source↔attribut, même esprit que
+    l'éditeur de chips de l'action 6), bouton par binding ouvrant un
+    input de fichier CSV + déclenchant `run`, affichage du résultat
+    (nombre créé + liste des lignes en erreur).
+- **Effort** : élevé — nouvelle table SQL + migration, nouveau module de
+  routes CRUD + exécution, parsing CSV tolérant aux erreurs, nouvelle
+  section IHM complète dans `ConfigurationPage.tsx`.
+- **Fichiers** : `sql/init.sql` (table `ingestion_binding`),
+  `backend/routes/routes_ingestion.py` (nouveau), `backend/app.py` (ou
+  équivalent d'enregistrement de blueprint), `frontend/src/types.ts`
+  (types `IngestionBinding`/`FieldMapping`), `frontend/src/pages/
+  ConfigurationPage.tsx` (nouvelle section), `frontend/src/api.ts` (ou
+  équivalent client API existant), `specifications/04-api-backend.md`,
+  `specifications/05-frontend.md`, `specifications/03-modele-donnees.md`.
+- **Attention conflit de fichier** : `ConfigurationPage.tsx` est
+  potentiellement aussi visé par la nouvelle IHM d'administration des
+  règles de permission de l'action 5 — ne pas dispatcher les workers des
+  actions 5 et 7 en parallèle sur ce même fichier ; séquencer.
+- **Statut** : ✅ conçu, prêt à implémenter (en attente de la fin des
+  actions 4 et 5 avant dispatch, cf. conflits de fichier ci-dessus et
+  dans l'action 5).
 
 ## 8. [Dette technique / bug potentiel] Investiguer l'auto-expand de `NavigationPage.tsx` sur une meta-classe à fort volume
 

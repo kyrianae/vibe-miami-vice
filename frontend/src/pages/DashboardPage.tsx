@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { apiReadObjects, apiReadObject, apiWriteObject, apiDeleteObject, apiReadMetaClass } from '../api';
 import type { ObjectSummary, ObjectDetail, AttributeDefinition } from '../types';
+import { isFieldVisible, objectDetailToValues } from '../types';
 
 // Action 10b (plan-mark3.md) : rendu en LECTURE SEULE d'un dashboard et de
 // ses tabs (meta-classe `dashboard`, classes `dashboard`/`tab`, créée en
@@ -458,14 +459,22 @@ export default function DashboardPage({ readOnly }: DashboardPageProps) {
                         </tr>
                       </thead>
                       <tbody>
-                        {targetData.objects.map((o) => (
-                          <tr key={o.id}>
-                            {targetData.attributes.map((a) => {
-                              const attrVal = o.attributes.find((x) => x.name === a.name);
-                              return <td key={a.name}>{formatCellValue(attrVal?.values ?? [], a.type)}</td>;
-                            })}
-                          </tr>
-                        ))}
+                        {targetData.objects.map((o) => {
+                          const rowValues = objectDetailToValues(o);
+                          return (
+                            <tr key={o.id}>
+                              {targetData.attributes.map((a) => {
+                                // Champ conditionnel (plan-mark4.md action 4,
+                                // `visible_if`) : cellule vide (pas de colonne
+                                // retirée, en-tête commun à toutes les lignes)
+                                // si masqué pour CET objet.
+                                if (!isFieldVisible(a, rowValues)) return <td key={a.name} />;
+                                const attrVal = o.attributes.find((x) => x.name === a.name);
+                                return <td key={a.name}>{formatCellValue(attrVal?.values ?? [], a.type)}</td>;
+                              })}
+                            </tr>
+                          );
+                        })}
                       </tbody>
                     </table>
                   </div>

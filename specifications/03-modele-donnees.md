@@ -342,6 +342,55 @@ bâtiment puis par étage.
   (`type: array`, `items: string`), sans contrainte stricte — même esprit
   que `layer_map`/`separator` déjà acceptés à ce niveau.
 
+## 3.2octies Extensions Mark 4 (suite) : champ `visible_if` — champ conditionnel intra-classe (ajout 2026-11-30, action 4)
+
+**Nouveau champ optionnel `"visible_if"`** (tableau de conditions) sur
+n'importe quelle définition d'attribut (`model/schema.json`), quel que soit
+son type. Motivation : masquer un attribut selon la valeur d'un autre
+attribut de la même classe (ex. un champ propre à un sous-type, affiché
+seulement si `type = "x"`), sans dupliquer la classe en sous-classes.
+
+- Chaque condition : `{attribute, op: "in"|"regex", values?, pattern?}` —
+  `attribute` référence un AUTRE attribut de LA MÊME classe (jamais de
+  jointure traversée vers une autre classe, jamais l'attribut lui-même).
+  `op: "in"` teste l'appartenance de la valeur courante (stringifiée) de
+  cet attribut à `values` ; `op: "regex"` teste la correspondance de cette
+  valeur à `pattern` (compilé en `RegExp` à l'évaluation). Pas de parser
+  d'expression arithmétique — volontairement limité à ces deux opérateurs.
+- **Plusieurs conditions dans le tableau = ET implicite** (toutes doivent
+  être vraies pour que l'attribut soit visible).
+- La seule **présence** (non vide) du champ marque l'attribut comme
+  conditionnel — pas de flag booléen séparé (même convention que
+  `layer_map`/`cascade`, §3.2sexies/§3.2septies). Absent/vide = attribut
+  toujours visible (comportement inchangé, non régressif pour toute classe/
+  attribut existant).
+- Condition fausse = attribut **complètement masqué** (absent du
+  formulaire de saisie ET de l'affichage en lecture), jamais juste
+  désactivé/grisé.
+- Valeur courante de l'attribut référencé absente/`null`/vide = condition
+  considérée fausse (attribut masqué tant que la valeur pilote n'est pas
+  renseignée) — choix explicite, cohérent avec le repli de `layer_map` sur
+  l'absence de valeur (§3.2sexies).
+- **Non vérifié strictement** par le schéma JSON (même niveau de
+  validation documentaire que `layer_map`/`cascade`/`autosuggest`) : rien
+  n'empêche de référencer un attribut inexistant, le frontend traite
+  simplement la condition comme fausse dans ce cas (attribut masqué).
+- **Indépendant de `layer_map`** : aucune fusion entre les deux mécanismes,
+  ils coexistent sans interaction — `visible_if` ne pilote jamais le
+  layer effectif d'un objet, `layer_map` ne masque jamais un champ.
+- Aucune nouvelle colonne SQL ni mécanisme de stockage : `visible_if` ne
+  vit que dans `definition.data` (le schéma), jamais dans une ligne
+  d'instance — même statut que `layer_map`/`cascade`. Calcul **100%
+  frontend** (`isFieldVisible`/`objectDetailToValues`, `types.ts`, détail
+  complet : §6.16 de [05-frontend.md](05-frontend.md)), aucun changement
+  backend.
+- **Point signalé, non traité dans cette action** : pas d'UI d'édition de
+  `visible_if` dans `ConfigurationPage.tsx` (contrairement à `cascade`/
+  `layer_map`, qui ont chacun un éditeur dédié) — ne peut être posé
+  qu'en éditant directement un fichier `model/*.json`. Voir détail et
+  risque de perte silencieuse à la ré-sauvegarde d'une classe : §6.16 de
+  [05-frontend.md](05-frontend.md).
+
 ## 3.3 Fichiers de modèle fournis
 
 **`model/organisation.json`** — meta-classe `organisation` (action 17,

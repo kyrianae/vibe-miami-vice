@@ -36,6 +36,64 @@ export interface AttributeDefinition {
   // IHM (NavigationPage.tsx) : la valeur stockée reste un simple joint-1-1
   // vers l'objet final choisi. Absent/vide = sélecteur simple inchangé.
   cascade?: string[];
+  // Visibilité conditionnelle (plan-mark4.md action 4) : tableau de
+  // conditions, chacune testant la valeur COURANTE d'un autre attribut de
+  // LA MÊME classe (jamais de jointure traversée, jamais l'attribut
+  // lui-même). La seule présence (non vide) de ce champ marque l'attribut
+  // comme conditionnel - pas de flag booléen séparé (même convention que
+  // `layer_map`/`cascade` ci-dessus). Plusieurs entrées = ET implicite
+  // (toutes doivent être vraies). Condition fausse = champ complètement
+  // masqué (formulaire de saisie ET affichage en lecture), jamais juste
+  // désactivé. Absent/vide = champ toujours visible (comportement
+  // inchangé). Indépendant de `layer_map` (pas de fusion des deux
+  // mécanismes). Voir isFieldVisible ci-dessous pour l'évaluation.
+  visible_if?: VisibleCondition[];
+}
+
+// Une condition de `AttributeDefinition.visible_if` ci-dessus.
+export interface VisibleCondition {
+  attribute: string;   // nom d'un autre attribut de LA MÊME classe
+  op: 'in' | 'regex';
+  values?: string[];   // requis si op = 'in' : valeur courante ∈ values
+  pattern?: string;    // requis si op = 'regex' : valeur courante (stringifiée) matche ce pattern
+}
+
+// Évaluation de `AttributeDefinition.visible_if` (plan-mark4.md action 4) :
+// `currentObjectValues` = valeurs COURANTES (état d'édition live si
+// formulaire contrôlé, sinon valeurs lues) des attributs de l'objet en
+// cours, indexées par nom d'attribut - une seule valeur scalaire par clé
+// (pas un tableau), cohérent avec le test d'appartenance/regex ci-dessous.
+// Attribut référencé absent/null/chaîne vide = considéré comme "pas encore
+// de valeur" -> condition fausse (champ masqué par défaut tant que la
+// valeur pilote n'est pas renseignée, cohérent avec le filtre `layer_map`
+// qui replie de la même façon sur l'absence de valeur).
+export function isFieldVisible(
+  attr: AttributeDefinition,
+  currentObjectValues: Record<string, unknown>,
+): boolean {
+  if (!attr.visible_if || attr.visible_if.length === 0) return true;
+  return attr.visible_if.every((cond) => {
+    // Auto-référence (cond.attribute === attr.name) : ignorée (traitée comme
+    // vraie) pour éviter un attribut verrouillé invisible en boucle sur
+    // lui-même (tant que sa propre valeur est vide, la condition serait
+    // sinon toujours fausse -> jamais saisissable via l'IHM).
+    if (cond.attribute === attr.name) return true;
+    const current = currentObjectValues[cond.attribute];
+    if (current === undefined || current === null || current === '') return false;
+    if (cond.op === 'in') {
+      return (cond.values || []).includes(String(current));
+    }
+    if (cond.op === 'regex') {
+      if (!cond.pattern) return false;
+      try {
+        return new RegExp(cond.pattern).test(String(current));
+      } catch (e) {
+        console.warn(`visible_if: pattern regex invalide pour l'attribut "${cond.attribute}"`, cond.pattern, e);
+        return false;
+      }
+    }
+    return false;
+  });
 }
 
 export interface ClassDefinition {
@@ -111,6 +169,21 @@ export interface AttributeValue {
 
 export interface ObjectDetail extends ObjectSummary {
   attributes: AttributeValue[];
+}
+
+// Valeurs courantes d'un objet déjà sauvegardé, pour `isFieldVisible`
+// ci-dessus (plan-mark4.md action 4) : première valeur de chaque attribut,
+// jointures aplaties sur leur `joint_id` - utilitaire partagé entre
+// NavigationPage.tsx et DashboardPage.tsx (tableaux de lecture d'objets).
+export function objectDetailToValues(detail: ObjectDetail | undefined): Record<string, unknown> {
+  if (!detail) return {};
+  const out: Record<string, unknown> = {};
+  for (const a of detail.attributes) {
+    if (a.values.length === 0) continue;
+    const v = a.values[0];
+    out[a.name] = typeof v === 'object' && v !== null && 'joint_id' in v ? v.joint_id : v;
+  }
+  return out;
 }
 
 // Recherche globale (plan-mark3.md action 21, specifications/
