@@ -230,7 +230,87 @@
   tranchés), plusieurs détails d'intégration encore ouverts (voir
   ci-dessus) — démarche interactive à reprendre avant dispatch.
 
+## 6. [Dette technique / UX] ConfigurationPage.tsx : restructuration en onglets
+
+> Demande utilisateur (2026-12-01) : `ConfigurationPage.tsx` a grossi au
+> fil des actions récentes (1743 lignes) — 4 sections empilées en un
+> seul long scroll (Modèle, Règles de permission, Tokens de service,
+> Ingestion), aucune navigation interne. Confirmé en démarche
+> interactive : restent toutes **sous Configuration** (pas promues en
+> pages Navbar séparées).
+
+- **Problème** : pas de navigation interne dans `ConfigurationPage.tsx`
+  — un admin doit tout faire défiler pour atteindre une section précise ;
+  aucun composant d'onglets réutilisable n'existe nulle part dans le
+  frontend (vérifié : zéro résultat pour un pattern tabs/accordéon
+  générique ; les « tabs » de `DashboardPage.tsx` sont un concept métier
+  de données, pas un composant UI).
+- **Correctif (tranché)** : nouveau composant **onglets générique**
+  (ex. `frontend/src/components/Tabs.tsx`, aucun précédent à réutiliser,
+  à construire from scratch — liste `{id, label, content}` + state local
+  `activeTab`). 5 onglets dans `ConfigurationPage.tsx` : **Modèle /
+  Rôle / Token / Ingestion / Monitoring** (ce dernier ajouté par
+  l'action 7 ci-dessous). Chaque section existante déplacée telle quelle
+  sous son onglet — pas de changement de logique interne, uniquement le
+  wrapping navigation. Le conditionnement `authInfo.isGlobalAdmin`
+  actuel par section (lignes ~923/951/979/1103 avant restructuration)
+  est conservé par onglet (un non-global-admin ne voit pas les onglets
+  correspondants).
+  - **Choix tabs vs sidebar interne** (laissé à mon appréciation par
+    l'utilisateur) : tabs retenus plutôt qu'une sous-sidebar à 2 niveaux
+    — 5 catégories plates, sans hiérarchie entre elles, un composant
+    tabs est plus léger et plus standard qu'un composant sidebar imbriqué
+    (qui n'a lui non plus aucun précédent dans l'app).
+- **Effort** : moyen — nouveau composant générique + réorganisation du
+  JSX existant (pas de logique métier touchée).
+- **Fichiers** : `frontend/src/components/Tabs.tsx` (nouveau),
+  `frontend/src/pages/ConfigurationPage.tsx` (réorganisation).
+- **Statut** : 🔷 conçu, prêt à implémenter (dépend de l'action 7 pour le
+  5e onglet, mais peut démarrer avec 4 onglets et accueillir Monitoring
+  ensuite sans refonte).
+
+## 7. [Nouvelle fonctionnalité] Monitoring applicatif (onglet Configuration, widgets custom)
+
+> Demande utilisateur (2026-12-01), onglet de l'action 6. **Dépend de
+> l'action 5** (Loki + Tempo) pour avoir des données logs/traces à
+> afficher — Prometheus seul existe déjà aujourd'hui.
+
+- **Problème** : aucune visibilité sur l'état applicatif (métriques/
+  logs/traces) directement dans l'app — il faut sortir vers Grafana.
+- **Correctif (tranché)** :
+  - **Widgets custom** (pas d'iframe Grafana, pas de simple lien sortant)
+    — interroge Prometheus/Loki/Tempo directement et construit des
+    widgets propres à l'app, dans le nouvel onglet « Monitoring » de
+    `ConfigurationPage.tsx` (action 6).
+  - **Datasources via variables d'environnement** (préparation migration
+    Kubernetes — pas d'URL en dur de type `prometheus:9090` assumant
+    docker-compose) : même pattern déjà en place pour `KEYCLOAK_ISSUER`/
+    `KEYCLOAK_JWKS_URL` (`backend/auth/auth.py`, lues dynamiquement via
+    `os.environ.get(...)` dans le corps des fonctions, jamais figées en
+    constante de module à l'import). Nouvelles variables (ex.
+    `PROMETHEUS_URL`/`LOKI_URL`/`TEMPO_URL`), mêmes conventions.
+  - **Backend proxy** : nouveau module (ex. `backend/routes/
+    routes_monitoring.py`) qui interroge ces datasources et expose des
+    endpoints internes à l'app — le frontend ne parle jamais directement
+    à Prometheus/Loki/Tempo (cohérent avec l'architecture actuelle, le
+    frontend ne parle qu'au backend Flask).
+- **À affiner à l'implémentation** (pas encore précisé) : contenu exact
+  des widgets (quelles métriques/logs/traces afficher, pour quel usage —
+  santé applicative ? debug ? les deux ?).
+- **Effort** : moyen à élevé selon le contenu exact des widgets — élevé
+  si beaucoup de requêtes PromQL/LogQL/TraceQL custom, moyen si quelques
+  widgets simples (santé des services, taux d'erreur récent).
+- **Fichiers** : `backend/routes/routes_monitoring.py` (nouveau),
+  `backend/auth/` ou équivalent pour la lecture des env vars,
+  `docker-compose.yml` (variables d'environnement du service backend),
+  `frontend/src/pages/ConfigurationPage.tsx` (onglet Monitoring),
+  nouveau(x) composant(s) widget frontend.
+- **Statut** : 🔷 conçu dans ses grandes lignes (approche + datasources
+  tranchées), contenu exact des widgets encore ouvert — **dépend de
+  l'action 5** (Loki/Tempo) avant de pouvoir afficher logs/traces (les
+  widgets Prometheus seuls pourraient démarrer indépendamment).
+
 > **Tableau récapitulatif** : voir [`resume.md`](resume.md) à la racine
 > du dépôt — **pas encore basculé sur Mark 5** (reste sur Mark 4 tant que
-> les actions 8/9 ne sont pas closes). Bascule prévue à la clôture
-> formelle de Mark 4.
+> l'action 8 n'est pas close). Bascule prévue à la clôture formelle de
+> Mark 4.

@@ -22,3 +22,5 @@
 | 3 | Sidebar dynamique (scope : page Affichage uniquement) | 🔷 conçu, 1 point ouvert (ET/OU entre dimensions) |
 | 4 | Mini-graphe incrémental par objet (switch dans Diagramme) | 🔷 conçu, détails de rendu encore ouverts |
 | 5 | Observabilité applicative : logs (Loki) + tracing (Tempo) | 🔷 conçu, détails d'intégration encore ouverts |
+| 6 | ConfigurationPage.tsx : restructuration en onglets | 🔷 conçu, prêt à implémenter |
+| 7 | Monitoring applicatif (onglet Configuration, widgets custom) | 🔷 conçu, dépend de l'action 5, contenu widgets encore ouvert |
