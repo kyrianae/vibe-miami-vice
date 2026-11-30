@@ -310,7 +310,43 @@
   l'action 5** (Loki/Tempo) avant de pouvoir afficher logs/traces (les
   widgets Prometheus seuls pourraient démarrer indépendamment).
 
+## 8. [Dette technique / bug potentiel] Investiguer l'auto-expand de `NavigationPage.tsx` sur une meta-classe à fort volume
+
+> Reportée de `plan-mark4.md` action 8 (2026-12-01), contenu technique
+> repris intégralement, statut remis à neuf — aucune investigation
+> réelle n'avait encore eu lieu (cycle lancé le 2026-11-30 puis arrêté
+> avant d'aboutir, faute de clarté sur une éventuelle obsolescence face
+> à Mark 5 action 3 ; clarifié depuis : pas obsolète, la sidebar
+> dynamique de Mark 5 action 3 est scopée à la seule page Affichage,
+> l'arbre de `NavigationPage.tsx` reste utilisé tel quel ailleurs).
+>
+> Trouvée à l'origine par l'analyste combiné (pessimiste/candide) en
+> revue de l'action 3c de Mark 4 (2026-11-26) — signalée comme point de
+> suivi, volontairement non traitée sur le moment (documentaire, hors
+> scope de 3c).
+
+- **Problème** : l'auto-expand d'un groupe de classe dans
+  `frontend/src/pages/NavigationPage.tsx` (lignes ~475-496) ne s'est pas
+  appliqué de façon fiable lors de la capture d'écran de l'action 3c, sur
+  une meta-classe comptant 75 objets (`organisation`, dépendance probable
+  sur `filtered.map(id).join(',')`). Contourné dans
+  `tools/screenshot_demo.py` par une option `--expand-class` (clic
+  explicite idempotent), mais la **cause racine n'a jamais été
+  investiguée** — risque réel que ce soit un bug affectant aussi de vrais
+  utilisateurs naviguant une meta-classe volumineuse en conditions
+  normales, pas seulement un artefact du pilotage headless CDP de l'outil
+  de capture.
+- **Correctif** : à déterminer après investigation — commencer par
+  reproduire manuellement (pas en headless) sur une meta-classe à fort
+  volume d'objets réels déjà en base (ex. `organisation` après l'action
+  3c de Mark 4, 75 objets ; ou `cmdb` après l'action 17 de Mark 3) pour
+  confirmer si le défaut existe réellement en usage normal ou si c'est
+  bien spécifique au contexte CDP/timing de l'outil de capture.
+- **Effort** : faible pour l'investigation, variable pour le correctif
+  selon ce qu'elle révèle.
+- **Fichiers** : `frontend/src/pages/NavigationPage.tsx`.
+- **Statut** : ⬜ à faire.
+
 > **Tableau récapitulatif** : voir [`resume.md`](resume.md) à la racine
-> du dépôt — **pas encore basculé sur Mark 5** (reste sur Mark 4 tant que
-> l'action 8 n'est pas close). Bascule prévue à la clôture formelle de
-> Mark 4.
+> du dépôt — **désormais basculé sur Mark 5** (Mark 4 clos le
+> 2026-12-01, voir sa section "## Clôture de Mark 4").

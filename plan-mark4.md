@@ -1101,16 +1101,18 @@
 - **Effort** : faible pour l'investigation, variable pour le correctif
   selon ce qu'elle révèle.
 - **Fichiers** : `frontend/src/pages/NavigationPage.tsx`.
-- **Statut** : ⏸️ **en pause** (2026-11-30, dispatchée puis arrêtée) —
-  l'utilisateur a soulevé la question de savoir si ce point devient
-  obsolète avec la nouvelle façon de sélectionner l'affichage introduite
-  par Mark 5 (voir `plan-mark5.md` action 3, sidebar dynamique).
-  Clarifié : non obsolète en l'état actuel du scope Mark 5 (la nouvelle
-  sidebar dynamique est scopée **uniquement** à la nouvelle page
-  Affichage, l'ancienne sidebar/arbre de `NavigationPage.tsx` reste
-  utilisée telle quelle sur Navigation/Configuration/Diagramme) — mais
-  remis en pause en attendant une clarification éventuelle de ce scope
-  avant de relancer l'investigation.
+- **Statut** : ⬜ **reporté → voir `plan-mark5.md` action 8** (2026-12-01).
+  Mise en pause le 2026-11-30 (dispatchée puis arrêtée) — l'utilisateur
+  avait soulevé la question de savoir si ce point devient obsolète avec
+  la nouvelle façon de sélectionner l'affichage introduite par Mark 5
+  (voir `plan-mark5.md` action 3, sidebar dynamique). Clarifié : non
+  obsolète en l'état actuel du scope Mark 5 (la nouvelle sidebar
+  dynamique est scopée **uniquement** à la nouvelle page Affichage,
+  l'ancienne sidebar/arbre de `NavigationPage.tsx` reste utilisée telle
+  quelle sur Navigation/Configuration/Diagramme). Reporté tel quel vers
+  Mark 5 plutôt que clos ici — aucune investigation réelle n'a encore eu
+  lieu (cycle arrêté avant d'aboutir, seuls 2 `console.log` de debug
+  avaient été ajoutés puis annulés, non commités).
 
 ## 9. [Nouvelle fonctionnalité] Token de service (Keycloak) + chiffrement dédié pour l'export de secret
 
@@ -1224,6 +1226,24 @@
     aucune régression RBAC/permission_rules (action 5) ni sur les routes
     protégées existantes.
 
-> **Tableau récapitulatif** : plus dupliqué ici — voir [`resume.md`](resume.md)
-> à la racine du dépôt, tenu à jour en même temps que le champ **Statut**
-> de chaque action ci-dessus.
+## Clôture de Mark 4 (2026-12-01)
+
+Toutes les actions sauf une sont livrées. Détail complet de chacune dans
+sa propre section ci-dessus (conservé intégralement, rien supprimé) :
+
+- **Livré** : 1, 1b, 1c, 1d, 2, 3a, 3b, 3c, 3d, 4 (champ conditionnel
+  `visible_if`), 5 (reveal secret + moteur de permission générique), 6
+  (sélection en cascade), 7 (outil d'ingestion avec binding), 9 (token
+  de service Keycloak + chiffrement export secret).
+- **Reporté vers `plan-mark5.md`** : action 8 (investigation auto-expand
+  `NavigationPage.tsx`) → devient l'action 8 de Mark 5, avec son contenu
+  technique repris intégralement (aucune investigation réelle n'avait
+  encore eu lieu, cycle arrêté avant d'aboutir — voir Statut de l'action
+  8 ci-dessus pour le détail de pourquoi).
+- **Rien volontairement abandonné** sans suite — le seul point ouvert
+  (action 8) est reporté, pas annulé.
+
+> **Tableau récapitulatif** : plus tenu ici — `resume.md` à la racine du
+> dépôt bascule désormais entièrement sur `plan-mark5.md` (devenu le plan
+> actif), conformément à la convention en place (`resume.md` ne garde
+> jamais que le plan réellement actif).
