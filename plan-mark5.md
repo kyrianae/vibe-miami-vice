@@ -326,26 +326,53 @@
 > scope de 3c).
 
 - **Problème** : l'auto-expand d'un groupe de classe dans
-  `frontend/src/pages/NavigationPage.tsx` (lignes ~475-496) ne s'est pas
-  appliqué de façon fiable lors de la capture d'écran de l'action 3c, sur
-  une meta-classe comptant 75 objets (`organisation`, dépendance probable
-  sur `filtered.map(id).join(',')`). Contourné dans
+  `frontend/src/pages/NavigationPage.tsx` (lignes ~475-496, logique
+  réelle lignes ~750-769 : `useEffect` qui force `setExpandedGroups` sur
+  TOUS les groupes dès que `grouped` change, sans condition de volume) ne
+  s'est pas appliqué de façon fiable lors de la capture d'écran de
+  l'action 3c, sur une meta-classe comptant 75 objets (`organisation`,
+  dépendance probable sur `filtered.map(id).join(',')`). Contourné dans
   `tools/screenshot_demo.py` par une option `--expand-class` (clic
   explicite idempotent), mais la **cause racine n'a jamais été
-  investiguée** — risque réel que ce soit un bug affectant aussi de vrais
-  utilisateurs naviguant une meta-classe volumineuse en conditions
-  normales, pas seulement un artefact du pilotage headless CDP de l'outil
-  de capture.
-- **Correctif** : à déterminer après investigation — commencer par
-  reproduire manuellement (pas en headless) sur une meta-classe à fort
-  volume d'objets réels déjà en base (ex. `organisation` après l'action
-  3c de Mark 4, 75 objets ; ou `cmdb` après l'action 17 de Mark 3) pour
-  confirmer si le défaut existe réellement en usage normal ou si c'est
-  bien spécifique au contexte CDP/timing de l'outil de capture.
-- **Effort** : faible pour l'investigation, variable pour le correctif
-  selon ce qu'elle révèle.
+  investiguée**.
+- **Révision du 2026-12-01 (utilisateur)** : avant de creuser le bug,
+  remettre en question l'intérêt même du mécanisme tel qu'il existe —
+  « je ne vois plus l'intérêt ou ce que ça amène ». **Nouvelle 1re
+  étape, analyse de pertinence, avant toute correction** :
+  - Le comportement actuel force l'ouverture de **tous** les groupes dès
+    le chargement, sans seuil de volume — sur une meta-classe à peu
+    d'objets c'est un confort (tout est déjà visible), mais sur une
+    meta-classe volumineuse (le cas même où le bug apparaît, ex. 75
+    objets `organisation`) ça peut produire l'inverse de l'effet désiré :
+    un écran saturé plutôt qu'une navigation groupée lisible — l'intérêt
+    du groupement (permettre de replier/filtrer visuellement) disparaît
+    si tout s'ouvre systématiquement.
+  - Questions à trancher avant tout correctif : l'auto-expand apporte-t-il
+    encore une vraie valeur aujourd'hui, ou le comportement par défaut
+    souhaitable serait-il plutôt **replié par défaut** (ou replié
+    au-delà d'un certain seuil de volume, développé seulement en dessous)
+    ? Si l'analyse conclut que le mécanisme n'apporte plus rien : le
+    **retirer** (toujours replié par défaut, à affiner) plutôt que de
+    corriger un bug dans un comportement qu'on ne veut plus — option à
+    évaluer au même titre qu'un correctif technique classique, pas
+    écartée d'office.
+  - Cette analyse est une **démarche interactive** (jugement de valeur
+    produit, pas une question technique tranchable depuis le code seul)
+    — poser la question à l'utilisateur avec les options concrètes
+    ci-dessus avant de choisir entre "corriger le bug" / "ajouter un
+    seuil de volume" / "retirer l'auto-expand".
+- **Correctif** : dépend de l'issue de l'analyse de pertinence ci-dessus.
+  Si investigation technique toujours jugée utile : reproduire
+  manuellement (pas en headless) sur une meta-classe à fort volume
+  d'objets réels déjà en base (ex. `organisation`, 75 objets ; ou `cmdb`
+  après l'action 17 de Mark 3) pour confirmer si le défaut existe
+  réellement en usage normal ou si c'est spécifique au contexte CDP/
+  timing de l'outil de capture.
+- **Effort** : faible pour l'analyse de pertinence et l'investigation,
+  variable pour le correctif selon l'issue retenue.
 - **Fichiers** : `frontend/src/pages/NavigationPage.tsx`.
-- **Statut** : ⬜ à faire.
+- **Statut** : ⬜ à faire — **démarche interactive requise en premier**
+  (analyse de pertinence), avant toute investigation technique.
 
 > **Tableau récapitulatif** : voir [`resume.md`](resume.md) à la racine
 > du dépôt — **désormais basculé sur Mark 5** (Mark 4 clos le
