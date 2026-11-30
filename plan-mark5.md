@@ -361,18 +361,24 @@
     — poser la question à l'utilisateur avec les options concrètes
     ci-dessus avant de choisir entre "corriger le bug" / "ajouter un
     seuil de volume" / "retirer l'auto-expand".
-- **Correctif** : dépend de l'issue de l'analyse de pertinence ci-dessus.
-  Si investigation technique toujours jugée utile : reproduire
-  manuellement (pas en headless) sur une meta-classe à fort volume
-  d'objets réels déjà en base (ex. `organisation`, 75 objets ; ou `cmdb`
-  après l'action 17 de Mark 3) pour confirmer si le défaut existe
-  réellement en usage normal ou si c'est spécifique au contexte CDP/
-  timing de l'outil de capture.
-- **Effort** : faible pour l'analyse de pertinence et l'investigation,
-  variable pour le correctif selon l'issue retenue.
+- **Correctif (tranché, démarche interactive du 2026-12-01)** :
+  **retiré**. Plus d'auto-expand du tout — tous les groupes de
+  `NavigationPage.tsx` restent **repliés par défaut**, l'utilisateur
+  clique pour ouvrir ce qui l'intéresse (mécanisme de repli/dépli manuel
+  déjà existant, conservé — seul le forçage automatique à l'ouverture
+  disparaît). Plus de bug à corriger : le comportement en cause est
+  supprimé, pas réparé. Raison donnée par l'utilisateur : la nouvelle
+  page « Affichage » (action 1) est pensée pour couvrir le besoin de
+  parcourir/visualiser un ensemble d'objets plus efficacement que ne le
+  faisait l'auto-expand — pas la peine de maintenir les deux approches.
+  Concrètement : supprimer le `useEffect` lignes ~750-769
+  (`setExpandedGroups(new Set(keys))`), ne garder que le chargement
+  paresseux des détails (`toLoad`/`apiReadObject`) qui reste utile
+  indépendamment de l'expansion, initialiser `expandedGroups` à vide.
+- **Effort** : faible — suppression ciblée, pas de nouveau code.
 - **Fichiers** : `frontend/src/pages/NavigationPage.tsx`.
-- **Statut** : ⬜ à faire — **démarche interactive requise en premier**
-  (analyse de pertinence), avant toute investigation technique.
+- **Statut** : ⬜ à faire, conçu et tranché — prêt à dispatcher
+  directement (plus de démarche interactive requise, décision prise).
 
 > **Tableau récapitulatif** : voir [`resume.md`](resume.md) à la racine
 > du dépôt — **désormais basculé sur Mark 5** (Mark 4 clos le
