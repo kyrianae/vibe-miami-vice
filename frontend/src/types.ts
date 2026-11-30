@@ -291,3 +291,46 @@ export interface IngestionBinding {
   mapping: FieldMapping[];
   created_at: string;
 }
+
+// Token de service Keycloak (plan-mark4.md action 9) : service account
+// Keycloak créé/géré depuis ConfigurationPage.tsx via l'API Admin Keycloak
+// (backend/auth/keycloak_admin.py), stockage dédié `service_token` (table
+// SQL hors du modèle dynamique, client_id Keycloak <-> clé publique
+// optionnelle <-> expiration) - jamais visible dans Navigation. Réservé
+// STRICTEMENT global-admin (GET/POST/PUT/DELETE/rotate), y compris en
+// lecture - même traitement que PermissionRule ci-dessus : gestion de
+// comptes à privilèges = contenu sensible.
+export interface ServiceToken {
+  id: number;
+  name: string;
+  client_id: string;
+  roles: string[];
+  // true si une paire de clés RSA a été générée pour ce token - toujours
+  // true en pratique depuis la révision 2026-11-30 (génération
+  // inconditionnelle à la création, plus de condition sur les rôles) ;
+  // champ conservé pour refléter fidèlement l'état DB, jamais la clé
+  // publique PEM elle-même dans cette liste.
+  has_encryption_key: boolean;
+  expires_at: string | null;
+  created_at: string;
+}
+
+// Réponse ONE-SHOT de création/rotation (plan-mark4.md action 9) :
+// `client_secret` et `private_key` (si présent) ne sont JAMAIS
+// re-consultables après cet appel - affichés une seule fois côté IHM, à
+// charge de l'opérateur de les copier.
+export interface ServiceTokenCreateResponse extends ServiceToken {
+  status: string;
+  client_secret: string;
+  private_key?: string;
+}
+
+export interface ServiceTokenRotateResponse {
+  status: string;
+  id: number;
+  client_secret?: string;
+  private_key?: string;
+  // Présent uniquement si status === 'partial' : client_secret régénéré
+  // avec succès mais rotation de la clé de chiffrement échouée ensuite.
+  key_rotation_error?: string;
+}

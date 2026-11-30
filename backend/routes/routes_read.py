@@ -1,5 +1,5 @@
 import psycopg2.extras
-from flask import Blueprint, Response, jsonify, abort, request
+from flask import Blueprint, Response, jsonify, abort, request, g
 from rapidfuzz import process, fuzz
 
 import app
@@ -7,6 +7,8 @@ from files.class_icon import generate_class_fallback_icon
 from auth.rbac import _tenant_read_filter, _tenants_db_to_list
 from auth.permissions import has_permission, ACTION_SECRET_REVEAL
 from secret_crypto import SecretEncryptionKeyError, decrypt_secret
+from service_token_crypto import ServiceTokenCryptoError, seal_secret
+from routes.routes_service_tokens import get_service_token_public_key
 
 # Nombre max de suggestions renvoyées par /api/suggest (plan-mark3.md
 # action 20, specifications/07-roadmap.md §10.17) - décision utilisateur
@@ -489,6 +491,16 @@ def reveal_object_secret(object_id, attribute):
     500 (jamais un succès trompeur) : SECRET_ENCRYPTION_KEY absente/
     invalide, ou jeton chiffré corrompu/chiffré avec une autre clé - voir
     secret_crypto.py pour le choix fail-fast vs runtime documenté.
+
+    Chiffrement dédié pour un appelant service account (plan-mark4.md
+    action 9) : si le claim "azp" du token courant correspond au client_id
+    Keycloak d'un `service_token` disposant d'une clé publique enregistrée
+    (`get_service_token_public_key`, routes_service_tokens.py), la réponse
+    est scellée avec cette clé publique (`service_token_crypto.seal_secret`,
+    enveloppe hybride RSA-OAEP + AES-256-GCM) au lieu du texte en clair
+    direct - comportement INCHANGÉ pour tout autre appelant (humain via
+    miami-vice-direct, ou service account sans clé enregistrée), qui reçoit
+    "value" en clair comme avant cette action.
     """
     ctx = app.get_auth_context()
 
@@ -544,6 +556,21 @@ def reveal_object_secret(object_id, attribute):
         abort(500, description=str(e))
     except ValueError as e:
         abort(500, description=str(e))
+
+    # Variante chiffrée pour un service account (plan-mark4.md action 9) :
+    # "azp" = client_id Keycloak du client qui a obtenu ce JWT (claim déjà
+    # utilisée par require_auth, backend/auth/auth.py, pour reconnaître les
+    # clients applicatifs connus) - absent/None pour un visiteur anonyme
+    # (mais cette route exige déjà un Bearer token valide, cf. 401 ci-dessus
+    # via _PROTECTED_REGEXES, donc "azp" est toujours présent ici).
+    client_id = (getattr(g, "auth_claims", None) or {}).get("azp")
+    public_key_pem = get_service_token_public_key(client_id) if client_id else None
+    if public_key_pem:
+        try:
+            sealed = seal_secret(plaintext, public_key_pem)
+        except ServiceTokenCryptoError as e:
+            abort(500, description=str(e))
+        return jsonify({"object_id": object_id, "attribute": attribute, "encrypted": True, **sealed})
 
     return jsonify({"object_id": object_id, "attribute": attribute, "value": plaintext})
 

@@ -1089,3 +1089,62 @@ de chargement est lui aussi gardé par `authInfo.isGlobalAdmin` (sinon
   `editingRuleIndex` non `null`) et appelle `apiSetPermissionRules` avec
   cette liste entière — pas d'endpoint par-règle côté backend (cohérent
   avec le stockage `app_config` à clé unique, §4.13).
+
+## 6.19 Section « Tokens de service » (`pages/ConfigurationPage.tsx`, ajout 2026-11-30, `plan-mark4.md` action 9)
+
+Nouvelle carte, réservée **global-admin** y compris en lecture (même garde
+`authInfo.isGlobalAdmin` que §6.18, `useEffect` de chargement gardé pareil)
+— cohérent avec le backend (§4.14 de [04-api-backend.md](04-api-backend.md)),
+gestion de comptes de service à privilèges = contenu sensible.
+
+- **Types** (`types.ts`) : `ServiceToken`
+  `{id, name, client_id, roles, has_encryption_key, expires_at,
+  created_at}` (jamais de secret ; `has_encryption_key` toujours `true` en
+  pratique depuis la révision 2026-11-30, génération de clé désormais
+  inconditionnelle, cf. §4.14) ; `ServiceTokenCreateResponse` (étend
+  `ServiceToken` + `status`/`client_secret`/`private_key?`) et
+  `ServiceTokenRotateResponse` (`{status, id, client_secret?, private_key?,
+  key_rotation_error?}`) — ces deux derniers types ne transitent **jamais**
+  par un state persistant au-delà de l'affichage one-shot (voir plus bas).
+- **Client API** (`api.ts`) : `apiListServiceTokens`,
+  `apiCreateServiceToken({name, roles, expires_at?})`,
+  `apiUpdateServiceTokenExpiration(id, expiresAt)` (`PUT`, expiration
+  seule), `apiDeleteServiceToken(id)`, `apiRotateServiceToken(id)` (`POST`
+  **sans corps** — révision 2026-11-30, rotation toujours combinée des deux
+  artefacts, plus de flags `rotate_secret`/`rotate_keys`) — tous
+  `fetchJsonAuth`, même pattern que les autres routes de configuration.
+- **Sélecteur de rôles** (`knownServiceRoles`) : union des 3 rôles RBAC
+  (`global-admin`/`tenant-admin`/`tenant-readonly`) et des rôles déjà
+  référencés par `permissionRules` (state de la section §6.18, chargé dans
+  le même composant) — chips à bascule, même pattern que le sélecteur de
+  classes cibles joint-1-1/joint-1-n (`toggleJointClass`).
+- **Affichage ONE-SHOT** (`serviceTokenReveal`) : après une création ou une
+  rotation, un encart affiche `client_secret` et/ou `private_key` dans des
+  champs en lecture seule (`readOnly`, `onFocus={select-all}`) avec un
+  bouton explicite « J'ai copié, fermer » qui vide ce state — ces valeurs
+  ne sont **jamais** relues depuis le backend après coup (`GET`/liste ne
+  les renvoie jamais, §4.14), donc ce state local est la seule occasion de
+  les consulter côté IHM. Bordure **ambre** par défaut ; bordure/texte
+  **rouges** et mention explicite d'avertissement si la rotation renvoie
+  `status === 'partial'` (`handleRotateServiceToken`) : le `client_secret`
+  a bien tourné mais la rotation de clé a échoué (`key_rotation_error`
+  affiché en toutes lettres) — `client_secret`/`private_key` reçus restent
+  affichés malgré l'échec partiel, jamais perdus côté IHM ; toast `error`
+  (pas `success`) dans ce cas.
+- **Liste des tokens existants** : une carte par token (nom, `client_id`,
+  badges de rôles, badge « 🔑 chiffrement secret_reveal » si
+  `has_encryption_key` — toujours vrai en pratique, §4.14 —, date
+  d'expiration ou « Sans expiration ») avec un unique bouton « Rotation »
+  (toujours visible et disponible, plus de condition sur
+  `has_encryption_key` — révision 2026-11-30, appel sans corps qui
+  régénère `client_secret` et paire de clés ensemble), « Retirer
+  l'expiration » (visible seulement si `expires_at` défini, `PUT .../<id>`
+  avec `expires_at: null`) et suppression (`✕`, révoque immédiatement côté
+  Keycloak).
+- **Formulaire de création** : nom (texte libre), expiration optionnelle
+  (`<input type="datetime-local">`, converti en ISO 8601 UTC via
+  `Date.toISOString()` avant envoi), sélecteur de rôles (chips). Pas de
+  champ dédié pour `client_id` (généré côté backend, `svc-<hex>`, affiché
+  en lecture seule une fois le token créé) ni pour choisir explicitement la
+  génération de la paire de clés (systématique côté backend, quels que
+  soient les rôles choisis, §4.14).

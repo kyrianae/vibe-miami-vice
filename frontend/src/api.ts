@@ -9,6 +9,9 @@ import type {
   IngestionBinding,
   FieldMapping,
   PermissionRule,
+  ServiceToken,
+  ServiceTokenCreateResponse,
+  ServiceTokenRotateResponse,
 } from './types';
 
 const BASE = '/api';
@@ -371,6 +374,44 @@ export const apiRunIngestionBinding = async (id: number, file: File) => {
   }
   return res.json() as Promise<{ status: string; created: number; errors: { row: number; message: string }[] }>;
 };
+
+// Tokens de service Keycloak (plan-mark4.md action 9) : CRUD + rotation/
+// expiration, réservé STRICTEMENT global-admin (401 systématique sans
+// token, cf. backend/auth/auth.py _PROTECTED_PREFIXES) - même esprit que
+// apiGetPermissionRules/apiSetPermissionRules ci-dessus.
+export const apiListServiceTokens = () =>
+  fetchJsonAuth<ServiceToken[]>(`${BASE}/service_tokens`);
+
+export const apiCreateServiceToken = (data: { name: string; roles: string[]; expires_at?: string | null }) =>
+  fetchJsonAuth<ServiceTokenCreateResponse>(
+    `${BASE}/service_tokens`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data),
+    }
+  );
+
+export const apiUpdateServiceTokenExpiration = (id: number, expiresAt: string | null) =>
+  fetchJsonAuth<{ status: string; id: number; expires_at: string | null }>(
+    `${BASE}/service_tokens/${id}`,
+    {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ expires_at: expiresAt }),
+    }
+  );
+
+export const apiDeleteServiceToken = (id: number) =>
+  fetchJsonAuth<{ status: string; id: number }>(`${BASE}/service_tokens/${id}`, { method: 'DELETE' });
+
+// Rotation toujours combinée (client_secret + paire de clés en un seul
+// appel, sans flags - révision 2026-11-30, plus de rotation sélective).
+export const apiRotateServiceToken = (id: number) =>
+  fetchJsonAuth<ServiceTokenRotateResponse>(
+    `${BASE}/service_tokens/${id}/rotate`,
+    { method: 'POST' }
+  );
 
 // Auth - login direct Keycloak (Resource Owner Password Credentials)
 // Appel direct au navigateur vers Keycloak (port 8080 publié sur l'hôte),

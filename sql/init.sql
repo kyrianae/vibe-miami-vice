@@ -111,3 +111,44 @@ CREATE TABLE ingestion_binding (
     mapping JSONB NOT NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- Tokens de service Keycloak (plan-mark4.md action 9) : stockage DÉDIÉ,
+-- hors du modèle dynamique - un token de service n'est pas un objet
+-- métier et n'apparaît jamais dans Navigation. Table multi-ligne (chaque
+-- service account a son propre cycle de vie CRUD : GET/POST/DELETE
+-- /api/service_tokens, PUT /api/service_tokens/<id> (expiration), POST
+-- /api/service_tokens/<id>/rotate - backend/routes/routes_service_tokens.py).
+-- client_id = clientId du client confidentiel créé côté Keycloak via l'API
+-- Admin (backend/auth/keycloak_admin.py) - c'est aussi la valeur du claim
+-- "azp" des JWT client_credentials émis par ce client, utilisée pour
+-- retrouver la ligne correspondante (reveal_object_secret,
+-- routes_read.py ; vérification d'expiration, auth.py).
+CREATE TABLE service_token (
+    id SERIAL PRIMARY KEY,
+    client_id TEXT NOT NULL UNIQUE,
+    name TEXT NOT NULL,
+    -- Liste JSON de noms de rôle Keycloak assignés au service account à la
+    -- création (rôles realm existants global-admin/tenant-admin/
+    -- tenant-readonly et/ou rôles custom libres référencés par
+    -- app_config.permission_rules, cf. §4.13) - jamais modifiée par une
+    -- rotation (client_secret/clés), qui préserve les rôles déjà assignés.
+    roles JSONB NOT NULL,
+    -- Clé publique PEM (RSA, backend/service_token_crypto.py), générée
+    -- INCONDITIONNELLEMENT à la création de tout service account (révision
+    -- du 2026-11-30 - auparavant conditionnée à un rôle couvrant l'action
+    -- 'secret_reveal', condition abandonnée). Colonne restée nullable en
+    -- base par choix technique (pas de migration NOT NULL demandée), mais
+    -- toujours peuplée en pratique depuis cette révision. La clé privée
+    -- correspondante n'est JAMAIS stockée : affichée une seule fois à la
+    -- création/rotation, à charge de l'opérateur de la copier.
+    public_key TEXT,
+    -- NULL = jamais d'expiration. Au-delà de cette date, le service
+    -- account est désactivé de façon PASSIVE (son JWT n'est plus accepté
+    -- par require_auth, backend/auth/auth.py, dès la première requête
+    -- suivant l'échéance) - pas de purge active planifiée (pas
+    -- d'infrastructure de tâche planifiée dans ce projet), le client
+    -- Keycloak et cette ligne restent en place jusqu'à suppression
+    -- manuelle explicite par un global-admin.
+    expires_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);

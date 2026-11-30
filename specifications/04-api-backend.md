@@ -1042,6 +1042,161 @@ valide, même pour ce `GET`.
   `{"status":"ok","value": [...]}` (liste persistée telle quelle, sans
   normalisation/dédoublonnage — contrairement à `default_layers`).
 
+## 4.14 Tokens de service Keycloak + chiffrement dédié pour l'export de secret (ajout 2026-11-30, `plan-mark4.md` action 9)
+
+Nouveau module `backend/auth/keycloak_admin.py` (appels à l'API Admin REST
+de Keycloak, nouvelle dépendance `requests` dans `backend/requirements.txt`)
+et nouveau blueprint `backend/routes/routes_service_tokens.py`
+(`/api/service_tokens...`). Un **token de service** = un vrai service
+account Keycloak (client confidentiel, `serviceAccountsEnabled: true`,
+auth `client-secret`) créé/géré **au runtime** via l'API Admin — aucune
+modification du realm statique `keycloak/miami-vice-realm.json`. Stockage
+dédié `service_token` (table SQL hors du modèle dynamique, `sql/init.sql`,
+même esprit que `ingestion_binding` §4.12) : `client_id` Keycloak, `name`,
+`roles` (JSON), `public_key` (PEM, nullable), `expires_at` (nullable),
+`created_at`.
+
+**Authentification admin Keycloak** (`keycloak_admin.py`) — même pattern
+que `keycloak/provision-realm.sh` : grant `password` sur le realm `master`
+(`client_id=admin-cli`, `KEYCLOAK_ADMIN`/`KEYCLOAK_ADMIN_PASSWORD`), puis
+appels REST sur le realm applicatif (`KEYCLOAK_REALM`, défaut
+`miami-vice`) avec le token admin obtenu — un nouveau token admin est
+redemandé à chaque fonction publique (pas de cache, chemin peu fréquent).
+Variables d'environnement nouvelles côté `backend` (`docker-compose.yml`,
+dupliquées depuis le bloc `environment` du service `keycloak`, invisibles
+autrement d'un conteneur à l'autre) : `KEYCLOAK_ADMIN_URL` (défaut
+`http://keycloak:8080`), `KEYCLOAK_REALM` (défaut `miami-vice`),
+`KEYCLOAK_ADMIN`, `KEYCLOAK_ADMIN_PASSWORD`. Toute erreur réseau/HTTP est
+traduite en `KeycloakAdminError`, jamais une exception `requests.*` brute
+remontée à l'appelant.
+
+**Réservé STRICTEMENT global-admin** (création/liste/suppression/
+rotation/expiration), **y compris en lecture** — décision de sécurité par
+défaut assumée ici (non explicitement écrite dans le plan, signalée au
+rapport worker pour challenge éventuel) : cohérente avec le seul autre
+endpoint de configuration aussi sensible, `/api/config/permission_rules`
+(§4.13) — un tenant-admin ne doit en particulier jamais pouvoir créer un
+service account avec le rôle `global-admin`. `401` systématique sans
+Bearer token valide (`_PROTECTED_PREFIXES`, `backend/auth/auth.py`,
+nouveau préfixe `/api/service_tokens`), `403` si authentifié mais non
+global-admin (garde applicative `_require_global_admin` dans chaque
+handler).
+
+**Correctif nécessaire à `backend/auth/auth.py`** (déviation assumée par
+rapport au plan, qui annonçait « aucun changement à `auth.py` » en
+supposant qu'un JWT `client_credentials` serait validé « comme n'importe
+quel autre JWT Keycloak » — ce raisonnement ne tenait pas compte d'une
+liste blanche **statique** de `azp` déjà en place, `claims.get("azp") not
+in ("miami-vice-direct", "miami-vice-service")`, héritée de `plan.md`
+action 7 : sans correctif, le JWT de TOUT service account créé par cette
+action aurait été rejeté) : `require_auth` reconnaît désormais aussi tout
+`azp` correspondant à un `client_id` actif de `service_token`
+(`_is_active_service_token_client`, requête SQL déclenchée uniquement si
+`azp` n'est pas déjà dans la liste statique — coût nul pour le chemin
+existant). « Actif » = ligne présente **et** `expires_at` NULL ou dans le
+futur.
+
+**Rôles** — assignables à la création : les 3 rôles RBAC existants
+(`global-admin`/`tenant-admin`/`tenant-readonly`) et tout rôle custom déjà
+référencé par `app_config.permission_rules` (§4.13). Mappés côté Keycloak
+via l'API Admin (`assign_realm_roles` : crée le rôle realm s'il n'existe
+pas encore, `ensure_realm_role`, puis l'assigne à l'utilisateur de service
+du client). **Aucun changement** à `backend/auth/permissions.py`/
+`backend/auth/rbac.py` : le JWT `client_credentials` porte
+`realm_access.roles` exactement comme un JWT utilisateur classique, évalué
+par `has_permission`/`get_auth_context` sans distinction.
+
+**Chiffrement — paire de clés RSA dédiée** (`backend/
+service_token_crypto.py`, nouveau module, style imité de
+`secret_crypto.py`), générée **systématiquement à la création de CHAQUE
+service account** (`create_service_token`, `routes_service_tokens.py`)
+— **révision du 2026-11-30** (simplifiée par l'utilisateur) : l'ancienne
+condition « uniquement si au moins un rôle assigné couvre l'action
+`secret_reveal` » (`_roles_grant_secret_reveal`) est **abandonnée**,
+quels que soient les rôles choisis la paire est toujours générée ; le coût
+de générer une paire éventuellement inutilisée est jugé négligeable face à
+la complexité conditionnelle. Justification de l'indépendance vis-à-vis du
+JWT/`client_secret` : un JWT Keycloak est rejouable tel quel par son
+détenteur, le chiffrer avec une clé dérivée de lui-même ne protégerait
+contre rien. La **clé privée n'est jamais stockée** : renvoyée **une seule
+fois** (création ou rotation), jamais re-consultable ensuite ; seule la
+clé publique PEM est persistée (`service_token.public_key`, colonne restée
+nullable en base — aucune migration de schéma requise — mais désormais
+systématiquement renseignée dès la création sur toute nouvelle ligne).
+
+**Schéma de scellement** (`seal_secret`, choix d'implémentation assumé non
+explicité par le plan) : enveloppe hybride **RSA-OAEP(SHA-256) +
+AES-256-GCM**, pas RSA direct sur le texte en clair — RSA-OAEP sur une clé
+2048 bits ne peut chiffrer qu'environ 190 octets, trop court pour un
+attribut `secret` de taille arbitraire. Une clé AES-256 aléatoire est
+générée à CHAQUE appel (jamais réutilisée), chiffre le texte en clair
+(AES-GCM, nonce 96 bits aléatoire), et c'est cette clé AES qui est
+elle-même chiffrée par RSA-OAEP(SHA-256) avec la clé publique du service
+account. Format JSON retourné (remplace `{"value": "..."}`) :
+```json
+{
+  "object_id": 42,
+  "attribute": "mot_de_passe",
+  "encrypted": true,
+  "algorithm": "RSA-OAEP-SHA256+AES-256-GCM",
+  "encrypted_key": "<base64, clé AES chiffrée RSA-OAEP>",
+  "nonce": "<base64, 12 octets>",
+  "ciphertext": "<base64, AES-GCM(plaintext), tag inclus>"
+}
+```
+
+**Branchement sur `GET /api/read/object/<id>/secret/<attribute>`**
+(§4.7, `reveal_object_secret`, `routes_read.py`) : **toute la logique RBAC
+existante est inchangée** (`has_permission`/isolation tenant/`404` avant
+`403`). Seule la **forme de la réponse finale** change, après déchiffrement
+du texte en clair : si le claim `azp` du token courant correspond à un
+`service_token` disposant d'une clé publique
+(`get_service_token_public_key`, requête par `client_id`), la réponse est
+scellée avec cette clé (`encrypted: true`, format ci-dessus) au lieu de
+`{"value": "<texte en clair>"}` — comportement **strictement inchangé**
+pour tout autre appelant (utilisateur humain via `miami-vice-direct`,
+service account sans clé enregistrée).
+
+**Cycle de vie complet** :
+- `GET /api/service_tokens` : liste (jamais de secret — `client_secret`/
+  clé privée/clé publique PEM absents, uniquement un booléen
+  `has_encryption_key`).
+- `POST /api/service_tokens` — corps `{"name", "roles": [...],
+  "expires_at"?}` ; `400` si `name`/`roles` invalides ou `expires_at` pas
+  strictement dans le futur. `client_id` généré (`svc-<12 hex>`,
+  **distinct** du `name` affiché en IHM — choix assumé, `name` est un texte
+  libre non garanti valide/unique comme `clientId` Keycloak). Réponse `201`
+  **ONE-SHOT** : `client_secret` + `private_key`, **toujours tous les deux**
+  (génération de la paire de clés systématique, révision ci-dessus) — ni
+  l'un ni l'autre ne réapparaît jamais dans une réponse
+  ultérieure. Échec Keycloak à tout moment de la création (client, rôles) :
+  nettoyage best-effort du client déjà créé, `502`.
+- `PUT /api/service_tokens/<id>` — corps `{"expires_at": iso-8601|null}` :
+  met à jour UNIQUEMENT l'expiration (aucun appel Keycloak, aucun impact
+  sur rôles/secret/clés) — appliquée de façon **passive** au prochain JWT
+  présenté (voir correctif `auth.py` ci-dessus), pas de purge active
+  planifiée (aucune infrastructure de tâche planifiée dans ce projet) : le
+  client Keycloak et la ligne `service_token` restent en place jusqu'à
+  suppression manuelle explicite.
+- `DELETE /api/service_tokens/<id>` — révocation immédiate : supprime le
+  client Keycloak (invalide tout JWT futur) puis la ligne `service_token`.
+- `POST /api/service_tokens/<id>/rotate` — **révision du 2026-11-30**
+  (simplifiée par l'utilisateur) : **sans corps**, **toujours** les deux
+  artefacts régénérés ensemble en un seul appel — `client_secret` ET la
+  paire de clés de chiffrement — plus de flags `rotate_secret`/
+  `rotate_keys`, plus de rotation sélective d'un seul des deux. Ne touche
+  **jamais** aux rôles déjà assignés. Le check obsolète « `400` si pas de
+  clé existante » (`_roles_grant_secret_reveal`) a été retiré en
+  conséquence : toute ligne a systématiquement une clé dès la création
+  (révision ci-dessus), ce cas ne peut plus se produire. Réponse ONE-SHOT
+  comme la création (`client_secret` + `private_key`). La rotation Keycloak
+  du `client_secret` (irréversible) s'exécute en premier ; si la
+  génération/écriture DB de la nouvelle clé publique échoue ensuite,
+  réponse `200` avec `{"status": "partial", "client_secret": ...,
+  "key_rotation_error": "..."}` plutôt qu'un `500` qui ferait perdre le
+  `client_secret` one-shot déjà émis (comportement de l'échec partiel
+  inchangé par cette révision).
+
 **IHM d'administration** : `ConfigurationPage.tsx`, nouvelle carte
 « Règles de permission » (§6.18 de [05-frontend.md](05-frontend.md)) —
 création/édition/suppression de règles, réservée global-admin.

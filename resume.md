@@ -11,7 +11,7 @@
 |---|--------|--------|
 | 5 | Révélation d'un secret (bouton œil) + permissions de visibilité | ✅ fait |
 | 8 | Investiguer l'auto-expand de NavigationPage.tsx sur grosse meta-classe | ⏸️ en pause (question d'obsolescence vs Mark5 action 3, clarifiée mais point en attente) |
-| 9 | Token de service Keycloak + chiffrement dédié export de secret | 🔶 conçu, en cours d'implémentation |
+| 9 | Token de service Keycloak + chiffrement dédié export de secret | ✅ fait |
 
 ## Mark 5 — démarré
 

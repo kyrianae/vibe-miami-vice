@@ -1190,8 +1190,39 @@
   (actions 5 et 7), et aussi `routes_read.py` (déjà touché par l'action
   5 pour le calcul du booléen par-attribut) — séquencer strictement
   après les actions 5 et 7, pas de dispatch en parallèle.
-- **Statut** : ✅ conçu, prêt à implémenter (en file d'attente derrière
-  les actions 5 et 7).
+- **Statut** : ✅ fait (2026-12-01).
+  - Backend : `backend/auth/keycloak_admin.py` (API Admin Keycloak),
+    `backend/service_token_crypto.py` (RSA + enveloppe hybride
+    RSA-OAEP-SHA256+AES-256-GCM), `backend/routes/routes_service_tokens.py`
+    (CRUD + rotation, réservé global-admin strict), branchement
+    chiffrement dans `routes_read.py` (`reveal_object_secret`), nouvelle
+    table `sql/init.sql` (`service_token`), nouvelles variables d'env
+    Keycloak admin sur le service `backend` (`docker-compose.yml`),
+    dépendance `requests` ajoutée.
+  - Frontend : `frontend/src/types.ts`, `frontend/src/api.ts`, nouvelle
+    section « Tokens de service » dans
+    `frontend/src/pages/ConfigurationPage.tsx`.
+  - Specs : `specifications/04-api-backend.md` §4.14,
+    `specifications/05-frontend.md` §6.19.
+  - 2 révisions de conception actées par l'utilisateur en cours de route
+    (2026-11-30) : génération de la paire de clés rendue
+    INCONDITIONNELLE (plus de condition sur les rôles assignés), rotation
+    simplifiée pour toujours régénérer les deux artefacts ensemble
+    (`client_secret` + clés), plus de rotation sélective.
+  - 3 itérations de cycle de correction (cycle normal
+    worker/testeur/pessimiste/candide) : (1) génération rétroactive de
+    clé impossible + perte potentielle de secret one-shot en cas d'échec
+    partiel de rotation + nettoyage silencieux sans logging — corrigés ;
+    (2) statut `partial`/`key_rotation_error` jamais affiché côté IHM
+    lors d'un échec partiel de rotation — corrigé ; (3) 2 commentaires de
+    code devenus obsolètes après la simplification de conception
+    (`sql/init.sql`, `backend/service_token_crypto.py`) — corrigés.
+  - Vérification globale (`testeur-global`) : OK — stack complète
+    démarre, suite backend verte (hors un échec préexistant sans
+    rapport, déjà documenté par le passé), build frontend sans nouvelle
+    erreur (dette `tsc` préexistante sur `DiagramPage.tsx` inchangée),
+    aucune régression RBAC/permission_rules (action 5) ni sur les routes
+    protégées existantes.
 
 > **Tableau récapitulatif** : plus dupliqué ici — voir [`resume.md`](resume.md)
 > à la racine du dépôt, tenu à jour en même temps que le champ **Statut**

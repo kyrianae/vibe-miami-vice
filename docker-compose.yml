@@ -70,6 +70,19 @@ services:
       DATABASE_URL: postgresql://miami:vice@db:5432/miami_vice
       KEYCLOAK_ISSUER: http://localhost:8080/realms/miami-vice
       KEYCLOAK_JWKS_URL: http://keycloak:8080/realms/miami-vice/protocol/openid-connect/certs
+      # Ajout plan-mark4.md action 9 (tokens de service) : backend/auth/
+      # keycloak_admin.py appelle l'API Admin REST de Keycloak (création/
+      # rotation/suppression de service accounts), ce qui exige un compte
+      # admin - dupliqué ici depuis le bloc "environment" du service
+      # "keycloak" ci-dessus (conteneurs isolés, KEYCLOAK_ADMIN/
+      # KEYCLOAK_ADMIN_PASSWORD n'y sont PAS automatiquement visibles).
+      # KEYCLOAK_ADMIN_URL : URL interne Docker (même raison que
+      # KEYCLOAK_JWKS_URL ci-dessus, le backend n'appelle jamais Keycloak
+      # via localhost:8080, réservé au navigateur).
+      KEYCLOAK_ADMIN_URL: http://keycloak:8080
+      KEYCLOAK_REALM: miami-vice
+      KEYCLOAK_ADMIN: admin
+      KEYCLOAK_ADMIN_PASSWORD: admin
       FILE_STORAGE_ROOT: /data/files
       SECRET_ENCRYPTION_KEY: ddXSHT-E_tqov4_gqrxSnE9iVpwWAFwnfxhqZ03i6dc=
     depends_on:

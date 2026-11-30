@@ -1,5 +1,6 @@
 import os
 import re
+from datetime import datetime, timezone
 
 import jwt
 from jwt import PyJWKClient
@@ -76,7 +77,13 @@ def get_jwk_client():
 # (même garde ctx.is_tenant_readonly que write_object, y compris le GET liste
 # - cf. routes_ingestion.py), contrairement à /api/read/* - protégée par
 # préfixe entier comme /api/write/ ci-dessus (401 systématique sans token).
-_PROTECTED_PREFIXES = ("/api/write/", "/api/delete/", "/api/ingestion/")
+#
+# /api/service_tokens (plan-mark4.md action 9) : CRUD + rotation/expiration
+# des tokens de service Keycloak, réservé STRICTEMENT global-admin (même
+# traitement que /api/config/permission_rules ci-dessous) - 401 systématique
+# sans Bearer token valide, y compris le GET liste (gestion de comptes de
+# service à privilèges = contenu sensible, jamais exposé anonymement).
+_PROTECTED_PREFIXES = ("/api/write/", "/api/delete/", "/api/ingestion/", "/api/service_tokens")
 _PROTECTED_EXACT_PATHS = (
     "/api/init", "/api/purge",
     "/api/config/purge_grace_period_days", "/api/config/permission_rules",
@@ -98,6 +105,49 @@ def _requires_auth(path):
     if path.startswith(_PROTECTED_PREFIXES) or path in _PROTECTED_EXACT_PATHS:
         return True
     return any(rx.match(path) for rx in _PROTECTED_REGEXES)
+
+
+# Correctif nécessaire (plan-mark4.md action 9), PAS un simple ajout de
+# confort : le plan de cette action affirmait qu'"aucun changement à
+# auth.py" n'était requis pour accepter le JWT client_credentials d'un
+# nouveau service account (raisonnement "il est validé comme n'importe
+# quel autre JWT Keycloak, même JWKS, même issuer"). Ce raisonnement ne
+# tenait pas compte de la vérification ci-dessous (claims.get("azp") not in
+# (...)) : une liste blanche STATIQUE de seulement 2 clients applicatifs
+# connus (miami-vice-direct/miami-vice-service), héritée du tout premier
+# passage d'authentification (plan.md action 7) et jamais remise en
+# question depuis. Sans cette fonction, le token de TOUT service account
+# créé dynamiquement par cette action serait rejeté ici (401 sur route
+# protégée, traité en anonyme sinon) - la fonctionnalité serait inopérante.
+# Requête SQL déclenchée UNIQUEMENT quand azp n'est pas déjà dans la liste
+# statique (court-circuit du "and" côté appelant, voir require_auth
+# ci-dessous) : aucun coût additionnel pour le chemin existant
+# (miami-vice-direct/miami-vice-service), seul un azp inconnu (nouveau
+# service account, ou azp invalide/malveillant) déclenche cette requête.
+def _is_active_service_token_client(client_id):
+    """True si `client_id` correspond à un `service_token` existant et NON
+    expiré. Expiration appliquée ici de façon PASSIVE (pas de purge
+    active planifiée, pas d'infrastructure de tâche planifiée dans ce
+    projet) : un service account expiré est traité exactement comme un azp
+    inconnu (401 si route protégée, anonyme sinon) dès la première requête
+    suivant l'échéance - le client Keycloak et la ligne `service_token`
+    restent en place jusqu'à suppression manuelle explicite par un
+    global-admin (DELETE /api/service_tokens/<id>)."""
+    if not client_id:
+        return False
+    import app as _app  # import différé : évite tout souci d'ordre avec
+    # l'import de ce module par app.py avant que `app = Flask(__name__)`
+    # n'existe encore (voir app.py, "from auth.auth import require_auth"
+    # précède la création de `app`) - sans danger ici car l'attribut
+    # app.get_db n'est consulté qu'à CET appel (en requête, bien après la
+    # fin du chargement de app.py), jamais au moment de cet import.
+    with _app.get_db().cursor() as cur:
+        cur.execute("SELECT expires_at FROM service_token WHERE client_id = %s", (client_id,))
+        row = cur.fetchone()
+    if row is None:
+        return False
+    expires_at = row[0]
+    return expires_at is None or expires_at > datetime.now(timezone.utc)
 
 
 def require_auth():
@@ -151,7 +201,8 @@ def require_auth():
             abort(401, description=f"Impossible de vérifier le token (JWKS Keycloak injoignable ou kid inconnu) : {e}")
         return
 
-    if claims.get("azp") not in ("miami-vice-direct", "miami-vice-service"):
+    azp = claims.get("azp")
+    if azp not in ("miami-vice-direct", "miami-vice-service") and not _is_active_service_token_client(azp):
         if protected:
             abort(401, description="Token émis pour un client inattendu")
         return
