@@ -1146,13 +1146,15 @@
     d'accès Keycloak est de courte durée et rejouable par son détenteur —
     le chiffrer avec une clé dérivée de lui-même ne protégerait contre
     rien, puisqu'un attaquant en possession du JWT peut de toute façon
-    rappeler la route en clair). Paire asymétrique générée côté backend
-    **au moment de la création du service account, uniquement si au
-    moins un rôle autorisant la lecture de secret est assigné**
-    (`global-admin`, ou rôle `permission_rules` couvrant l'action
-    `secret_reveal`). Clé privée affichée **une seule fois** à la
-    création (jamais re-consultable ensuite, à charge de l'opérateur de
-    la copier) ; clé publique seule conservée côté backend.
+    rappeler la route en clair). **Révision du 2026-11-30** (simplifié
+    par l'utilisateur) : Paire asymétrique générée **systématiquement** à
+    la création du service account, **plus de condition sur les rôles
+    assignés** (l'ancienne règle "uniquement si rôle secret_reveal"
+    annulée — génération inconditionnelle, plus simple, le coût de
+    générer une paire inutilisée est jugé négligeable face à la
+    complexité conditionnelle). Clé privée affichée **une seule fois** à
+    la création (jamais re-consultable ensuite, à charge de l'opérateur
+    de la copier) ; clé publique seule conservée côté backend.
   - **Périmètre du chiffrement** : **uniquement** la réponse de la route
     reveal/export de secret existante (`GET /api/read/object/<id>/
     secret/<attribute>`), quand l'appelant est un service account
@@ -1161,12 +1163,15 @@
     aurait été un chantier transverse disproportionné par rapport à la
     demande, écarté volontairement (décision prise ici, l'utilisateur
     n'avait pas d'avis explicite sur ce point).
-  - **Cycle de vie** : création (rôles + génération clé si applicable),
-    liste, suppression (révocation immédiate — supprime le client
-    Keycloak, invalide tout JWT futur), **+ expiration optionnelle**
-    (date au-delà de laquelle le service account est désactivé/supprimé)
-    **+ rotation** (régénérer `client_secret` et/ou la paire de clés de
-    chiffrement sans toucher aux rôles assignés).
+  - **Cycle de vie** : création (rôles + génération systématique de la
+    paire, voir révision ci-dessus), liste, suppression (révocation
+    immédiate — supprime le client Keycloak, invalide tout JWT futur),
+    **+ expiration optionnelle** (date au-delà de laquelle le service
+    account est désactivé/supprimé) **+ rotation** — **révision du
+    2026-11-30** : régénère **toujours les deux** (`client_secret` ET la
+    paire de clés de chiffrement ensemble, jamais l'un sans l'autre),
+    sans toucher aux rôles assignés ; plus de rotation sélective d'un
+    seul des deux artefacts (simplifié par l'utilisateur).
 - **Effort** : élevé — intégration API Admin Keycloak (nouveau module
   backend), génération/stockage de clé publique + affichage one-shot de
   la clé privée, variante chiffrée de la route reveal existante, nouvelle
