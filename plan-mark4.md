@@ -1101,7 +1101,16 @@
 - **Effort** : faible pour l'investigation, variable pour le correctif
   selon ce qu'elle révèle.
 - **Fichiers** : `frontend/src/pages/NavigationPage.tsx`.
-- **Statut** : ⬜ à faire.
+- **Statut** : ⏸️ **en pause** (2026-11-30, dispatchée puis arrêtée) —
+  l'utilisateur a soulevé la question de savoir si ce point devient
+  obsolète avec la nouvelle façon de sélectionner l'affichage introduite
+  par Mark 5 (voir `plan-mark5.md` action 3, sidebar dynamique).
+  Clarifié : non obsolète en l'état actuel du scope Mark 5 (la nouvelle
+  sidebar dynamique est scopée **uniquement** à la nouvelle page
+  Affichage, l'ancienne sidebar/arbre de `NavigationPage.tsx` reste
+  utilisée telle quelle sur Navigation/Configuration/Diagramme) — mais
+  remis en pause en attendant une clarification éventuelle de ce scope
+  avant de relancer l'investigation.
 
 ## 9. [Nouvelle fonctionnalité] Token de service (Keycloak) + chiffrement dédié pour l'export de secret
 
