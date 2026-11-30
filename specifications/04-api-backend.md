@@ -422,19 +422,52 @@ arbitraire.
   Aucun flag `?reveal=true` sur cette route.
 - **`GET /api/read/object/<int:object_id>/secret/<string:attribute>`**
   (`backend/routes/routes_read.py`) — seule route qui déchiffre et renvoie
-  la valeur en clair d'un attribut `secret`. RBAC strict et **différent**
-  de toutes les autres routes de lecture : réservée exclusivement à
-  `ctx.is_global_admin` (`403` même pour un tenant-admin dans son propre
-  périmètre) ; en plus, cette route est explicitement listée dans
-  `_PROTECTED_REGEXES` (`backend/auth/auth.py`) pour exiger un Bearer token
-  valide même si c'est un `GET` — à la différence des autres `GET
-  /api/read/*`, ouvertes sans authentification obligatoire (`401` sans
-  token/token invalide, `403` si authentifié non global-admin). `404` si
-  objet inexistant/supprimé, attribut non déclaré ou pas de type `secret`
-  sur la classe, ou aucune valeur active — même sémantique « ne pas
+  la valeur en clair d'un attribut `secret`. RBAC (mis à jour 2026-11-30,
+  `plan-mark4.md` action 5 — remplace le strict « `ctx.is_global_admin`
+  uniquement » de l'action 8 originale) : `ctx.is_global_admin` toujours
+  autorisé (plancher jamais retiré), **sinon** autorisé seulement si
+  `has_permission("secret_reveal", tenant=<tenants de l'objet>,
+  cls=<classe de l'objet>, attribute=<attribute>)` est vrai — moteur de
+  permission générique détaillé en §4.13 ci-dessous, piloté par
+  `app_config.permission_rules` (vide par défaut : un tenant-admin reste
+  `403` par défaut, même dans son propre périmètre tenant, tant qu'aucune
+  règle n'a été créée explicitement par un global-admin). L'objet est
+  chargé **avant** cette décision d'autorisation (ses tenants/classe sont
+  nécessaires à l'évaluation des conditions) : conséquence assumée, un
+  appelant sans permission obtient désormais `404` (pas `403`) si l'objet
+  n'existe pas, alors que l'ancienne version rejetait tout non-admin avant
+  même de consulter la base. **Isolation tenant** (correctif 2026-11-30,
+  revue croisée post-action 5) : la requête de chargement de l'objet
+  applique le même filtre `_tenant_read_filter()` que les autres routes de
+  lecture (`get_object_by_id`/`_build_object_payload`) — un objet hors du
+  périmètre tenant de l'appelant non global-admin n'est jamais chargé ici
+  et produit `404`, jamais `403` ; sans ce filtre, le `403` (objet existant
+  mais refusé par `has_permission`) aurait servi d'oracle d'existence
+  cross-tenant face au `404` (objet inexistant), permettant à un
+  tenant-admin de déduire l'existence d'objets d'autres tenants par scan
+  d'ID. Cette route reste en plus explicitement
+  listée dans `_PROTECTED_REGEXES` (`backend/auth/auth.py`) pour exiger un
+  Bearer token valide même si c'est un `GET` — à la différence des autres
+  `GET /api/read/*`, ouvertes sans authentification obligatoire (`401`
+  sans token/token invalide, `403` si authentifié mais ni global-admin ni
+  couvert par une règle de permission sur un objet visible dans son
+  périmètre tenant). `404` si objet inexistant/supprimé/hors du périmètre
+  tenant de l'appelant, attribut non déclaré ou pas de type `secret` sur
+  la classe, ou aucune valeur active — même sémantique « ne pas
   distinguer les cas » que les routes de fichiers. `500` (jamais un succès
   trompeur) si `SECRET_ENCRYPTION_KEY` absente/invalide ou si le jeton
   chiffré est corrompu/chiffré avec une autre clé.
+- **Bouton « œil » et champ `reveal_allowed`** (ajout `plan-mark4.md`
+  action 5) : `GET /api/read/object/<id>` (`_build_object_payload`)
+  embarque désormais, pour **chaque** attribut `secret` masqué de la
+  réponse, un booléen `reveal_allowed` dans son entrée d'`attributes[]` —
+  calculé via le même `has_permission("secret_reveal", ...)` que
+  ci-dessus, **jamais** les règles brutes de `permission_rules`
+  elles-mêmes transmises au client. Absent pour tout attribut non-secret.
+  Consommé par `NavigationPage.tsx` (`SecretRevealCell`, §6.9 de
+  [05-frontend.md](05-frontend.md)) pour afficher un bouton « œil »
+  **toujours visible** mais grisé/inerte si `false`, sans `403` surprise
+  au clic.
 - **Historisation** (§10.4) : une valeur `secret` historisée reste chiffrée
   dans les versions passées aussi, aucun traitement différent du reste du
   modèle.
@@ -919,3 +952,96 @@ Consommé côté frontend par `ConfigurationPage.tsx` (`apiListIngestionBindings
 `apiCreateIngestionBinding`/`apiUpdateIngestionBinding`/
 `apiDeleteIngestionBinding`/`apiRunIngestionBinding`, détail IHM : §6.17 de
 [05-frontend.md](05-frontend.md)).
+
+## 4.13 Moteur de permission générique (ajout 2026-11-30, `plan-mark4.md` action 5)
+
+Nouveau module `backend/auth/permissions.py` (`has_permission`), **séparé**
+de `get_auth_context()`/`AuthContext` (`backend/auth/rbac.py`, §4.1 de
+[03-modele-donnees.md](03-modele-donnees.md) pour le modèle RBAC) qui reste
+**inchangé** — toujours limité aux 3 rôles RBAC reconnus (`global-admin`/
+`tenant-admin`/`tenant-readonly`). Ce nouveau module lit en plus
+`realm_access.roles` **brut** du token JWT courant (`g.auth_claims`, posé
+par `require_auth`, `backend/auth/auth.py`), sans se limiter à ces 3 rôles
+reconnus — un rôle Keycloak totalement libre peut porter une règle de
+permission. Conçu réutilisable par d'autres actions plus tard (le champ
+`action` d'une règle n'est pas limité en structure à une seule valeur) ;
+**seule `"secret_reveal"` est branchée pour de vrai aujourd'hui**
+(`reveal_object_secret`, §4.7 ci-dessus).
+
+**Stockage** — nouvelle clé `permission_rules` du registre `app_config`
+existant (même mécanisme que `default_layers`/`purge_grace_period_days`,
+§4.11), pas de nouvelle table ; valeur JSON = liste de `PermissionRule` :
+
+```json
+{
+  "role": "<nom de rôle Keycloak, texte libre>",
+  "action": "secret_reveal",
+  "conditions": [
+    {"field": "tenant", "op": "eq", "value": "..."},
+    {"field": "class", "op": "in", "values": ["...", "..."]},
+    {"field": "attribute", "attribute": "...", "op": "regex", "pattern": "..."}
+  ]
+}
+```
+
+`field` ∈ `tenant`/`class`/`attribute` ; `op` ∈ `eq`/`in`/`regex` (`value`
+pour `eq`, `values` pour `in`, `pattern` pour `regex`) ; `attribute` requis
+(string non vide) uniquement quand `field == "attribute"`. Toutes les
+conditions d'une règle sont liées par un **ET implicite**. Seedée à `[]`
+par `sql/init.sql` (aucune dérogation accordée par défaut).
+
+**`has_permission(action, tenant=None, cls=None, attribute=None)`**
+(`backend/auth/permissions.py`) :
+- `ctx.is_global_admin` (`get_auth_context()`) **toujours** autorisé,
+  vérifié **avant** toute évaluation de règle — plancher jamais retiré.
+- Sinon, vrai dès qu'**au moins une** règle de `permission_rules` dont le
+  `role` est présent dans `realm_access.roles` brut du token **et** dont
+  l'`action` correspond **et** dont **toutes** les conditions sont vraies.
+  `tenant` est une **liste** (tenants de l'objet ciblé, cf.
+  `_tenants_db_to_list`) : une condition `field: "tenant"` est vraie dès
+  qu'**au moins un** tenant de la liste matche (overlap, même esprit que le
+  filtrage RBAC multi-tenant de `rbac.py`) ; `cls`/`attribute` sont des
+  chaînes scalaires.
+- Choix d'implémentation assumé (aucune précision supplémentaire du plan
+  sur ce point précis, signalé au rapport worker pour challenge éventuel) :
+  le champ `attribute` d'une condition `field == "attribute"` n'est **pas**
+  consulté pour le filtrage lui-même — c'est `op`/`value`/`values`/
+  `pattern` qui sont comparés au nom d'attribut **candidat** transmis par
+  l'appelant (`attribute=...`), exactement comme `tenant`/`class` sont
+  comparés à leurs candidats respectifs. `cond["attribute"]` reste une
+  métadonnée de validation côté IHM (pré-remplie automatiquement par
+  `ConfigurationPage.tsx`, §6.18 de [05-frontend.md](05-frontend.md)),
+  jamais une seconde valeur testée en plus de `value`/`values`/`pattern`.
+- Aucune requête `app_config` si `realm_access.roles` est vide (court-
+  circuit avant même de charger `permission_rules`) : coût nul pour un
+  appelant anonyme/sans rôle.
+
+**`GET`/`PUT /api/config/permission_rules`** (`backend/routes/
+routes_admin.py`) — réservées **strictement global-admin, y compris en
+lecture** (`403` sinon, y compris tenant-admin) — à la différence de
+`/api/config/default_layers` (§4.11), volontairement asymétrique : la
+liste brute des règles (qui peut révéler quoi, sous quelles conditions)
+est un contenu sensible, jamais exposé à un non-admin. Chemin protégé **par
+chemin seul** dans `_PROTECTED_EXACT_PATHS` (`backend/auth/auth.py`),
+comme `purge_grace_period_days` : `401` systématique sans Bearer token
+valide, même pour ce `GET`.
+- `GET` : `{"value": PermissionRule[]}`, lu depuis `app_config` (clé
+  `permission_rules`). `500` si la clé est absente (ne devrait pas arriver,
+  seedée par `sql/init.sql`).
+- `PUT` : remplace la **liste complète** (pas de PATCH incrémental — même
+  esprit que `default_layers` : c'est l'IHM d'administration qui recompose
+  la liste entière, ajout/édition/suppression d'une règle, avant chaque
+  appel). Corps `{"value": [...]}` ; `400` au premier champ de règle/
+  condition invalide (rejet de tout l'appel, pas de filtrage silencieux) :
+  `role` string non vide requis ; `action` doit valoir `"secret_reveal"`
+  (seule valeur supportée actuellement) ; `conditions` doit être une liste ;
+  chaque condition valide son `field`/`op` contre les valeurs reconnues,
+  son `attribute` (requis non vide si `field == "attribute"`), et son
+  `value`/`values`/`pattern` selon `op` (`values` non vide pour `in`,
+  `pattern` recompilable via `re.compile` pour `regex`). Réponse `200` :
+  `{"status":"ok","value": [...]}` (liste persistée telle quelle, sans
+  normalisation/dédoublonnage — contrairement à `default_layers`).
+
+**IHM d'administration** : `ConfigurationPage.tsx`, nouvelle carte
+« Règles de permission » (§6.18 de [05-frontend.md](05-frontend.md)) —
+création/édition/suppression de règles, réservée global-admin.

@@ -53,6 +53,12 @@ def get_jwk_client():
 # appelable anonymement) - cohérent avec le choix 401 (pas seulement 403)
 # déjà appliqué aux autres routes listées ici quand le token est absent.
 #
+# /api/config/permission_rules (plan-mark4.md action 5) : même raison que
+# purge_grace_period_days ci-dessus - contenu sensible (qui a le droit de
+# révéler quoi), réservé global-admin STRICT y compris en lecture
+# (contrairement à /api/config/default_layers ci-dessous, lecture ouverte
+# par conception) - 401 systématique sans token, même pour le GET.
+#
 # /api/config/default_layers (action 18) : volontairement ABSENTE de cette
 # liste, contrairement à purge_grace_period_days ci-dessus - ne pas
 # "corriger" par souci de cohérence (suggestion déjà rejetée). Cette liste
@@ -71,7 +77,10 @@ def get_jwk_client():
 # - cf. routes_ingestion.py), contrairement à /api/read/* - protégée par
 # préfixe entier comme /api/write/ ci-dessus (401 systématique sans token).
 _PROTECTED_PREFIXES = ("/api/write/", "/api/delete/", "/api/ingestion/")
-_PROTECTED_EXACT_PATHS = ("/api/init", "/api/purge", "/api/config/purge_grace_period_days")
+_PROTECTED_EXACT_PATHS = (
+    "/api/init", "/api/purge",
+    "/api/config/purge_grace_period_days", "/api/config/permission_rules",
+)
 
 # Route de lecture ciblée réservée global-admin strict (plan-mark3.md
 # action 8, révélation d'un attribut `secret` en clair) : seule route

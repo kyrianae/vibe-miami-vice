@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback, useRef, useMemo, type MouseEvent } from 'react';
-import { apiReadObjects, apiReadObject, apiWriteObject, apiWriteObjectCreateMultipart, apiWriteAttribute, apiDeleteObject, apiReadClasses, apiWriteObjectFile, apiReadObjectFileBlob, apiListLogos, apiSetObjectFileReference, apiSuggest } from '../api';
+import { apiReadObjects, apiReadObject, apiWriteObject, apiWriteObjectCreateMultipart, apiWriteAttribute, apiDeleteObject, apiReadClasses, apiWriteObjectFile, apiReadObjectFileBlob, apiListLogos, apiSetObjectFileReference, apiSuggest, apiRevealSecret } from '../api';
 import type { ObjectSummary, ObjectDetail, ClassInfo, AttributeDefinition, LogoEntry } from '../types';
 import { isFieldVisible, objectDetailToValues } from '../types';
 import type { AuthInfo } from '../auth';
@@ -77,6 +77,71 @@ function FileDownloadButton({ objectId, attribute, version, filename }: { object
     <button onClick={handleDownload} disabled={busy}
       style={{ background: 'none', border: 'none', color: 'var(--color-accent)', cursor: 'pointer', fontSize: 12, padding: 0, textDecoration: 'underline' }}
     >{busy ? '...' : '↓ télécharger'}</button>
+  );
+}
+
+// Bouton "œil" (plan-mark4.md action 5) : révélation d'un attribut `secret`
+// en clair. TOUJOURS VISIBLE (jamais masqué), grisé/désactivé via
+// `revealAllowed` (calculé côté backend par has_permission, cf.
+// AttributeValue.reveal_allowed) - jamais de 403 surprise au clic, puisque
+// le bouton est simplement inerte (onClick no-op) si non autorisé.
+// Pas de callback addToast (même limite assumée que FileDownloadButton
+// ci-dessus) : un échec de révélation reste silencieux côté UI.
+function SecretRevealCell({ objectId, attribute, revealAllowed, placeholder }: { objectId: number; attribute: string; revealAllowed: boolean; placeholder: string }) {
+  const [revealedValue, setRevealedValue] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [copied, setCopied] = useState(false);
+
+  const handleReveal = async (e: MouseEvent) => {
+    e.stopPropagation();
+    if (!revealAllowed || loading || revealedValue !== null) return;
+    setLoading(true);
+    try {
+      const res = await apiRevealSecret(objectId, attribute);
+      setRevealedValue(res.value);
+    } catch {
+      // silencieux, cf. commentaire ci-dessus.
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleCopy = async (e: MouseEvent) => {
+    e.stopPropagation();
+    if (revealedValue === null) return;
+    try {
+      await navigator.clipboard.writeText(revealedValue);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    } catch {
+      // silencieux (clipboard API indisponible/refusée) : pas de callback
+      // addToast ici, cf. commentaire de module ci-dessus.
+    }
+  };
+
+  return (
+    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+      <span style={{ fontFamily: revealedValue !== null ? 'monospace' : undefined }}>
+        {revealedValue !== null ? revealedValue : placeholder}
+      </span>
+      {revealedValue === null && (
+        <button onClick={handleReveal} disabled={!revealAllowed || loading}
+          title={revealAllowed ? 'Révéler la valeur en clair' : "Vous n'êtes pas autorisé à révéler cet attribut"}
+          style={{
+            background: 'none', border: 'none', fontSize: 13, padding: 0, lineHeight: 1,
+            cursor: revealAllowed && !loading ? 'pointer' : 'not-allowed',
+            opacity: revealAllowed ? 1 : 0.35,
+            color: 'var(--color-text-muted)',
+          }}
+        >{loading ? '…' : '👁'}</button>
+      )}
+      {revealedValue !== null && (
+        <button onClick={handleCopy}
+          title="Copier dans le presse-papier"
+          style={{ background: 'none', border: 'none', color: 'var(--color-accent)', cursor: 'pointer', fontSize: 11, padding: 0, textDecoration: 'underline', whiteSpace: 'nowrap' }}
+        >{copied ? 'copié !' : 'copier'}</button>
+      )}
+    </span>
   );
 }
 
@@ -2162,6 +2227,19 @@ export default function NavigationPage({ selectedMetaClass, selectedClass, readO
                                   // ré-enveloppé en {joint_id} pour réutiliser tel
                                   // quel la résolution de label existante de formatValue.
                                   attr!.values.map((v, j) => <span key={j} style={{ marginRight: 6 }}>{formatValue({ joint_id: Number(v) })}</span>)
+                                ) : isSecretType ? (
+                                  // Bouton "œil" (plan-mark4.md action 5) : la valeur
+                                  // ACTIVE unique (reveal_object_secret ne déchiffre
+                                  // jamais plus d'une valeur) - attr!.values[0] est le
+                                  // placeholder masqué renvoyé par la lecture générique,
+                                  // reveal_allowed le booléen par-attribut calculé côté
+                                  // backend (has_permission, jamais les règles brutes).
+                                  <SecretRevealCell
+                                    objectId={obj.id}
+                                    attribute={name}
+                                    revealAllowed={!!attr!.reveal_allowed}
+                                    placeholder={String(attr!.values[0])}
+                                  />
                                 ) : isBoolean ? (
                                   // Rendu lecture (plan-mark3.md action 19) : case à
                                   // cocher désactivée plutôt que le texte brut

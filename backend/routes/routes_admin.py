@@ -1,4 +1,5 @@
 import json
+import re
 
 import psycopg2.errors
 import psycopg2.extras
@@ -7,6 +8,7 @@ from flask import Blueprint, jsonify, request, abort
 import app
 from files.file_storage import LocalFileStorage
 from auth.rbac import _check_existing_class_tenant_scope
+from auth.permissions import _PERMISSION_ACTIONS, _PERMISSION_FIELDS, _PERMISSION_OPS
 
 admin_bp = Blueprint("admin", __name__)
 
@@ -135,6 +137,115 @@ def set_default_layers():
             )
         conn.commit()
         return jsonify({"status": "ok", "value": cleaned})
+    except Exception as e:
+        conn.rollback()
+        raise e
+
+
+def _validate_permission_condition(cond):
+    """Valide une `PermissionCondition` (voir `backend/auth/permissions.py`)
+    reçue dans le corps de `PUT /api/config/permission_rules`. `abort(400)`
+    avec message explicite au premier champ invalide - rejet immédiat de
+    tout l'appel, pas de filtrage silencieux (même esprit que
+    `set_default_layers` ci-dessus)."""
+    if not isinstance(cond, dict):
+        abort(400, description="Chaque condition doit être un objet")
+    field = cond.get("field")
+    if field not in _PERMISSION_FIELDS:
+        abort(400, description=f"Condition : champ 'field' invalide (attendu tenant/class/attribute) : {field!r}")
+    op = cond.get("op")
+    if op not in _PERMISSION_OPS:
+        abort(400, description=f"Condition : champ 'op' invalide (attendu eq/in/regex) : {op!r}")
+    if field == "attribute" and not (isinstance(cond.get("attribute"), str) and cond.get("attribute").strip()):
+        abort(400, description="Condition : champ 'attribute' requis (string non vide) quand field='attribute'")
+    if op == "eq" and not (isinstance(cond.get("value"), str) and cond.get("value") != ""):
+        abort(400, description="Condition : champ 'value' (string non vide) requis quand op='eq'")
+    if op == "in" and not (
+        isinstance(cond.get("values"), list) and len(cond.get("values")) > 0
+        and all(isinstance(v, str) and v for v in cond.get("values"))
+    ):
+        abort(400, description="Condition : champ 'values' (liste de strings non vides) requis quand op='in'")
+    if op == "regex":
+        pattern = cond.get("pattern")
+        if not isinstance(pattern, str) or not pattern:
+            abort(400, description="Condition : champ 'pattern' (string non vide) requis quand op='regex'")
+        try:
+            re.compile(pattern)
+        except re.error as e:
+            abort(400, description=f"Condition : pattern regex invalide : {e}")
+
+
+def _validate_permission_rule(rule):
+    """Valide une `PermissionRule` complète (rôle + action + conditions)."""
+    if not isinstance(rule, dict):
+        abort(400, description="Chaque règle doit être un objet")
+    role = rule.get("role")
+    if not isinstance(role, str) or not role.strip():
+        abort(400, description="Règle : champ 'role' requis (string non vide)")
+    action = rule.get("action")
+    if action not in _PERMISSION_ACTIONS:
+        abort(400, description=f"Règle : champ 'action' invalide (seule valeur supportée actuellement : 'secret_reveal') : {action!r}")
+    conditions = rule.get("conditions")
+    if not isinstance(conditions, list):
+        abort(400, description="Règle : champ 'conditions' (liste) requis")
+    for cond in conditions:
+        _validate_permission_condition(cond)
+
+
+@admin_bp.route("/api/config/permission_rules", methods=["GET"])
+def get_permission_rules():
+    """Lit la liste brute des règles du moteur de permission générique
+    (plan-mark4.md action 5, `backend/auth/permissions.py`). Réservée
+    STRICTEMENT global-admin, y compris en LECTURE (contrairement à
+    `/api/config/default_layers` ci-dessus) : contenu sensible (qui a le
+    droit de révéler quoi), jamais exposé à un non-admin - cohérent avec
+    `purge_grace_period_days`. Chemin protégé par CHEMIN SEUL dans
+    `auth.py` (`_PROTECTED_EXACT_PATHS`) : `401` sans token même pour ce
+    `GET`, pas seulement `403`."""
+    ctx = app.get_auth_context()
+    if not ctx.is_global_admin:
+        abort(403, description="Réservé à global-admin")
+
+    with app.get_db().cursor() as cur:
+        cur.execute("SELECT value FROM app_config WHERE key = 'permission_rules'")
+        row = cur.fetchone()
+    if row is None:
+        abort(500, description="Paramètre 'permission_rules' absent de app_config")
+    return jsonify({"value": json.loads(row[0])})
+
+
+@admin_bp.route("/api/config/permission_rules", methods=["PUT"])
+def set_permission_rules():
+    """Remplace la liste complète des règles (pas de PATCH incrémental,
+    même esprit que `default_layers`) - c'est l'IHM d'administration
+    (ConfigurationPage.tsx) qui recompose la liste entière (ajout/édition/
+    suppression d'une règle) avant chaque appel. Réservée strictement
+    global-admin. Body `{"value": [...]}`, liste de `PermissionRule` -
+    `400` au premier champ invalide (voir `_validate_permission_rule`),
+    rejet de tout l'appel plutôt qu'un filtrage silencieux."""
+    ctx = app.get_auth_context()
+    if not ctx.is_global_admin:
+        abort(403, description="Réservé à global-admin")
+
+    body = request.get_json()
+    if not body or "value" not in body:
+        abort(400, description="Champ 'value' requis")
+
+    raw_value = body["value"]
+    if not isinstance(raw_value, list):
+        abort(400, description="'value' doit être une liste de règles")
+    for rule in raw_value:
+        _validate_permission_rule(rule)
+
+    conn = app.get_db()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                "UPDATE app_config SET value = %s WHERE key = 'permission_rules'",
+                (json.dumps(raw_value),)
+            )
+        conn.commit()
+        return jsonify({"status": "ok", "value": raw_value})
     except Exception as e:
         conn.rollback()
         raise e

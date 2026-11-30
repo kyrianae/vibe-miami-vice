@@ -8,6 +8,7 @@ import type {
   SearchResponse,
   IngestionBinding,
   FieldMapping,
+  PermissionRule,
 } from './types';
 
 const BASE = '/api';
@@ -285,6 +286,35 @@ export const apiSetDefaultLayers = (layers: string[]) =>
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ value: layers }),
+    }
+  );
+
+// Révélation d'un attribut `secret` en clair (plan-mark3.md action 8,
+// branchement du moteur de permission plan-mark4.md action 5) :
+// GET /api/read/object/<id>/secret/<attribute>, 200 seulement si
+// global-admin OU autorisé par une règle de permission (reflété côté
+// lecture générique par AttributeValue.reveal_allowed, cf. types.ts) -
+// 403 sinon, jamais appelé si le bouton "œil" de NavigationPage.tsx est
+// grisé (reveal_allowed === false).
+export const apiRevealSecret = (objectId: number, attribute: string) =>
+  fetchJsonAuth<{ object_id: number; attribute: string; value: string }>(
+    `${BASE}/read/object/${objectId}/secret/${encodeURIComponent(attribute)}`
+  );
+
+// Config - moteur de permission générique (plan-mark4.md action 5),
+// réservé STRICTEMENT global-admin y compris en lecture (contrairement à
+// default_layers ci-dessus) : la liste brute des règles n'est jamais
+// exposée à un non-admin, ni côté backend ni donc côté appel frontend.
+export const apiGetPermissionRules = () =>
+  fetchJsonAuth<{ value: PermissionRule[] }>(`${BASE}/config/permission_rules`);
+
+export const apiSetPermissionRules = (rules: PermissionRule[]) =>
+  fetchJsonAuth<{ status: string; value: PermissionRule[] }>(
+    `${BASE}/config/permission_rules`,
+    {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ value: rules }),
     }
   );
 

@@ -165,6 +165,47 @@ export interface AttributeValue {
   domain: string;
   name: string;
   values: (string | number | { joint_id: number })[];
+  // Révélation d'un secret (plan-mark4.md action 5) : présent UNIQUEMENT
+  // pour un attribut `secret` masqué (placeholder "••••••••" dans
+  // `values` ci-dessus) - true si CET appelant est autorisé à en révéler
+  // la valeur en clair via GET /api/read/object/<id>/secret/<attribute>
+  // (calculé côté backend par has_permission('secret_reveal', ...),
+  // backend/auth/permissions.py - jamais les règles brutes elles-mêmes
+  // transmises au client). Absent pour tout attribut non-secret. Pilote
+  // le bouton "œil" de NavigationPage.tsx : toujours visible, grisé/inerte
+  // si false (jamais un 403 surprise au clic).
+  reveal_allowed?: boolean;
+}
+
+// Moteur de permission générique (plan-mark4.md action 5), réutilisable par
+// d'autres actions plus tard (seule 'secret_reveal' est branchée pour de
+// vrai aujourd'hui) : rôle Keycloak (realm_access.roles BRUT du token -
+// PAS limité aux 3 rôles RBAC global-admin/tenant-admin/tenant-readonly
+// reconnus par backend/auth/rbac.py) + conditions évaluées en ET implicite.
+// Stocké dans app_config (clé 'permission_rules', même registre que
+// default_layers/purge_grace_period_days) via GET/PUT
+// /api/config/permission_rules, réservées STRICTEMENT global-admin (y
+// compris en lecture - la liste brute des règles n'est jamais exposée à un
+// non-admin, contrairement à default_layers).
+export interface PermissionCondition {
+  field: 'tenant' | 'class' | 'attribute';
+  // Nom d'attribut testé, requis si field = 'attribute'. Choix
+  // d'implémentation assumé côté backend (voir backend/auth/permissions.py) :
+  // ce champ n'est pas la valeur comparée par `op` (qui compare toujours au
+  // candidat transmis par l'appelant - tenant/class/attribute visé par la
+  // requête), c'est une métadonnée de validation pré-remplie automatiquement
+  // par cet écran d'administration.
+  attribute?: string;
+  op: 'eq' | 'in' | 'regex';
+  value?: string;      // pour 'eq'
+  values?: string[];   // pour 'in'
+  pattern?: string;    // pour 'regex'
+}
+
+export interface PermissionRule {
+  role: string;
+  action: 'secret_reveal';
+  conditions: PermissionCondition[];
 }
 
 export interface ObjectDetail extends ObjectSummary {

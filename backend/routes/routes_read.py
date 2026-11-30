@@ -5,6 +5,7 @@ from rapidfuzz import process, fuzz
 import app
 from files.class_icon import generate_class_fallback_icon
 from auth.rbac import _tenant_read_filter, _tenants_db_to_list
+from auth.permissions import has_permission, ACTION_SECRET_REVEAL
 from secret_crypto import SecretEncryptionKeyError, decrypt_secret
 
 # Nombre max de suggestions renvoyées par /api/suggest (plan-mark3.md
@@ -330,13 +331,23 @@ def _build_object_payload(object_id, conn, tenant_filter=None):
     # déchiffrement ici, jamais le texte chiffré brut non plus - placeholder
     # fixe si une valeur active existe, liste vide sinon (déjà le cas par
     # construction ci-dessus). Seule la route dédiée
-    # GET /api/read/object/<id>/secret/<attribute> (réservée global-admin)
-    # déchiffre une valeur.
+    # GET /api/read/object/<id>/secret/<attribute> (réservée global-admin OU
+    # moteur de permission ci-dessous) déchiffre une valeur.
+    #
+    # Bouton "œil" (plan-mark4.md action 5) : pour CHAQUE attribut `secret`
+    # masqué, un booléen `reveal_allowed` calculé via le même moteur
+    # `has_permission` que celui branché sur `reveal_object_secret` - permet
+    # au frontend d'afficher le bouton toujours visible mais grisé/inerte
+    # sans 403 surprise au clic, JAMAIS les règles brutes elles-mêmes
+    # exposées ici (uniquement le résultat booléen par attribut).
     secret_names = _secret_attribute_names(conn, obj["meta_class"], obj["class"])
     if secret_names:
         for entry in attributes.values():
             if entry["name"] in secret_names:
                 entry["values"] = [_SECRET_PLACEHOLDER for _ in entry["values"]]
+                entry["reveal_allowed"] = has_permission(
+                    ACTION_SECRET_REVEAL, tenant=obj["tenants"], cls=obj["class"], attribute=entry["name"]
+                )
 
     obj["attributes"] = list(attributes.values())
     return obj
@@ -433,37 +444,79 @@ def reveal_object_secret(object_id, attribute):
     cohérent avec le choix déjà fait d'y placer `get_object_by_id` et
     `_build_object_payload`.
 
-    RBAC strict volontairement DIFFÉRENT de toutes les autres routes de
-    lecture : réservée EXCLUSIVEMENT à `ctx.is_global_admin`, jamais le
-    RBAC tenant générique (`_tenant_read_filter`) - un tenant-admin ne doit
-    JAMAIS pouvoir révéler un secret, même dans son propre périmètre
-    tenant (décision utilisateur 2026-11-22). Cette route est en plus
-    explicitement listée dans `auth.py` (`_PROTECTED_REGEXES`) pour exiger
-    un Bearer token valide même si elle est un GET (contrairement aux
-    autres /api/read/*, ouvertes sans authentification obligatoire) :
-    401 sans token/token invalide, 403 si authentifié mais pas
-    global-admin.
+    RBAC (plan-mark4.md action 5, remplace le strict "global-admin
+    uniquement" de l'action 8 originale) : `ctx.is_global_admin` toujours
+    autorisé (plancher jamais retiré) ; sinon, autorisé seulement si
+    `has_permission(ACTION_SECRET_REVEAL, tenant=<tenants de l'objet>,
+    cls=<classe de l'objet>, attribute=<attribute>)` est vrai - moteur de
+    permission générique piloté par `app_config.permission_rules`
+    (`backend/auth/permissions.py`), qui lit `realm_access.roles` BRUT du
+    token (pas seulement les 3 rôles RBAC reconnus par `get_auth_context`).
+    `permission_rules` vide par défaut (seed `sql/init.sql`) => un
+    tenant-admin reste 403 par défaut, même dans son propre périmètre
+    tenant, tant qu'aucune règle n'a été explicitement créée par un
+    global-admin via `GET`/`PUT /api/config/permission_rules`. L'objet doit
+    être chargé AVANT cette décision (ses tenants/classe sont nécessaires à
+    l'évaluation des conditions) - léger changement d'ordre vis-à-vis de
+    l'ancien comportement strict (qui rejetait tout non-admin avant même de
+    lire l'objet) : un appelant sans permission obtient désormais 404 (pas
+    403) si l'objet n'existe pas, cf. rapport worker action 5.
 
-    404 : objet inexistant/supprimé, OU attribut non déclaré/pas de type
-    `secret` sur la classe de l'objet, OU aucune valeur active - même
-    sémantique « ne pas distinguer les cas » que les routes de lecture
-    ciblées existantes (cf. read_object_file, routes_files.py).
+    Isolation tenant (correctif post-action 5, revue croisée) : la requête
+    qui charge l'objet applique le même filtre que les autres routes de
+    lecture (`_tenant_read_filter()`, voir `get_object_by_id`/
+    `_build_object_payload`) - un objet hors du périmètre tenant de
+    l'appelant (et l'appelant n'est pas global-admin) n'est JAMAIS chargé
+    ici, donc produit 404, jamais 403 : sans ce filtre, un tenant-admin de
+    t1 appelant cette route sur un objet de t2 aurait pu distinguer
+    "objet existant hors périmètre" (403, objet chargé puis refusé par
+    has_permission) de "objet inexistant" (404) - oracle d'existence
+    cross-tenant. Avec le filtre, les deux cas sont indistinguables (404).
+
+    Cette route est en plus explicitement listée dans `auth.py`
+    (`_PROTECTED_REGEXES`) pour exiger un Bearer token valide même si elle
+    est un GET (contrairement aux autres /api/read/*, ouvertes sans
+    authentification obligatoire) : 401 sans token/token invalide, 403 si
+    authentifié mais ni global-admin ni couvert par une règle de
+    permission SUR UN OBJET VISIBLE dans son périmètre tenant.
+
+    404 : objet inexistant/supprimé/hors du périmètre tenant de
+    l'appelant, OU attribut non déclaré/pas de type `secret` sur la classe
+    de l'objet, OU aucune valeur active - même sémantique « ne pas
+    distinguer les cas » que les routes de lecture ciblées existantes
+    (cf. read_object_file, routes_files.py).
 
     500 (jamais un succès trompeur) : SECRET_ENCRYPTION_KEY absente/
     invalide, ou jeton chiffré corrompu/chiffré avec une autre clé - voir
     secret_crypto.py pour le choix fail-fast vs runtime documenté.
     """
     ctx = app.get_auth_context()
-    if not ctx.is_global_admin:
-        abort(403, description="Réservé à global-admin : révélation d'un attribut secret")
 
     conn = app.get_db()
+    tenant_filter = _tenant_read_filter()
     with conn.cursor() as cur:
-        cur.execute("SELECT id, class, meta_class, tenants, deleted_at FROM object WHERE id = %s", (object_id,))
+        if tenant_filter is None:
+            cur.execute("SELECT id, class, meta_class, tenants, deleted_at FROM object WHERE id = %s AND deleted_at IS NULL", (object_id,))
+        else:
+            cur.execute(
+                """SELECT id, class, meta_class, tenants, deleted_at FROM object
+                   WHERE id = %s AND deleted_at IS NULL
+                     AND (tenants IS NULL OR tenants = '' OR string_to_array(tenants, ',') && %s::text[])""",
+                (object_id, tenant_filter)
+            )
         obj = cur.fetchone()
-    if not obj or obj[4] is not None:
+    if not obj:
         abort(404, description="Objet non trouvé")
-    _, obj_class, obj_meta_class, _, _ = obj
+    _, obj_class, obj_meta_class, obj_tenants_raw, _ = obj
+
+    if not ctx.is_global_admin:
+        obj_tenants = _tenants_db_to_list(obj_tenants_raw)
+        if not has_permission(ACTION_SECRET_REVEAL, tenant=obj_tenants, cls=obj_class, attribute=attribute):
+            abort(403, description=(
+                "Réservé à global-admin, ou à un rôle autorisé par une règle de "
+                "permission 'secret_reveal' (voir /api/config/permission_rules) : "
+                "révélation d'un attribut secret"
+            ))
 
     with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
         cur.execute("SELECT data FROM definition WHERE meta_class = %s", (obj_meta_class,))

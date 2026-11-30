@@ -388,12 +388,24 @@ ET édition inline de cellule (les deux, contrairement à `file`/`image`/
   réelle (champ forcé vide à l'ouverture d'un formulaire d'édition) —
   laisser le champ vide en édition ne modifie pas la valeur active
   (convention standard d'un formulaire de mot de passe). **Aucune édition
-  inline de cellule** (clic ignoré, comme `file`/`image`/`csv`) et
-  **aucun bouton reveal dans l'IHM** — la révélation n'existe que via
-  l'API dédiée (§4.7 de [04-api-backend.md](04-api-backend.md)), réservée
-  global-admin ; en lecture, la cellule affiche le placeholder renvoyé par
-  le backend (`"••••••••"`) tel quel, comme n'importe quelle autre valeur
-  texte.
+  inline de cellule** (clic ignoré, comme `file`/`image`/`csv`).
+  **Bouton « œil » (ajout 2026-11-30, `plan-mark4.md` action 5, remplace
+  l'ancien « aucun bouton reveal dans l'IHM »)** : composant
+  `SecretRevealCell` affiché dans la cellule du tableau à la place du
+  placeholder brut — TOUJOURS VISIBLE, jamais masqué, mais
+  grisé/désactivé (`disabled`, `opacity` réduite, `onClick` no-op) si
+  `AttributeValue.reveal_allowed` (§4.7/§4.13 de
+  [04-api-backend.md](04-api-backend.md)) est `false` pour cet attribut —
+  jamais de `403` surprise au clic, le backend ayant déjà calculé ce
+  booléen par attribut à la lecture générique. Clic autorisé → appelle
+  `apiRevealSecret` (`GET /api/read/object/<id>/secret/<attribute>`,
+  §4.7) et affiche la valeur en clair à la place du placeholder, avec un
+  second bouton **« copier »** (`navigator.clipboard.writeText`, état
+  « copié ! » temporaire 1,5s) à côté. Échec de révélation : silencieux
+  côté UI (même limite assumée que `FileDownloadButton`, pas de callback
+  `addToast` disponible dans ce composant). Aucune édition de la liste
+  brute des règles ici — voir §6.17bis pour l'écran d'administration
+  dédié (réservé global-admin).
 
 **`pages/ConfigurationPage.tsx`** (dette comblée par l'action 13, voir
 §6.10) gère les 3 types dans `ATTR_TYPES` et leur colonne « Options »
@@ -1022,3 +1034,58 @@ liée à `selectedMetaClass`.
   pourrait proposer un dropdown d'attributs réels de `target_class`
   (`allClasses.find(...).attributes`) au lieu d'un champ texte libre pour
   `target_attribute`.
+
+## 6.18 Section « Règles de permission » (`pages/ConfigurationPage.tsx`, ajout 2026-11-30, `plan-mark4.md` action 5)
+
+Nouvelle carte (`<div className="card">`) dans `ConfigurationPage.tsx`,
+réservée **global-admin** (`authInfo.isGlobalAdmin`, même garde que les
+cartes « Période de grâce »/« Layers par défaut » déjà en place) — mais à
+la différence de ces deux-là, **réservée y compris en lecture** côté
+backend (§4.13 de [04-api-backend.md](04-api-backend.md)) : le `useEffect`
+de chargement est lui aussi gardé par `authInfo.isGlobalAdmin` (sinon
+`apiGetPermissionRules()` renverrait `403`).
+
+- **Types** (`types.ts`) : `PermissionCondition`
+  `{field, attribute?, op, value?, values?, pattern?}` et `PermissionRule`
+  `{role, action, conditions}` — miroir exact de l'interface Python
+  (`backend/auth/permissions.py`).
+- **Client API** (`api.ts`) : `apiGetPermissionRules`/
+  `apiSetPermissionRules(rules)` (`fetchJsonAuth`, `PUT` remplace la liste
+  complète — pas de PATCH incrémental, même esprit que
+  `apiSetDefaultLayers`) ; `apiRevealSecret(objectId, attribute)` (§6.9)
+  partage ce même fichier.
+- **Liste des règles existantes** : une ligne par règle (`role → action`
+  + résumé texte des conditions, `ET` entre elles, ou « Aucune condition
+  (toujours vraie pour ce rôle) » si la liste est vide) avec boutons
+  « ✎ éditer »/« ✕ supprimer » par ligne (style `iconBtn`, cohérent avec
+  les autres éditeurs de la page).
+- **Formulaire création/édition** : champ « Rôle Keycloak » (texte libre,
+  **pas** limité aux 3 rôles RBAC `global-admin`/`tenant-admin`/
+  `tenant-readonly`) + sélecteur « Action » (`<select>` à une seule
+  option `secret_reveal`, `disabled` — seule valeur branchée aujourd'hui,
+  champ prévu pour en accueillir d'autres plus tard sans changement de
+  structure).
+- **Éditeur de conditions** : un sélecteur `field` (`tenant`/`class`/
+  `attribute`) + un sélecteur `op` (`eq`/`in`/`regex`) + un champ de
+  saisie dont la forme dépend de `op` (texte simple pour `eq`, texte
+  comma-separated pour `in`, pattern regex pour `regex` — validé côté
+  client via `new RegExp(pattern)` avant ajout) + bouton « Ajouter » ;
+  conditions déjà ajoutées à la règle en cours listées sous forme de
+  chips avec bouton de suppression (même esprit que l'éditeur de cascade,
+  §6.10bis, mais une ligne de widgets différente — pas un réemploi direct
+  du composant).
+- **Choix d'implémentation assumé** (signalé au rapport worker, aucune
+  précision supplémentaire du plan sur ce point précis) : le champ
+  `PermissionCondition.attribute` (requis par le type backend quand
+  `field === "attribute"`, voir §4.13) n'a **aucun champ de saisie dédié**
+  dans cet éditeur — il est dérivé automatiquement de `value`/
+  `values[0]`/`pattern` selon l'opérateur choisi au moment de l'ajout de
+  la condition (`addConditionToRuleForm`), pour éviter une double saisie
+  redondante du même nom d'attribut côté admin. Voir `backend/auth/
+  permissions.py` : ce champ n'est de toute façon pas consulté par
+  l'évaluateur pour le filtrage lui-même.
+- **Sauvegarde** : `handleSavePermissionRule` recompose la liste complète
+  (`permissionRules` + règle en cours, ou règle remplacée si
+  `editingRuleIndex` non `null`) et appelle `apiSetPermissionRules` avec
+  cette liste entière — pas d'endpoint par-règle côté backend (cohérent
+  avec le stockage `app_config` à clé unique, §4.13).

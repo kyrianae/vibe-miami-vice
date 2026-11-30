@@ -875,8 +875,29 @@
   en parallèle — ne PAS dispatcher le worker de l'action 5 avant que
   l'action 4 soit committée, pour éviter deux agents sur le même fichier
   en même temps.
-- **Statut** : ✅ conçu, prêt à implémenter (en attente de la fin de
-  l'action 4 avant dispatch, cf. conflit de fichier ci-dessus).
+- **Livré** : moteur `has_permission` (`backend/auth/permissions.py`),
+  routes `GET`/`PUT /api/config/permission_rules` (strictement
+  global-admin), branchement `reveal_object_secret`, champ
+  `reveal_allowed` par attribut secret en lecture d'objet, bouton œil
+  grisé + copier presse-papier (`NavigationPage.tsx`), onglet admin
+  règles (`ConfigurationPage.tsx`), specs synchronisées
+  (`04-api-backend.md` §4.13, `05-frontend.md` §6.18/§6.9). 2
+  itérations : 1re livraison + revue croisée testeur/pessimiste/candide,
+  2e itération = correctif d'une régression de sécurité réelle trouvée
+  par pessimiste (oracle d'existence d'objet cross-tenant sur
+  `reveal_object_secret` — SELECT sans filtre tenant permettait de
+  déduire l'existence d'objets d'autres tenants via 403 vs 404 ; corrigé
+  en appliquant le même filtre tenant que les autres routes de lecture,
+  nouveau test de régression ajouté), revalidée OK. testeur-global :
+  325/325 tests backend, build frontend propre (dette préexistante
+  DiagramPage.tsx inchangée), stack vivante vérifiée. Points non
+  bloquants signalés en revue mais non corrigés (assumés, documentés) :
+  sous-champ `PermissionCondition.attribute` non consulté par
+  l'évaluateur (métadonnée dérivée côté IHM uniquement, acteur
+  global-admin déjà root-trust) ; troncature d'affichage `values[0]`
+  pour `op=in` dans `ConfigurationPage` (cosmétique, sans impact
+  fonctionnel).
+- **Statut** : ✅ fait (2026-11-30).
 
 ## 6. [Nouvelle fonctionnalité] Sélection en cascade Salle → Bâtiment → Étage
 

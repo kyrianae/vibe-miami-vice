@@ -85,6 +85,14 @@ INSERT INTO app_config (key, value) VALUES ('purge_grace_period_days', '30');
 -- GET/PUT /api/config/default_layers, sans redémarrage du backend.
 INSERT INTO app_config (key, value) VALUES ('default_layers', '["applicatif","infra","organisationnel","fonctionnel","metier"]');
 
+-- Règles du moteur de permission générique (plan-mark4.md action 5),
+-- liste JSON de PermissionRule (role/action/conditions) ; vide par défaut
+-- (aucune dérogation accordée tant qu'un global-admin n'en crée pas
+-- explicitement via GET/PUT /api/config/permission_rules) - réservé
+-- strictement global-admin, y compris en lecture (contrairement à
+-- default_layers ci-dessus).
+INSERT INTO app_config (key, value) VALUES ('permission_rules', '[]');
+
 -- Outil d'ingestion avec binding (plan-mark4.md action 7) : stockage DÉDIÉ,
 -- hors du modèle dynamique (object/attribute/attribute_value/definition) -
 -- un binding n'est pas un objet métier et n'apparaît jamais dans Navigation.
