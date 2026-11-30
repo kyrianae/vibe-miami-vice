@@ -13,4 +13,4 @@
 | 5 | Observabilité applicative : logs (Loki) + tracing (Tempo) | 🔷 conçu, détails d'intégration encore ouverts |
 | 6 | ConfigurationPage.tsx : restructuration en onglets | 🔷 conçu, prêt à implémenter |
 | 7 | Monitoring applicatif (onglet Configuration, widgets custom) | 🔷 conçu, dépend de l'action 5, contenu widgets encore ouvert |
-| 8 | Retrait de l'auto-expand NavigationPage.tsx (groupes repliés par défaut) | ⬜ à faire, prêt à dispatcher |
+| 8 | Retrait de l'auto-expand NavigationPage.tsx (groupes repliés par défaut) | ✅ fait |

@@ -61,15 +61,13 @@ Usage :
     --out doc/demo-kafka/diagramme.png
 
   # --expand-class (page navigation uniquement) : NavigationPage.tsx
-  # auto-expand en principe tous les groupes au chargement (effet sur
-  # filtered.map(id).join(',')), mais ce n'est pas fiable pour une
-  # meta-classe à beaucoup d'objets/classes (ex. organisation, 75 objets/8
-  # classes - action 3c, plan-mark4.md) : le groupe visé est resté
-  # collapsed (chevron ▼) malgré --class. --expand-class force un clic sur
-  # l'en-tête du groupe (toggle), mais seulement si le chevron affiche
-  # encore ▼ au moment du clic (idempotent, ne collapse jamais un groupe
-  # déjà expand par l'auto-expand - sûr à combiner avec --class même quand
-  # l'auto-expand fonctionne, comme en 3a/3b).
+  # garde tous les groupes repliés par défaut au chargement (plan-mark5.md
+  # action 8, retrait volontaire de l'ancien auto-expand) - --class seul ne
+  # suffit donc pas à rendre visible le contenu d'un groupe pour une
+  # capture d'écran. --expand-class force un clic sur l'en-tête du groupe
+  # visé (toggle), mais seulement si le chevron affiche encore ▼ au moment
+  # du clic (idempotent, ne collapse jamais un groupe déjà ouvert - sûr à
+  # combiner avec --class dans tous les cas, comme en 3a/3b).
   python3 tools/screenshot_demo.py \\
     --token-file /chemin/vers/token.txt \\
     --page navigation --meta-class organisation --class poste --expand-class poste \\
@@ -164,7 +162,7 @@ def main():
     p.add_argument("--only-classes", default=None,
                    help="Page diagramme uniquement : liste de classes séparées par des virgules à montrer exclusivement (clique 'Rien' puis ré-active ces chips), alternative à --meta-class quand les classes d'une démo sont réparties sur plusieurs meta-classes")
     p.add_argument("--expand-class", default=None,
-                   help="Page navigation uniquement : force l'expansion du groupe de cette classe (clic idempotent sur l'en-tête si le chevron affiche encore ▼) - utile quand l'auto-expand de NavigationPage.tsx n'a pas eu l'effet attendu (meta-classe à beaucoup d'objets/classes)")
+                   help="Page navigation uniquement : force l'expansion du groupe de cette classe (clic idempotent sur l'en-tête si le chevron affiche encore ▼) - tous les groupes sont repliés par défaut dans NavigationPage.tsx, c'est l'usage normal pour rendre visible le contenu d'un groupe avant capture")
     p.add_argument("--out", required=True, help="Chemin du PNG de sortie")
     p.add_argument("--width", type=int, default=1280)
     p.add_argument("--height", type=int, default=900)

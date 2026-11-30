@@ -421,8 +421,10 @@ voir la [note technique de l'Exemple
 duplication. Un seul ajustement a été nécessaire à `tools/screenshot_demo.py`
 pour cet exemple : une nouvelle option `--expand-class` (page Navigation),
 qui force l'expansion du groupe d'une classe (clic idempotent sur l'en-tête,
-seulement si le chevron affiche encore `▼`) quand l'auto-expand de
-`NavigationPage.tsx` ne s'est pas appliqué de façon fiable sur une
+seulement si le chevron affiche encore `▼`). Tous les groupes sont repliés
+par défaut au chargement de `NavigationPage.tsx` (conception volontaire,
+cf. plan-mark5.md action 8) - `--expand-class` est donc l'usage normal pour
+rendre visible le contenu du groupe à montrer, en particulier sur une
 meta-classe à beaucoup d'objets/classes (`organisation`, 75 objets sur 8
 classes, contre 4-17 objets pour les Exemples 1/2). Capture Configuration via
 `--meta-class organisation --class societe` ; capture Navigation via

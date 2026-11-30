@@ -377,8 +377,17 @@
   indépendamment de l'expansion, initialiser `expandedGroups` à vide.
 - **Effort** : faible — suppression ciblée, pas de nouveau code.
 - **Fichiers** : `frontend/src/pages/NavigationPage.tsx`.
-- **Statut** : ⬜ à faire, conçu et tranché — prêt à dispatcher
-  directement (plus de démarche interactive requise, décision prise).
+- **Statut** : ✅ fait. `useEffect` d'auto-expand (lignes ~750-769 avant
+  modif) retiré de `frontend/src/pages/NavigationPage.tsx`,
+  `expandedGroups` démarre vide, chargement paresseux des détails
+  conservé, mécanisme manuel de toggle inchangé ; commentaires
+  synchronisés dans `tools/screenshot_demo.py` et `doc/mode-emploi.md`
+  (plus de mention d'un auto-expand peu fiable, `--expand-class`
+  présenté comme usage normal). Effet de bord mineur identifié en
+  analyse croisée et jugé acceptable sans correctif : créer un objet
+  dans un groupe replié ne le ré-ouvre plus automatiquement (le toast de
+  succès de création reste la confirmation visible), cohérent avec la
+  décision de retrait complet (pas de hybride).
 
 > **Tableau récapitulatif** : voir [`resume.md`](resume.md) à la racine
 > du dépôt — **désormais basculé sur Mark 5** (Mark 4 clos le

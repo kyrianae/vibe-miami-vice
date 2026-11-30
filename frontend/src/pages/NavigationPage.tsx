@@ -747,11 +747,9 @@ export default function NavigationPage({ selectedMetaClass, selectedClass, readO
   const getClassDef = (mc: string, cls: string) =>
     classes.find((c) => c.meta_class === mc && c.class === cls);
 
-  // Auto-expand + auto-load
+  // Auto-load
   useEffect(() => {
-    const keys = Object.keys(grouped);
-    if (keys.length === 0) return;
-    setExpandedGroups(new Set(keys));
+    if (Object.keys(grouped).length === 0) return;
     const toLoad = filtered.filter((o) => !detailCache[o.id]);
     if (toLoad.length === 0) return;
     const ids = new Set(toLoad.map((o) => o.id));
