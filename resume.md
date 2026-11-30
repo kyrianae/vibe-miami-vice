@@ -21,3 +21,4 @@
 | 2 | Configuration : groupements (domain) visibles dans les cartes | 🔷 conçu, dépend de l'action 1 |
 | 3 | Sidebar dynamique (scope : page Affichage uniquement) | 🔷 conçu, 1 point ouvert (ET/OU entre dimensions) |
 | 4 | Mini-graphe incrémental par objet (switch dans Diagramme) | 🔷 conçu, détails de rendu encore ouverts |
+| 5 | Observabilité applicative : logs (Loki) + tracing (Tempo) | 🔷 conçu, détails d'intégration encore ouverts |

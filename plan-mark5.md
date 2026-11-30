@@ -1,0 +1,236 @@
+# Plan d'action — Mark 5 — suite des corrections et évolutions de miami-vice
+
+> Démarré en avance (2026-11-30) pendant que `plan-mark4.md` termine ses
+> dernières actions (5/8/9) — la clôture formelle de Mark 4 (section
+> "## Clôture de Mark 4" + report des éventuels items non terminés)
+> viendra s'ajouter ici le moment venu, selon le pattern déjà établi
+> Mark1→Mark2 (voir mémoire `feedback_plan_md_maintenance`).
+
+## 1. [Nouvelle fonctionnalité] Page « Affichage » : vue tableau/carte
+
+> Demande utilisateur (2026-11-30), démarche interactive menée en
+> partie dans la conversation — quelques points structurants tranchés,
+> d'autres détails à affiner à l'implémentation (signalés ci-dessous).
+
+- **Problème** : aucune vue "carte" n'existe dans l'application — seule
+  une vue tableau (par classe) existe dans `NavigationPage.tsx`. Pas de
+  moyen de visualiser plusieurs classes/objets sélectionnés de façon plus
+  visuelle, ni de contrôler une densité d'affichage (nombre de cartes par
+  ligne).
+- **Correctif (tranché)** :
+  - Nouvelle page **Navbar dédiée** « Affichage » (pattern déjà en place
+    pour Dashboard/Recherche : ajout à `Page` dans `Navbar.tsx`/`App.tsx`,
+    nouveau bouton, branche de rendu) — pas un simple toggle dans
+    `NavigationPage.tsx` (jugé trop lourd à ajouter dans le plus gros
+    fichier du frontend).
+  - Bascule **vue tableau / vue carte**, avec sous-choix du **nombre de
+    cartes par ligne** en vue carte (ex. 2/3/4/6), état local persisté
+    (même esprit que le thème, `localStorage`).
+  - Alimentée par la nouvelle **sidebar dynamique** (action 3 ci-dessous),
+    scoping **uniquement cette page** (pas de changement sur
+    Navigation/Configuration/Diagramme).
+- **À affiner à l'implémentation (pas encore tranché)** :
+  - La sélection pouvant couvrir plusieurs classes/meta-classes/domaines à
+    la fois (contrairement à Navigation, mono-classe), le rendu tableau
+    devra probablement être **un bloc tableau par classe représentée**
+    (même esprit que les tabs du framework Dashboard), pas un tableau
+    unique à colonnes hétérogènes.
+  - Pagination/volume si la sélection ramène beaucoup d'objets.
+  - Contenu exact d'une carte (titre, attributs affichés) — dépend de
+    l'action 2 ci-dessous (groupements visibles).
+- **Effort** : élevé — nouvelle page complète, double mode de rendu,
+  intégration avec la nouvelle sidebar dynamique.
+- **Fichiers** : `frontend/src/pages/AffichagePage.tsx` (nouveau),
+  `frontend/src/components/Navbar.tsx`, `frontend/src/App.tsx`,
+  `frontend/src/types.ts` (type `Page` élargi).
+- **Statut** : 🔷 conçu (points structurants tranchés), détails de rendu
+  multi-classes à finaliser à l'implémentation.
+
+## 2. [Nouvelle fonctionnalité] Configuration : groupements (domain) visibles dans les cartes
+
+> Lié à l'action 1 — la carte doit savoir quoi afficher et comment
+> l'organiser.
+
+- **Problème** : `ConfigurationPage.tsx` n'a aucune notion de groupement
+  visuel des attributs — ils sont tous affichés à plat. Le champ
+  `AttributeDefinition.domain` existe déjà (obligatoire, regroupement
+  d'attributs au sein d'une classe) mais n'est utilisé qu'à l'affichage
+  texte (ex. libellés de jointure), jamais pour organiser une vue en
+  sections.
+- **Correctif (tranché)** : réutilisation du `domain` existant — **pas de
+  nouveau champ sur les attributs**. Nouvelle option en Configuration,
+  par classe : liste des valeurs `domain` distinctes déclarées sur ses
+  attributs, avec une case à cocher **visible dans les cartes**
+  oui/non par domaine (les domaines non cochés sont omis de la vue carte
+  de l'action 1, mais restent affichés normalement en vue tableau/
+  formulaire — pas un masquage global comme `visible_if`, action 4 de
+  Mark 4).
+- **À affiner à l'implémentation** : où stocker ce choix (nouveau champ
+  au niveau `ClassDefinition`, ex. `card_visible_domains?: string[]`,
+  cohérent avec la convention "présence = activé" déjà utilisée pour
+  `layer_map`/`cascade`/`visible_if`).
+- **Effort** : moyen — nouveau champ de config + petite UI dans
+  `ConfigurationPage.tsx` + lecture dans le rendu carte de l'action 1.
+- **Fichiers** : `frontend/src/types.ts`, `frontend/src/pages/
+  ConfigurationPage.tsx`, `frontend/src/pages/AffichagePage.tsx`,
+  `model/schema.json`.
+- **Statut** : 🔷 conçu, dépend de l'action 1 (même cycle d'implémentation
+  probable).
+
+## 3. [Nouvelle fonctionnalité] Sidebar dynamique (scope : page Affichage uniquement)
+
+> Démarche interactive du 2026-11-30 — la sidebar actuelle (arbre
+> meta-classe + arbre layer + filtre texte + chips layers) reste
+> **inchangée** sur Navigation/Configuration/Diagramme (tranché par
+> l'utilisateur) ; ce nouveau mécanisme n'existe QUE sur la page
+> Affichage (action 1).
+
+- **Problème** : la sidebar actuelle est mono-sélection (une classe à la
+  fois) — pas de moyen de composer une sélection multi-valeurs
+  (plusieurs classes/layers/domaines à la fois) pour alimenter une vue
+  agrégée comme Affichage.
+- **Correctif (tranché)** : nouveau panneau de filtre, propre à
+  Affichage :
+  1. Sélecteur de **dimension** : Layer / Domaine / Meta-classe.
+  2. Selon la dimension choisie, **liste des valeurs sélectionnables**
+     pour cette dimension (ex. Meta-classe → liste des meta-classes ;
+     Layer → liste des layers déclarés ; Domaine → liste des valeurs
+     `domain` distinctes tous attributs confondus).
+  3. **Filtre texte** au-dessus de cette liste.
+  4. Boutons **« ajouter toutes »** / **« ajouter les valeurs
+     filtrées »** (sélection en masse dans la liste, selon le filtre
+     texte actif ou non).
+  5. Bouton **OK** qui applique le filtre (ajoute la sélection courante
+     aux critères actifs).
+  6. **Liste des sélections confirmées** (puces/chips, retirables une par
+     une), affichée sous le panneau — c'est elle qui pilote réellement la
+     vue principale (Affichage), pas la liste de travail du dessus.
+  - **Interprétation du filtre « Domaine »** (hypothèse posée faute de
+    concept domaine au niveau classe) : sélectionner une/des valeur(s)
+    de domaine inclut toutes les classes possédant au moins un attribut
+    déclarant ce domaine — même logique indirecte que `layers` au niveau
+    classe. **À valider à l'implémentation**, cas limite réel à tester
+    (une classe peut avoir plusieurs domaines, dont certains non
+    sélectionnés — elle reste incluse dès qu'UN SEUL domaine matche).
+- **Effort** : élevé — nouveau composant de filtre complexe (3 combos de
+  comportement différents selon dimension), état de sélection multi-
+  dimension à combiner (ET entre dimensions différentes ? OU dans la
+  même dimension ? — **point ouvert, à trancher avec l'utilisateur avant
+  de coder**, pas supposé ici).
+- **Fichiers** : nouveau composant (ex. `frontend/src/components/
+  DynamicSidebar.tsx` ou intégré directement dans
+  `AffichagePage.tsx`), `frontend/src/types.ts`.
+- **Statut** : 🔷 conçu dans ses grandes lignes, **un point structurant
+  encore ouvert** (combinaison ET/OU entre dimensions de filtre) —
+  démarche interactive à reprendre avant dispatch.
+
+## 4. [Nouvelle fonctionnalité] Mini-graphe incrémental par objet (clic droit pour étendre)
+
+> Démarche interactive du 2026-11-30 — tranché : **logique/composant de
+> rendu séparés** (deux mécanismes de graphe coexistent délibérément,
+> raison : DiagramPage est un outil de vue d'ensemble filtrée construite
+> en un bloc, ce nouveau graphe part d'UN objet et s'étend manuellement —
+> logiques différentes, et DiagramPage porte déjà une dette non résolue,
+> action 8 de Mark 4, pas l'endroit pour ajouter de la complexité à la
+> logique existante). **Précision du 2026-11-30** : affichés au **même
+> endroit** néanmoins — dans la page Diagramme, via un **switch** qui
+> bascule entre la vue d'ensemble actuelle et cette nouvelle vue
+> incrémentale, plutôt que relégué à une modale/carte ailleurs. Les deux
+> restent des implémentations distinctes (pas un seul composant
+> qui ferait les deux), seule la page d'accueil est commune.
+
+- **Problème** : pas de moyen d'explorer visuellement le voisinage d'UN
+  objet précis sans charger tout le graphe filtré de la page Diagramme.
+- **Correctif (tranché)** : nouveau composant graphe (logique distincte
+  du graphe d'ensemble existant), démarré avec un seul nœud (l'objet
+  sélectionné). **Clic droit** sur un nœud → menu contextuel listant les
+  classes/objets liés (jointures sortantes et probablement entrantes) →
+  sélection d'un, plusieurs, ou tous → ajout au graphe affiché. Premier
+  menu contextuel de toute l'application (à construire from scratch,
+  aucun précédent dans le code). **Emplacement (précisé 2026-11-30)** :
+  reste dans **`DiagramPage.tsx`**, pas une carte/modale séparée — un
+  **switch** dans cette page bascule entre la vue d'ensemble actuelle
+  (inchangée) et cette nouvelle vue incrémentale ; en mode incrémental,
+  le nœud de départ est l'objet actuellement sélectionné dans la sidebar
+  (ou premier objet de la sélection filtrée, détail à trancher).
+- **À affiner à l'implémentation** :
+  - Réutilisation ou non du rendu ECharts déjà en place dans
+    `DiagramPage.tsx` (probablement oui pour le rendu, mais state/
+    interactions spécifiques au nouveau composant).
+  - Jointures entrantes (objets qui pointent VERS le nœud) incluses ou
+    seulement sortantes ?
+  - Comment le nœud de départ est choisi quand on bascule le switch
+    (objet sélectionné dans Navigation ? premier de la liste filtrée ?
+    sélection explicite dans un sélecteur dédié ?).
+- **Effort** : élevé — nouveau composant graphe + premier menu
+  contextuel de l'app + logique de récupération incrémentale des objets
+  liés (évite de charger tout le graphe d'un coup, contrainte
+  explicite de l'utilisateur) + switch d'intégration dans
+  `DiagramPage.tsx`.
+- **Fichiers** : nouveau composant (ex. `frontend/src/components/
+  ObjectGraphExplorer.tsx`), `frontend/src/pages/DiagramPage.tsx` (ajout
+  du switch, pas de modification de la logique de vue d'ensemble
+  existante).
+- **Statut** : 🔷 conçu dans ses grandes lignes, plusieurs détails de
+  rendu encore ouverts (voir ci-dessus) — démarche interactive à
+  reprendre avant dispatch.
+
+## 5. [Nouvelle fonctionnalité] Observabilité applicative : logs centralisés (Loki) + tracing distribué (Tempo)
+
+> Demande utilisateur (2026-11-30). **Distinct** du monitoring déjà en
+> place (Mark 4 actions 1b/1c/1d, Prometheus + node-exporter + Grafana) :
+> celui-ci surveille l'activité des **agents Claude** (sessions, tokens),
+> pas l'application miami-vice elle-même — `prometheus/prometheus.yml`
+> ne scrape aujourd'hui que `node-exporter`, rien côté backend/frontend.
+> Confirmé via démarche interactive : « tempo » = **Grafana Tempo**
+> (tracing), à compléter par **Loki** (logs) — les deux autres piliers
+> du stack Grafana déjà en place (Prometheus pour les métriques).
+
+- **Problème** : aucune observabilité de l'application elle-même (ni
+  logs structurés centralisés, ni traces distribuées) — seul le
+  monitoring de l'activité des agents Claude existe.
+- **Correctif (tranché)** :
+  - Nouveau service **Grafana Tempo** (`docker-compose.yml`), pour le
+    tracing distribué, visualisé dans Grafana (datasource déjà présent,
+    il suffit d'ajouter Tempo comme nouvelle source — même pattern que
+    `grafana/provisioning/datasources/prometheus.yml`).
+  - Nouveau service **Loki** (`docker-compose.yml`), pour l'agrégation
+    de logs centralisée, même intégration Grafana.
+  - **Périmètre d'instrumentation (tranché)** : **backend ET frontend**
+    — traces bout-en-bout, du clic frontend jusqu'à la requête SQL
+    backend (pas seulement le backend).
+- **À affiner à l'implémentation** (pas encore tranché) :
+  - Backend : bibliothèque d'instrumentation (OpenTelemetry Python,
+    `opentelemetry-instrumentation-flask` + export OTLP vers Tempo) et
+    mécanisme d'acheminement des logs vers Loki (Promtail scrapant les
+    logs des conteneurs docker, vs un handler Python poussant
+    directement vers l'API Loki — à trancher selon simplicité
+    d'intégration docker-compose).
+  - Frontend : OpenTelemetry JS (web SDK), propagation du contexte de
+    trace (`traceparent`) à travers les appels API existants
+    (`frontend/src/api.ts` ou équivalent) pour relier trace frontend et
+    trace backend.
+  - Échantillonnage des traces (100% en dev probablement, mais à
+    documenter), rétention logs/traces (durée de conservation Loki/
+    Tempo), volumétrie.
+  - Aucune métrique applicative (compteurs de requêtes, latence) n'a été
+    demandée ici — seulement logs + tracing ; ne pas élargir à des
+    métriques Prometheus applicatives sans que ce soit redemandé.
+- **Effort** : élevé — 2 nouveaux services d'infra, instrumentation
+  backend ET frontend, configuration Grafana (datasources + dashboards
+  éventuels).
+- **Fichiers** : `docker-compose.yml` (services Loki + Tempo),
+  `grafana/provisioning/datasources/` (nouvelles datasources),
+  `backend/requirements.txt` + instrumentation Flask (fichiers à
+  déterminer), `frontend/package.json` + instrumentation React/fetch
+  (fichiers à déterminer), `specifications/` (nouvelle section
+  observabilité applicative, distincte du monitoring agents Claude déjà
+  documenté).
+- **Statut** : 🔷 conçu dans ses grandes lignes (services + périmètre
+  tranchés), plusieurs détails d'intégration encore ouverts (voir
+  ci-dessus) — démarche interactive à reprendre avant dispatch.
+
+> **Tableau récapitulatif** : voir [`resume.md`](resume.md) à la racine
+> du dépôt — **pas encore basculé sur Mark 5** (reste sur Mark 4 tant que
+> les actions 8/9 ne sont pas closes). Bascule prévue à la clôture
+> formelle de Mark 4.
