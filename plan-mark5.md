@@ -770,7 +770,7 @@
 - **Statut** : 🔷 conçu, prêt à implémenter (en attente des actions
   12/13/14 sur le même fichier).
 
-## 16. [Bug] Sidebar : le choix de layer n'apparaît que lorsque le mode « layer » est sélectionné
+## 16. [Révision de conception] Sidebar : chips « Layers » indexées sur le switch meta-class/layer
 
 > Signalé par l'utilisateur (2026-12-01) juste après la clôture de
 > l'action 9. Lecture statique du code (`Sidebar.tsx` après commit
@@ -870,11 +870,35 @@
      Le code et le comportement observé sont cohérents : la section
      chips Layers est bien indépendante du switch meta/layer, comme
      voulu. Pas de correctif appliqué (rien à corriger).
-- **Statut** : 🟡 investigué à deux reprises (lecture statique +
-  reproduction réelle en navigateur) — aucun bug reproduit dans les deux
-  cas ; une question ciblée a été reposée à l'utilisateur (capture
-  d'écran exacte du moment où les chips disparaissent + étapes de repro
-  précises), cycle suspendu dans l'attente de cette réponse.
+- **Clarification finale (2026-12-01)** : ce n'était **pas un bug** —
+  l'utilisateur confirme vouloir un **changement de comportement** :
+  la section chips « Layers » doit être **indexée sur la valeur du
+  switch** « Par meta-class »/« Par layer », **pas indépendante** de
+  lui comme conçu initialement par l'action 9. **Révision explicite** de
+  la décision de conception de l'action 9 (commentaire alors écrit :
+  « Indépendant du filtre layers (chips) » — annulé ici).
+- **Correctif (tranché)** : la section chips « Layers »
+  (`<h3>Layers</h3>` + chips, ~lignes 240-270) n'est désormais rendue
+  que lorsque **`treeMode === 'layer'`** (masquée en mode « Par
+  meta-class »). Changement de condition JSX uniquement (`{availableLayers.length
+  > 0 && (...)}` devient `{treeMode === 'layer' && availableLayers.length
+  > 0 && (...)}` ou équivalent) — aucun changement à la logique de calcul
+  de `availableLayers`/`layerCountMap`/narrowing, qui restent inchangés
+  (le narrow par layers reste appliqué aux deux arbres quand un layer est
+  sélectionné, seule la VISIBILITÉ du sélecteur de chips change).
+  **Conséquence à vérifier à l'implémentation** : en mode « Par
+  meta-class », il devient impossible de narrower/sélectionner un layer
+  tant qu'on n'a pas basculé sur « Par layer » — comportement voulu
+  (objectif explicite : alléger l'affichage, un mode = un seul
+  sélecteur pertinent à la fois), mais si un layer était déjà sélectionné
+  avant de rebasculer sur « Par meta-class », le narrow doit rester actif
+  silencieusement (pas de reset de `selectedLayers` juste parce que les
+  chips sont masqués) — à confirmer en revue croisée.
+- **Effort** : faible — une condition JSX modifiée.
+- **Fichiers** : `frontend/src/components/Sidebar.tsx`.
+- **Statut** : 🔷 conçu, prêt à implémenter (plus un bug — reclassé
+  changement de conception, investigation précédente classée sans
+  suite).
 
 > **Tableau récapitulatif** : voir [`resume.md`](resume.md) à la racine
 > du dépôt — **désormais basculé sur Mark 5** (Mark 4 clos le
