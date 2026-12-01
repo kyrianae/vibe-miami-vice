@@ -897,9 +897,13 @@
   chips sont masqués) — à confirmer en revue croisée.
 - **Effort** : faible — une condition JSX modifiée.
 - **Fichiers** : `frontend/src/components/Sidebar.tsx`.
-- **Statut** : 🔷 conçu, prêt à implémenter (plus un bug — reclassé
-  changement de conception, investigation précédente classée sans
-  suite).
+- **Statut** : ✅ fait. Correctif appliqué le 2026-12-01 : condition JSX
+  `{treeMode === 'layer' && availableLayers.length > 0 && (...)}` ligne
+  ~246 de `Sidebar.tsx`, commentaires mis à jour (déclaration `treeMode`
+  ~67-72, switch ~215-220, section chips ~238-245), `specifications/05-frontend.md`
+  synchronisé. 2 itérations de cycle (1 point corrigé en revue croisée :
+  commentaire stale reprenant la formulation annulée « indépendant du
+  filtre layers »). `testeur-global` OK.
 
 > **Tableau récapitulatif** : voir [`resume.md`](resume.md) à la racine
 > du dépôt — **désormais basculé sur Mark 5** (Mark 4 clos le

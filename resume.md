@@ -21,4 +21,4 @@
 | 13 | Configuration Modèle : bouton création meta-classe (corrige régression #9) | ✅ fait |
 | 14 | Onglet Token : création via fenêtre modale | ✅ fait |
 | 15 | Onglet Ingestion : création/édition via fenêtre modale | ✅ fait |
-| 16 | Sidebar : chips Layers indexées sur le switch meta-class/layer | 🔷 conçu, prêt à implémenter (pas un bug, révision de conception) |
+| 16 | Sidebar : chips Layers indexées sur le switch meta-class/layer | ✅ fait |

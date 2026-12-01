@@ -64,12 +64,12 @@ export default function Sidebar({
   // côté backend - indépendant de `page` (le volume ne dépend pas de la page
   // affichée).
   const [objectCounts, setObjectCounts] = useState<ObjectCountEntry[]>([]);
-  // Switch arbre meta-class / layer (plan-mark5.md action 9, précision en
-  // cours de cycle) : les deux arbres existent toujours mais un seul est
-  // rendu à la fois (objectif : alléger l'affichage). Indépendant du filtre
-  // layers (chips) ci-dessous, qui continue de narrower le contenu de
-  // l'arbre affiché quel que soit ce mode. Pas de persistance (state local
-  // simple, défaut 'meta').
+  // Switch arbre meta-class / layer (plan-mark5.md action 9) : les deux
+  // arbres existent toujours mais un seul est rendu à la fois (objectif :
+  // alléger l'affichage). Depuis action 16, les chips de filtre layers ne
+  // s'affichent qu'en mode 'layer' ; le narrow par selectedLayers, lui,
+  // continue de s'appliquer aux deux arbres quel que soit ce mode. Pas de
+  // persistance (state local simple, défaut 'meta').
   const [treeMode, setTreeMode] = useState<'meta' | 'layer'>('meta');
 
   useEffect(() => {
@@ -213,8 +213,11 @@ export default function Sidebar({
   return (
     <aside className={`sidebar ${open ? '' : 'collapsed'}`}>
       {/* Switch arbre meta-class / layer : bascule l'affichage entre les
-          deux arbres ci-dessous, un seul rendu à la fois. Indépendant du
-          filtre layers (chips), qui narrow l'arbre affiché quel qu'il soit. */}
+          deux arbres ci-dessous, un seul rendu à la fois. Depuis la révision
+          plan-mark5.md action 16, les chips de filtre layers ci-dessous ne
+          sont affichées que lorsque ce switch est sur 'layer' - le narrow
+          par layer reste cependant actif en silence quel que soit ce mode
+          (selectedLayers n'est jamais réinitialisé par ce switch). */}
       <div style={{ display: 'flex', gap: 6, padding: '0 16px 12px' }}>
         <span
           onClick={() => setTreeMode('meta')}
@@ -234,10 +237,13 @@ export default function Sidebar({
 
       {/* Filtre layers (plan-mark3.md action 14, point 5 ; action 18 ;
           remonté en haut et unifié sur toutes les pages, plan-mark5.md
-          action 9) : chip "Tous" (sélectionne tout), chips individuelles
+          action 9 ; réaffecté au mode "Par layer" uniquement, plan-mark5.md
+          action 16) : chip "Tous" (sélectionne tout), chips individuelles
           togglables au clic simple, sélection exclusive au double-clic,
-          comptage d'objets par layer affiché sur chaque chip. */}
-      {availableLayers.length > 0 && (
+          comptage d'objets par layer affiché sur chaque chip. Le narrow par
+          layer (layerNarrowActive) reste appliqué même masqué : seul
+          l'affichage des chips est conditionné à treeMode === 'layer'. */}
+      {treeMode === 'layer' && availableLayers.length > 0 && (
         <>
           <h3>Layers</h3>
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', padding: '0 16px 16px' }}>
