@@ -265,9 +265,20 @@
   JSX existant (pas de logique métier touchée).
 - **Fichiers** : `frontend/src/components/Tabs.tsx` (nouveau),
   `frontend/src/pages/ConfigurationPage.tsx` (réorganisation).
-- **Statut** : 🔷 conçu, prêt à implémenter (dépend de l'action 7 pour le
-  5e onglet, mais peut démarrer avec 4 onglets et accueillir Monitoring
-  ensuite sans refonte).
+- **Statut** : ✅ fait (1 itération). Composant générique
+  `frontend/src/components/Tabs.tsx` créé, `ConfigurationPage.tsx`
+  réorganisé en 5 onglets **Modèle / Rôle / Token / Ingestion /
+  Monitoring** — ce dernier en placeholder, contenu réel en attente de
+  l'action 7. Le gating `authInfo.isGlobalAdmin` est désormais appliqué
+  au niveau de la présence même du tab (Rôle/Token), plutôt que dans le
+  contenu de chaque section comme avant la restructuration — un
+  non-global-admin ne voit plus les onglets correspondants du tout.
+  `specifications/05-frontend.md` §6.3 et §6.17-6.19 synchronisées avec
+  la nouvelle structure en onglets. Testeur PASS complet,
+  pessimiste/candide sans point bloquant, testeur-global OK sur le
+  périmètre de l'action (seule contention relevée : build echarts
+  pré-existant dans `DiagramPage.tsx`, dette déjà documentée ailleurs,
+  sans lien avec cette action).
 
 ## 7. [Nouvelle fonctionnalité] Monitoring applicatif (onglet Configuration, widgets custom)
 
