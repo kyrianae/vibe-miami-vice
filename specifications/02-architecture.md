@@ -168,11 +168,17 @@ prochain démarrage) puis `docker-compose up -d`.
 
 ## 6. Observabilité : Prometheus, Grafana, métriques d'activité des agents Claude
 
-> Ajouté 2026-11-25, `plan-mark4.md` actions 1 et 1b.
+> Ajouté 2026-11-25, `plan-mark4.md` actions 1 et 1b. Extrait dans un
+> fichier compose séparé par `plan-mark5.md` action 17 (2026-12-01).
 
-Services supplémentaires de `docker-compose.yml`, sans lien avec le
-fonctionnel CMDB de l'application (`backend`/`frontend`/`db`) — de
-l'outillage pour l'équipe de développement elle-même :
+Services définis dans `docker-compose.monitoring.yml`, séparé de
+`docker-compose.yml` (stack applicatif), sans lien avec le fonctionnel
+CMDB de l'application (`backend`/`frontend`/`db`) — de l'outillage pour
+l'équipe de développement elle-même. Démarrage combiné avec le stack
+applicatif (`docker compose -f docker-compose.yml -f
+docker-compose.monitoring.yml up -d`, un seul projet Compose, réseau
+partagé) ou indépendant (`docker compose -f docker-compose.monitoring.yml
+up -d` seul, ou l'inverse `docker-compose.yml` seul sans monitoring) :
 
 - **`prometheus`** (`:9090`) + **`node-exporter`** — préparés à l'origine
   comme brique de test réelle pour le type d'attribut `datasource`

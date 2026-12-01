@@ -996,7 +996,10 @@
 - **Fichiers** : `docker-compose.yml`, `docker-compose.monitoring.yml`
   (nouveau), `README.md`, `specifications/` (section infra si elle existe
   déjà — à vérifier).
-- **Statut** : 🔷 conçu, prêt à implémenter.
+- **Statut** : ✅ fait — implémenté le 2026-12-01, cycle sans itération de
+  correction (testeur/pessimiste/candide/testeur-global tous OK).
+  `docker-compose.monitoring.yml` créé, `docker-compose.yml` allégé,
+  README.md et specifications/02-architecture.md §6 synchronisés.
 
 > **Tableau récapitulatif** : voir [`resume.md`](resume.md) à la racine
 > du dépôt — **désormais basculé sur Mark 5** (Mark 4 clos le

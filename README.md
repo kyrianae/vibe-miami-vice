@@ -84,7 +84,8 @@ miami-vice/
 ├── ldap/
 │   └── init.ldif                # Données d'amorçage LDAP (service désactivé)
 │
-├── docker-compose.yml          # Services : db (Postgres), backend, frontend, (ldap/lam commentés)
+├── docker-compose.yml          # Services : db (Postgres), keycloak, backend, frontend, (ldap/lam commentés)
+├── docker-compose.monitoring.yml  # Stack d'observabilité optionnelle : prometheus, node-exporter, grafana, claude-agent-exporter (plan-mark5.md action 17)
 ├── specifications.md           # Pointeur vers specifications/ (contenu déplacé le 2026-11-13)
 └── specifications/             # Spécifications splittées par thème (fonctionnel, architecture, technique, anomalies, roadmap)
 ```
@@ -157,6 +158,27 @@ docker-compose up -d
 - **PostgreSQL** - localhost:5432 (user `miami`, password `vice`, db `miami_vice`)
 
 Le proxy Vite redirige automatiquement `/api/*` du frontend vers le backend.
+
+Cette commande ne démarre **que** le stack applicatif (db, keycloak, backend, frontend) — le monitoring (Prometheus/Grafana, voir section suivante) est désormais dans un fichier séparé et optionnel.
+
+### Monitoring (optionnel - Prometheus, Grafana, node-exporter)
+
+Le monitoring (`prometheus`, `node-exporter`, `grafana`, `claude-agent-exporter`) est défini dans un fichier séparé, `docker-compose.monitoring.yml`, pour permettre de démarrer le stack applicatif seul, sans ces services.
+
+Démarrage combiné (app + monitoring, un seul projet Compose, réseau partagé) :
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.monitoring.yml up -d
+```
+
+Démarrage du monitoring seul (sans l'app) :
+
+```bash
+docker compose -f docker-compose.monitoring.yml up -d
+```
+
+- **Prometheus** - http://localhost:9090
+- **Grafana** - http://localhost:3002 (accès anonyme Viewer activé)
 
 ### Charger les définitions de modèle en base
 
