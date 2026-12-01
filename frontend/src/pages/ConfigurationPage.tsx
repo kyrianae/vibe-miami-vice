@@ -910,11 +910,12 @@ export default function ConfigurationPage({ selectedMetaClass, authInfo }: Confi
 
   const tabs: TabDefinition[] = [
     {
-      id: 'modele',
-      label: 'Modèle',
+      id: 'general',
+      label: 'Général',
       content: (
         <>
-                {/* Purge physique différée (plan-mark2.md action 6.2) - global-admin uniquement */}
+                {/* Purge physique différée (plan-mark2.md action 6.2) - global-admin uniquement.
+                    Déplacé depuis l'onglet 'modele' vers 'general' (plan-mark5.md action 11). */}
                 {authInfo.isGlobalAdmin && (
                   <div className="card">
                     <div className="form-group" style={{ marginBottom: 0 }}>
@@ -942,7 +943,9 @@ export default function ConfigurationPage({ selectedMetaClass, authInfo }: Confi
                     uniquement, même structure que le bloc purge grace period
                     ci-dessus. Champ texte comma-separated : réutilise tel quel le
                     pattern déjà en place pour éditer le champ "Layers" d'une classe
-                    (ligne ~519 plus bas, action 14) - pas de nouveau composant. */}
+                    (ligne ~519 plus bas, action 14) - pas de nouveau composant.
+                    Déplacé depuis l'onglet 'modele' vers 'general' (plan-mark5.md
+                    action 11). */}
                 {authInfo.isGlobalAdmin && (
                   <div className="card">
                     <div className="form-group" style={{ marginBottom: 0 }}>
@@ -965,6 +968,23 @@ export default function ConfigurationPage({ selectedMetaClass, authInfo }: Confi
                   </div>
                 )}
 
+                {/* Réinitialisation des définitions (handleInit, POST /api/init) -
+                    déplacé depuis le header de la page (en dehors du Tabs, visible
+                    quel que soit l'onglet actif) vers l'onglet 'general'
+                    (plan-mark5.md action 11). */}
+                <div className="card">
+                  <button className="btn btn-secondary" style={{ fontSize: 12 }} onClick={handleInit}>
+                    Charger depuis model/
+                  </button>
+                </div>
+        </>
+      ),
+    },
+    {
+      id: 'modele',
+      label: 'Modèle',
+      content: (
+        <>
                 {loading ? (
                   <div className="card"><p>Chargement...</p></div>
                 ) : (
@@ -1757,12 +1777,7 @@ export default function ConfigurationPage({ selectedMetaClass, authInfo }: Confi
     <div>
       {/* Header */}
       <div className="card">
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <h2 style={{ margin: 0 }}>Configuration des définitions</h2>
-          <button className="btn btn-secondary" style={{ fontSize: 12 }} onClick={handleInit}>
-            Charger depuis model/
-          </button>
-        </div>
+        <h2 style={{ margin: 0 }}>Configuration des définitions</h2>
       </div>
 
       <Tabs tabs={tabs} />

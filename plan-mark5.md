@@ -559,9 +559,14 @@
 - **Effort** : faible — pur déplacement de blocs JSX entre onglets du
   composant `Tabs` déjà en place (action 6), aucun nouveau code métier.
 - **Fichiers** : `frontend/src/pages/ConfigurationPage.tsx`.
-- **Statut** : 🔷 conçu, prêt à implémenter (dépend de l'action 6,
-  terminée — aucun conflit avec l'action 9 en cours, qui ne touche pas
-  `ConfigurationPage.tsx`).
+- **Statut** : ✅ fait — onglet « Général » créé en premier dans `tabs`,
+  3 sections (purge grace period, layers par défaut, bouton réinit
+  `handleInit`) déplacées telles quelles ; bouton `handleInit` sorti du
+  header de page (où il était visible en permanence hors Tabs) vers
+  l'onglet Général ; `specifications/05-frontend.md` §6.3 mis à jour en
+  conséquence (changement non commité ce cycle-ci, entremêlé avec
+  l'action 9 en cours sur ce même fichier — laissé pour le cycle qui
+  clôturera l'action 9).
 
 ## 12. [Nouvelle fonctionnalité] Liste de tenants (onglet Général) + sélecteur tenant pour global-admin
 
