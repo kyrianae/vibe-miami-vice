@@ -530,6 +530,39 @@
 - **Statut** : 🔷 conçu, prêt à implémenter (en attente de la fin de
   l'action 9, conflit de fichier ci-dessus).
 
+## 11. [UX / Dette technique] Configuration : nouvel onglet « Général »
+
+> Demande utilisateur (2026-12-01), suite directe de l'action 6
+> (restructuration en onglets, commit `6e45679`) : 3 réglages globaux
+> étaient restés dans l'onglet « Modèle » par défaut, faute d'avoir été
+> identifiés comme sections à part lors de la conception de l'action 6
+> (seules Modèle/Rôle/Token/Ingestion/Monitoring avaient été repérées).
+
+- **Problème** : l'onglet « Modèle » de `ConfigurationPage.tsx` mélange
+  aujourd'hui l'édition par classe/attribut avec 3 réglages d'application
+  **globaux**, sans rapport avec une classe précise :
+  - « Période de grâce avant purge physique » (`purgeGraceDays` /
+    `apiSetPurgeGracePeriod`, ~ligne 921).
+  - Bouton de **réinitialisation des définitions** depuis `model/*.json`
+    (`handleInit`/`apiInit`, `POST /api/init`, bouton ~ligne 1762) — c'est
+    ce que désigne « configuration définition » dans la demande : recharge
+    toutes les meta-classes/classes depuis les fichiers du modèle sur
+    disque, écrase la table `definition`.
+  - « Layers par défaut » (`defaultLayersDraft` / `apiSetDefaultLayers`,
+    ~ligne 949).
+- **Correctif (tranché)** : nouvel onglet **« Général »**, **positionné
+  en premier** (avant Modèle — convention usuelle : les réglages
+  généraux précèdent le détail, décision prise ici faute d'indication
+  contraire). Déplacer **telles quelles** les 3 sections existantes
+  (JSX + handlers déjà écrits, aucune nouvelle logique) depuis « Modèle »
+  vers « Général ».
+- **Effort** : faible — pur déplacement de blocs JSX entre onglets du
+  composant `Tabs` déjà en place (action 6), aucun nouveau code métier.
+- **Fichiers** : `frontend/src/pages/ConfigurationPage.tsx`.
+- **Statut** : 🔷 conçu, prêt à implémenter (dépend de l'action 6,
+  terminée — aucun conflit avec l'action 9 en cours, qui ne touche pas
+  `ConfigurationPage.tsx`).
+
 > **Tableau récapitulatif** : voir [`resume.md`](resume.md) à la racine
 > du dépôt — **désormais basculé sur Mark 5** (Mark 4 clos le
 > 2026-12-01, voir sa section "## Clôture de Mark 4").
