@@ -563,6 +563,57 @@
   terminée — aucun conflit avec l'action 9 en cours, qui ne touche pas
   `ConfigurationPage.tsx`).
 
+## 12. [Nouvelle fonctionnalité] Liste de tenants (onglet Général) + sélecteur tenant pour global-admin
+
+> Demande utilisateur (2026-12-01), suite de l'action 11 (onglet
+> Général). Démarche interactive : scope confirmé.
+
+- **Problème** : aujourd'hui, les « tenants » (RBAC multi-tenant,
+  `backend/auth/rbac.py`) sont de purs strings libres, jamais validés
+  contre un registre — aucun endroit dans l'app ne liste les tenants
+  connus. Côté formulaire objet (`NavigationPage.tsx`), le sélecteur de
+  tenant n'existe **qu'à la création**, et **seulement pour un
+  tenant-admin ayant plusieurs tenants** (`authInfo.isTenantAdmin &&
+  authInfo.tenants.length > 1`, ~ligne 1835) — un **global-admin n'a
+  aucun sélecteur de tenant du tout**, impossible de taguer un objet
+  dans un tenant précis à la création en tant que global-admin via l'IHM.
+- **Correctif (tranché)** :
+  - **Registre de tenants connus** : nouvelle clé `known_tenants` dans
+    le registre `app_config` existant (même mécanisme que
+    `default_layers`/`permission_rules`, `specifications/
+    04-api-backend.md` §4.11) — liste de strings. `GET`/`PUT
+    /api/config/known_tenants` réservés **strictement global-admin**
+    (comme `permission_rules`, pas en lecture ouverte comme
+    `default_layers` — seul un global-admin consomme ce registre).
+  - **Nouvelle section dans l'onglet « Général »** (action 11) :
+    liste des tenants connus, ajout/suppression, réservé global-admin —
+    **seul endroit où un tenant se crée** (confirmé en démarche
+    interactive : pas de création inline sur le formulaire objet).
+  - **Sélecteur objet étendu au global-admin** : la condition d'affichage
+    du sélecteur de tenant dans `NavigationPage.tsx` (~ligne 1835) est
+    étendue pour **aussi** s'afficher à un `authInfo.isGlobalAdmin` — pour
+    lui, les options du menu déroulant viennent du registre
+    `known_tenants` (pas de `authInfo.tenants`, qui reste la source pour
+    un tenant-admin, comportement inchangé pour ce rôle). **Confirmé :
+    scope limité à la création** (comme le comportement actuel du
+    tenant-admin) — pas d'extension à l'édition d'un objet existant,
+    périmètre volontairement inchangé sur ce point.
+  - **Pas de création inline** de tenant sur le formulaire objet (tranché
+    explicitement) — uniquement sélection parmi l'existant.
+- **Effort** : moyen — nouvelle clé `app_config` + routes GET/PUT,
+  nouvelle section IHM Configuration, extension d'une condition
+  d'affichage existante + nouvelle source de données pour le dropdown
+  global-admin.
+- **Fichiers** : `backend/routes/routes_admin.py` (routes
+  `known_tenants`), `sql/init.sql` (seed `known_tenants` vide `[]`),
+  `frontend/src/pages/ConfigurationPage.tsx` (section Général),
+  `frontend/src/pages/NavigationPage.tsx` (sélecteur étendu
+  global-admin), `frontend/src/api.ts`/`types.ts`,
+  `specifications/04-api-backend.md`/`05-frontend.md`.
+- **Statut** : 🔷 conçu, prêt à implémenter (dépend de l'action 11 pour
+  l'emplacement de la section IHM — à séquencer après, même fichier
+  `ConfigurationPage.tsx`).
+
 > **Tableau récapitulatif** : voir [`resume.md`](resume.md) à la racine
 > du dépôt — **désormais basculé sur Mark 5** (Mark 4 clos le
 > 2026-12-01, voir sa section "## Clôture de Mark 4").
