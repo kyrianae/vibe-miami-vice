@@ -830,10 +830,51 @@
      L'utilisateur a probablement regardé la section B en pensant qu'il
      s'agissait du « choix de layer », d'où l'impression de bug. Pas de
      garantie à 100 % sans confirmation de l'utilisateur.
-- **Statut** : 🟡 investigué — aucun bug de code confirmé (hypothèse :
-  confusion de terminologie entre filtre chips « Layers » et arbre
-  « Types d'objets (par layer) »), en attente de confirmation
-  utilisateur avant clôture définitive.
+- **2e cycle d'investigation (2026-12-01)** : l'utilisateur a confirmé
+  que le bug concerne bien la section chips de filtre « Layers » (titre
+  `<h3>Layers</h3>`, ~lignes 240-270), pas l'arbre « Types d'objets (par
+  layer) » (celui-ci volontairement gated par `treeMode`, déjà clair et
+  hors cause). Un second cycle d'investigation a donc été mené :
+  1. Relecture du code actuel (commit `6867880`, HEAD, `Sidebar.tsx`
+     inchangé depuis le 1er cycle) : confirmé à nouveau que la section
+     chips « Layers » (ligne ~240, `{availableLayers.length > 0 &&
+     (...)}`) ne dépend QUE de `availableLayers.length > 0`, aucune
+     référence à `treeMode` dans cette branche JSX. Aucun `key` React ne
+     force de remount du composant `Sidebar` ou d'une sous-partie
+     englobant cette section lors du changement de `treeMode` (state
+     local simple, pas de remount possible). `App.tsx` monte un seul
+     `<Sidebar>` sans `key`, jamais démonté/remonté par le switch.
+  2. Reproduction RÉELLE en navigateur (pas seulement lecture statique),
+     via le conteneur Playwright officiel documenté dans
+     `frontend/tests/e2e/README.md`, authentifié comme testuser (test
+     ad-hoc, supprimé après coup, non commité) : chargement de la page
+     Navigation, lecture du nombre de chips sous le `<h3>Layers</h3>` et
+     visibilité de ce `<h3>`, clic sur le badge « Par layer »,
+     re-vérification, clic retour sur « Par meta-class »,
+     re-vérification, captures d'écran avant/après. Résultat : le
+     `<h3>Layers</h3>` et ses chips restent visibles et IDENTIQUES (même
+     nombre, 6 : « Tous » + 5 layers) dans les trois états (meta initial
+     / layer / retour meta). Aucune erreur console/page. Captures
+     d'écran confirment visuellement la section Layers strictement
+     identique dans les deux modes.
+     Note d'environnement : la base de dev est actuellement vide de
+     toute définition de classe (`GET /api/read/class` renvoie `[]`) —
+     seuls les 5 layers persistés par défaut (`apiGetDefaultLayers`)
+     alimentent `availableLayers` dans cet état. Ceci n'affecte pas le
+     raisonnement (le JSX ne dépend pas de `treeMode` qu'il y ait 0 ou N
+     classes), mais limite la reproduction au cas « layers par défaut
+     seuls » (pas de classe réelle avec layers variés disponible pour
+     tester dans cet environnement).
+  3. Conclusion : toujours aucun bug reproduit, ni statiquement ni
+     dynamiquement (navigateur réel, clics réels, captures à l'appui).
+     Le code et le comportement observé sont cohérents : la section
+     chips Layers est bien indépendante du switch meta/layer, comme
+     voulu. Pas de correctif appliqué (rien à corriger).
+- **Statut** : 🟡 investigué à deux reprises (lecture statique +
+  reproduction réelle en navigateur) — aucun bug reproduit dans les deux
+  cas ; une question ciblée a été reposée à l'utilisateur (capture
+  d'écran exacte du moment où les chips disparaissent + étapes de repro
+  précises), cycle suspendu dans l'attente de cette réponse.
 
 > **Tableau récapitulatif** : voir [`resume.md`](resume.md) à la racine
 > du dépôt — **désormais basculé sur Mark 5** (Mark 4 clos le
