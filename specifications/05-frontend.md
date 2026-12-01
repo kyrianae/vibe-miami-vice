@@ -395,7 +395,22 @@ Graphe interactif (bibliothèque **ECharts**, composant `series: graph` ou
     l'état React `expandedAggregateParents: Set<string>` — tant qu'un
     parent y figure, l'agrégation est sautée pour lui au prochain calcul de
     `graphData`, ses feuilles réapparaissent individuellement (re-clic pour
-    ré-agréger).
+    ré-agréger). Le tooltip ECharts (`tooltip.formatter`, `getLayoutOption`)
+    détecte ce préfixe `__agg__` pour n'afficher que le nom du nœud
+    (« +N objets »), sans la partie classe/id qui ne s'applique pas à un
+    nœud synthétique.
+  - **Réinitialisation sur changement de filtre et bouton de sortie**
+    (correction post-revue cycle action 10) — `expandedAggregateParents` est
+    remis à `new Set()` par un `useEffect` dédié dès que `selectedMetaClass`,
+    `selectedClass`, `selectedLayers` ou `hiddenClasses` change (ces props
+    pilotent `filteredObjects`) : un parent resté « déplié » ne doit pas
+    pouvoir recréer un dépassement de `MAX_NODES_AFTER_AGGREGATION` sur une
+    sélection pourtant plus resserrée. Le message bloquant (ci-dessous)
+    affiche en complément un bouton « Réafficher le graphe agrégé » qui vide
+    directement ce Set : sans lui, un re-clic sur un nœud de synthèse pouvant
+    lui-même déclencher le dépassement (plus aucun nœud de synthèse cliquable
+    dans le DOM une fois le message affiché), c'était un cul-de-sac sans
+    passer par la Sidebar.
   - **Message bloquant** : si, après agrégation, le nombre total de nœuds
     dépasse encore `MAX_NODES_AFTER_AGGREGATION` (= 150, choix arbitraire
     faute de jeu de test réel — ordre de grandeur de référence : une
@@ -404,8 +419,10 @@ Graphe interactif (bibliothèque **ECharts**, composant `series: graph` ou
     données exploitables par ECharts (`nodes`/`links` vides) mais un flag
     `tooMany: true` + le compte de nœuds obtenu (`nodeCount`). Le JSX
     n'affiche alors ni le conteneur du chart ni la ligne de stats, mais un
-    message invitant explicitement à affiner la sélection via la Sidebar
-    (classe CSS `.diagram-too-many`, `styles.css`). L'effet d'initialisation/
+    message invitant explicitement à affiner la sélection via la Sidebar,
+    accompagné du bouton de sortie décrit ci-dessus (classe CSS
+    `.diagram-too-many`, `styles.css`, réutilise les classes `.btn`/
+    `.btn-secondary` génériques pour le bouton). L'effet d'initialisation/
     MAJ du chart ECharts dispose explicitement l'instance existante dans ce
     cas (`chartInstance.current.dispose()`), le conteneur n'étant plus monté.
 

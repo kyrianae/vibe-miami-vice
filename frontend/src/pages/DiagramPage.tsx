@@ -28,6 +28,37 @@ function getCachedLogoBlob(objectId: number, pointer: string) {
   return entry;
 }
 
+// Nœud/arête du graphe ECharts (`series: graph`) : echarts@5.6 n'exporte pas
+// GraphNodeItemOption/GraphEdgeItemOption depuis le module public malgré leur
+// usage interne (non réexportés dans node_modules/echarts/types/dist/
+// echarts.d.ts) - redéfinis ici localement avec les seuls champs utilisés
+// dans ce fichier. TypeScript n'a besoin que de la compatibilité structurelle
+// pour l'assignation à `series.data`/`series.links`, pas du nom d'interface
+// d'origine.
+interface DiagramGraphNode {
+  id: string;
+  name: string;
+  category?: number;
+  symbolSize: number;
+  symbol?: string;
+  itemStyle: { color: string };
+  label: { show: boolean; color: string; fontSize: number };
+}
+interface DiagramGraphLink {
+  source: string;
+  target: string;
+  label?: { show: boolean; formatter?: string; fontSize: number; color: string };
+  lineStyle: { type: 'solid' | 'dashed' | 'dotted'; color?: string };
+}
+// Nœud du layout `tree` (conversion du graphe en arbre, voir buildTree
+// ci-dessous) - même raison que DiagramGraphNode/DiagramGraphLink,
+// `TreeSeriesNodeItemOption` n'est pas réexporté par echarts@5.6.
+interface DiagramTreeNode {
+  name: string;
+  itemStyle?: { color: string };
+  children?: DiagramTreeNode[];
+}
+
 type LayoutType = 'force' | 'circular' | 'tree';
 
 const LAYOUT_LABELS: Record<LayoutType, string> = {
@@ -55,6 +86,28 @@ const MAX_HIDDEN_CHAIN_DEPTH = 2;
 // ECharts. 20 est un compromis arbitraire : assez large pour rester utile sur
 // un graphe réaliste, assez bas pour ne pas noyer la vue.
 const MAX_RECONSTRUCTED_EDGES_PER_HIDDEN_NODE = 20;
+
+// Seuil minimal de feuilles par parent avant qu'une agrégation en vaille la
+// peine (action 10, plan-mark5.md) : sous ce seuil, remplacer 1 ou 2 feuilles
+// par un nœud de synthèse "+N objets" n'apporte aucun gain de lisibilité réel
+// (on perd l'information fine pour gagner presque rien). 3 est un compromis
+// arbitraire, comme MAX_HIDDEN_CHAIN_DEPTH/MAX_RECONSTRUCTED_EDGES_PER_HIDDEN_NODE
+// ci-dessus - ajustable plus tard sans jeu de test réel pour le calibrer.
+const MIN_LEAVES_TO_AGGREGATE = 3;
+// Préfixe des id de nœuds de synthèse générés par l'agrégation de feuilles -
+// permet de les reconnaître (clic pour "déplier", voir expandedAggregateParents
+// ci-dessous) sans structure de données dédiée.
+const AGGREGATE_NODE_PREFIX = '__agg__';
+// Plafond du nombre total de nœuds après agrégation des feuilles, au-delà
+// duquel le graphe n'est de toute façon plus exploitable (lisibilité, temps
+// de layout ECharts) même agrégé - on affiche alors un message bloquant
+// plutôt qu'un rendu illisible. 150 est un choix arbitraire faute de jeu de
+// test réel représentatif du pire cas ; ordre de grandeur de référence : une
+// meta-classe comme organisation/cmdb pèse déjà ~75 objets à elle seule dans
+// les jeux de démo de ce dépôt, donc 150 laisse de la marge pour une
+// sélection multi-classes raisonnable tout en bloquant les cas extrêmes.
+// Ajustable plus tard si des retours terrain montrent qu'il est trop bas/haut.
+const MAX_NODES_AFTER_AGGREGATION = 150;
 
 interface DiagramPageProps {
   selectedMetaClass: string | null;
@@ -127,6 +180,24 @@ export default function DiagramPage({ selectedMetaClass, selectedClass, readOnly
   // upload/référence) avant de réutiliser une entrée en cache.
   const [resolvedLogos, setResolvedLogos] = useState<Map<number, { pointer: string; url: string }>>(new Map());
   const resolvedLogosRef = useRef<Map<number, { pointer: string; url: string }>>(new Map());
+  // Parents dont le groupe de feuilles a été "déplié" par clic sur son nœud de
+  // synthèse (action 10, plan-mark5.md) : l'agrégation est sautée pour ces
+  // parents dans graphData, jusqu'à re-clic (toggle), changement de filtre
+  // (effet ci-dessous) ou clic sur le bouton de sortie du message bloquant
+  // (JSX `.diagram-too-many`). Correction post-revue (cul-de-sac UX) : un
+  // Set jamais réinitialisé peut faire dépasser MAX_NODES_AFTER_AGGREGATION
+  // sur re-clic, faisant disparaître le graphe (mode tooMany) - le nœud de
+  // synthèse n'existe alors plus dans le DOM, aucun moyen de re-cliquer pour
+  // replier sans l'un des deux mécanismes ci-dessus.
+  const [expandedAggregateParents, setExpandedAggregateParents] = useState<Set<string>>(new Set());
+
+  // Réinitialisation sur changement de filtre (correction post-revue,
+  // cul-de-sac UX) : un parent resté "déplié" ne doit pas pouvoir recréer un
+  // dépassement de MAX_NODES_AFTER_AGGREGATION sur une sélection pourtant
+  // plus resserrée. Dépendances = les props qui pilotent filteredObjects.
+  useEffect(() => {
+    setExpandedAggregateParents(new Set());
+  }, [selectedMetaClass, selectedClass, selectedLayers, hiddenClasses]);
 
   // Load all objects and classes
   useEffect(() => {
@@ -338,8 +409,8 @@ export default function DiagramPage({ selectedMetaClass, selectedClass, readOnly
       return result;
     };
 
-    const nodes: echarts.GraphNodeItemOption[] = [];
-    const links: echarts.GraphEdgeItemOption[] = [];
+    const nodes: DiagramGraphNode[] = [];
+    const links: DiagramGraphLink[] = [];
     const categories: { name: string; itemStyle: { color: string } }[] = [];
 
     // Build category index
@@ -457,11 +528,105 @@ export default function DiagramPage({ selectedMetaClass, selectedClass, readOnly
       reconstructedEdgeCountByEntryNode.set(entryHiddenId, alreadyCount + added);
     }
 
-    return { nodes, links, categories };
-  }, [filteredObjects, objects, details, resolveDisplayName, classColorMap, classes, activeLogoPointers, resolvedLogos]);
+    // 3. Agrégation des feuilles (action 10, plan-mark5.md, garde-fou de
+    // volume) : au-delà d'un certain nombre d'objets sélectionnés, le graphe
+    // devient illisible/lent sans aucune limite. Une feuille = nœud de degré 1
+    // dans le graphe final (`nodes`/`links` déjà construits ci-dessus, liens
+    // directs et reconstitués confondus) - elle ne porte qu'un seul lien, donc
+    // son unique voisin ("parent") est forcément de degré > 1, sauf cas
+    // dégénéré d'une paire isolée (les deux extrémités de degré 1), qu'on
+    // laisse volontairement tel quel : il n'y a pas de parent "plus connecté"
+    // à désigner. Les feuilles d'un même parent sont regroupées ; un groupe
+    // qui atteint MIN_LEAVES_TO_AGGREGATE est remplacé par un unique nœud de
+    // synthèse neutre ("+N objets", pas de couleur de classe) relié au parent
+    // par un lien pointillé distinct des liens directs (plein) et reconstitués
+    // (tiretés). `expandedAggregateParents` (clic sur le nœud de synthèse,
+    // voir l'event handler ECharts plus bas) exempte un parent de cette
+    // agrégation jusqu'à re-clic.
+    const degree = new Map<string, number>();
+    for (const link of links) {
+      const s = String(link.source);
+      const t = String(link.target);
+      degree.set(s, (degree.get(s) || 0) + 1);
+      degree.set(t, (degree.get(t) || 0) + 1);
+    }
+
+    const leavesByParent = new Map<string, { leafId: string; linkIndex: number }[]>();
+    links.forEach((link, idx) => {
+      const s = String(link.source);
+      const t = String(link.target);
+      const sDeg = degree.get(s) || 0;
+      const tDeg = degree.get(t) || 0;
+      if (sDeg === 1 && tDeg === 1) return; // paire isolée : cas dégénéré, pas d'agrégation
+      let leafId: string | null = null;
+      let parentId: string | null = null;
+      if (sDeg === 1 && tDeg > 1) { leafId = s; parentId = t; }
+      else if (tDeg === 1 && sDeg > 1) { leafId = t; parentId = s; }
+      if (!leafId || !parentId) return;
+      if (expandedAggregateParents.has(parentId)) return;
+      const list = leavesByParent.get(parentId) || [];
+      list.push({ leafId, linkIndex: idx });
+      leavesByParent.set(parentId, list);
+    });
+
+    const leafNodeIdsToRemove = new Set<string>();
+    const linkIndicesToRemove = new Set<number>();
+    const aggregateNodesToAdd: DiagramGraphNode[] = [];
+    const aggregateLinksToAdd: DiagramGraphLink[] = [];
+
+    for (const [parentId, leaves] of leavesByParent) {
+      if (leaves.length < MIN_LEAVES_TO_AGGREGATE) continue;
+      for (const { leafId, linkIndex } of leaves) {
+        leafNodeIdsToRemove.add(leafId);
+        linkIndicesToRemove.add(linkIndex);
+      }
+      aggregateNodesToAdd.push({
+        id: `${AGGREGATE_NODE_PREFIX}${parentId}`,
+        name: `+${leaves.length} objets`,
+        symbolSize: 24,
+        itemStyle: { color: '#777' },
+        label: { show: true, color: '#fff', fontSize: 11 },
+      });
+      aggregateLinksToAdd.push({
+        source: parentId,
+        target: `${AGGREGATE_NODE_PREFIX}${parentId}`,
+        lineStyle: { type: 'dotted', color: '#777' },
+      });
+    }
+
+    const aggregatedNodes = leafNodeIdsToRemove.size === 0
+      ? nodes
+      : [...nodes.filter((n) => !leafNodeIdsToRemove.has(String(n.id))), ...aggregateNodesToAdd];
+    const aggregatedLinks = linkIndicesToRemove.size === 0
+      ? links
+      : [...links.filter((_, idx) => !linkIndicesToRemove.has(idx)), ...aggregateLinksToAdd];
+
+    // 4. Message bloquant si l'agrégation ne suffit pas (action 10) : au-delà
+    // de MAX_NODES_AFTER_AGGREGATION nœuds restants, le graphe n'est de toute
+    // façon plus exploitable - on ne renvoie pas de données exploitables par
+    // ECharts, seulement le flag + le compte, pour que le JSX affiche un
+    // message invitant à affiner la sélection plutôt qu'un rendu illisible.
+    if (aggregatedNodes.length > MAX_NODES_AFTER_AGGREGATION) {
+      return { nodes: [], links: [], categories: [], tooMany: true as const, nodeCount: aggregatedNodes.length };
+    }
+
+    return { nodes: aggregatedNodes, links: aggregatedLinks, categories, tooMany: false as const, nodeCount: aggregatedNodes.length };
+  }, [filteredObjects, objects, details, resolveDisplayName, classColorMap, classes, activeLogoPointers, resolvedLogos, expandedAggregateParents]);
 
   // Initialize and update chart
   useEffect(() => {
+    // Message bloquant (action 10) : le conteneur n'est pas monté dans ce cas
+    // (voir JSX plus bas, chartRef n'est attaché à aucun <div>) - l'ancienne
+    // instance ECharts, elle, reste vivante tant qu'on ne la dispose pas
+    // explicitement ici, détachée du DOM mais toujours en mémoire.
+    if (graphData.tooMany) {
+      if (chartInstance.current) {
+        chartInstance.current.dispose();
+        chartInstance.current = null;
+      }
+      return;
+    }
+
     if (!chartRef.current) return;
 
     if (!chartInstance.current) {
@@ -482,6 +647,13 @@ export default function DiagramPage({ selectedMetaClass, selectedClass, readOnly
           formatter: (params: unknown) => {
             const p = params as { dataType: string; data: { name: string; id: string }; name: string };
             if (p.dataType === 'node') {
+              // Nœud de synthèse (agrégation de feuilles, action 10) : pas
+              // d'objet réel derrière `__agg__<parentId>` - afficher
+              // uniquement le nom ("+N objets"), la partie classe/id ne
+              // s'applique pas (correction post-revue, tooltip cassé).
+              if (p.data.id.startsWith(AGGREGATE_NODE_PREFIX)) {
+                return `<b>${p.data.name}</b>`;
+              }
               const obj = objects.find((o) => String(o.id) === p.data.id);
               return `<b>${p.data.name}</b><br/><em>${obj?.class || ''}</em> (#${p.data.id})`;
             }
@@ -572,14 +744,17 @@ export default function DiagramPage({ selectedMetaClass, selectedClass, readOnly
       }
 
       const visited = new Set<string>();
-      const buildTree = (nodeId: string): unknown => {
+      // Même remarque que DiagramGraphNode/DiagramGraphLink plus haut : type
+      // local minimal, echarts.TreeSeriesOption est exporté mais pas le type
+      // de nœud `TreeSeriesNodeItemOption` qu'il référence en interne.
+      const buildTree = (nodeId: string): DiagramTreeNode | null => {
         if (visited.has(nodeId)) return null;
         visited.add(nodeId);
         const node = graphData.nodes.find((n) => String(n.id) === nodeId);
         const childIds = children[nodeId] || [];
         const childNodes = childIds
           .map((cid) => buildTree(cid))
-          .filter(Boolean);
+          .filter((n): n is DiagramTreeNode => n !== null);
         return {
           name: node?.name || nodeId,
           itemStyle: node?.itemStyle,
@@ -587,13 +762,15 @@ export default function DiagramPage({ selectedMetaClass, selectedClass, readOnly
         };
       };
 
-      const treeRoots = rootNodes.map((n) => buildTree(String(n.id))).filter(Boolean);
+      const treeRoots = rootNodes
+        .map((n) => buildTree(String(n.id)))
+        .filter((n): n is DiagramTreeNode => n !== null);
       // If no root, show orphans
       const idsInTree = new Set(visited);
       const orphans = graphData.nodes
         .filter((n) => !idsInTree.has(String(n.id)))
         .map((n) => buildTree(String(n.id)))
-        .filter(Boolean);
+        .filter((n): n is DiagramTreeNode => n !== null);
       const allRoots = [...treeRoots, ...orphans];
 
       const treeData = allRoots.length === 1
@@ -630,6 +807,23 @@ export default function DiagramPage({ selectedMetaClass, selectedClass, readOnly
 
     chart.setOption(getLayoutOption(), true);
 
+    // Clic sur un nœud de synthèse (agrégation de feuilles, action 10) :
+    // "déplie" son parent (retire l'agrégation au prochain recalcul de
+    // graphData) jusqu'à re-clic. Ré-enregistré à chaque recalcul de l'option
+    // (cleanup ci-dessous retire l'ancien handler) - pas de fuite de listener.
+    const handleNodeClick = (params: unknown) => {
+      const p = params as { dataType?: string; data?: { id?: string } };
+      if (p.dataType !== 'node' || !p.data?.id || !p.data.id.startsWith(AGGREGATE_NODE_PREFIX)) return;
+      const parentId = p.data.id.slice(AGGREGATE_NODE_PREFIX.length);
+      setExpandedAggregateParents((prev) => {
+        const next = new Set(prev);
+        if (next.has(parentId)) next.delete(parentId);
+        else next.add(parentId);
+        return next;
+      });
+    };
+    chart.on('click', handleNodeClick);
+
     // Resize handler
     const handleResize = () => chart.resize();
     window.addEventListener('resize', handleResize);
@@ -639,6 +833,7 @@ export default function DiagramPage({ selectedMetaClass, selectedClass, readOnly
     if (chartRef.current) ro.observe(chartRef.current);
 
     return () => {
+      chart.off('click', handleNodeClick);
       window.removeEventListener('resize', handleResize);
       ro.disconnect();
     };
@@ -678,13 +873,34 @@ export default function DiagramPage({ selectedMetaClass, selectedClass, readOnly
         </div>
       </div>
 
-      {/* Stats */}
-      <div className="diagram-stats">
-        {graphData.nodes.length} objets · {graphData.links.length} liens
-      </div>
+      {/* Message bloquant (action 10) : trop d'objets même après agrégation
+          des feuilles - pas de chart (illisible/lent), on invite à affiner la
+          sélection via la Sidebar plutôt que de rendre un graphe inexploitable. */}
+      {graphData.tooMany ? (
+        <div className="diagram-too-many">
+          <span>
+            Trop d'objets à afficher ({graphData.nodeCount} nœuds après
+            agrégation) — affinez votre sélection via la Sidebar.
+          </span>
+          {/* Sortie de cul-de-sac (correction post-revue) : un parent resté
+              "déplié" peut avoir fait disparaître le graphe (plus de nœud de
+              synthèse cliquable dans le DOM pour replier) - ce bouton vide
+              expandedAggregateParents sans passer par la Sidebar. */}
+          <button className="btn btn-secondary" onClick={() => setExpandedAggregateParents(new Set())}>
+            Réafficher le graphe agrégé
+          </button>
+        </div>
+      ) : (
+        <>
+          {/* Stats */}
+          <div className="diagram-stats">
+            {graphData.nodes.length} objets · {graphData.links.length} liens
+          </div>
 
-      {/* Chart */}
-      <div ref={chartRef} className="diagram-chart" />
+          {/* Chart */}
+          <div ref={chartRef} className="diagram-chart" />
+        </>
+      )}
     </div>
   );
 }

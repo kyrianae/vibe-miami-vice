@@ -535,27 +535,42 @@
      (« trop d'objets à afficher, affinez votre sélection ») invitant à
      filtrer via la Sidebar (actions 3/9) plutôt qu'un rendu illisible
      ou une page qui rame.
-- **À affiner à l'implémentation** (pas encore précisé) :
-  - Valeur exacte du/des seuil(s) (avant tentative d'agrégation si
-    agrégation seule systématique, et seuil final après agrégation pour
-    le message bloquant) — pas de nombre arbitraire figé ici sans test
-    réel sur un volume représentatif (ex. réutiliser la meta-classe
-    `organisation`/`cmdb` déjà citée à l'action 8 de Mark 4 comme ordre
-    de grandeur de référence).
-  - Le nœud de synthèse est-il cliquable pour ré-afficher les feuilles
-    individuelles à la demande, ou reste-t-il un simple indicateur
-    visuel sans interaction ? Pas demandé explicitement, à évaluer à
-    l'implémentation (valeur ajoutée probable, mais pas un prérequis).
 - **Effort** : moyen — nouvelle logique d'agrégation dans `graphData`
   (identifier les feuilles, regrouper par parent), nouveau seuil +
   branche de rendu "message bloquant" conditionnelle.
-- **Fichiers** : `frontend/src/pages/DiagramPage.tsx`.
-- **Attention conflit de fichier** : `DiagramPage.tsx` est aussi modifié
-  par l'action 9 (retrait de sa barre de filtre propre) — ne pas
-  dispatcher les workers des actions 9 et 10 en parallèle sur ce même
-  fichier ; séquencer (10 après 9).
-- **Statut** : 🔷 conçu, prêt à implémenter (en attente de la fin de
-  l'action 9, conflit de fichier ci-dessus).
+- **Fichiers** : `frontend/src/pages/DiagramPage.tsx`,
+  `frontend/src/styles.css`, `specifications/05-frontend.md`.
+- **Statut** : ✅ fait — implémenté en 2 itérations.
+  - Agrégation des nœuds feuilles (degré 1 dans le graphe final, liens
+    directs + reconstitués confondus) regroupées par parent, seuil
+    `MIN_LEAVES_TO_AGGREGATE=3`, remplacées par un nœud de synthèse
+    « +N objets » (lien pointillé).
+  - Message bloquant si le nombre de nœuds après agrégation dépasse
+    `MAX_NODES_AFTER_AGGREGATION=150` (ni chart ni stats affichés,
+    message explicite invitant à affiner via la Sidebar).
+  - Nœud de synthèse cliquable pour déplier/replier
+    (`expandedAggregateParents`), fait (pas un prérequis mais réalisé).
+  - Correctif post-revue (1re itération croisée) : réinitialisation de
+    `expandedAggregateParents` sur changement de filtre + bouton de
+    sortie explicite dans le message bloquant (évite un cul-de-sac UX
+    identifié par l'analyse croisée) ; correction du tooltip cassé sur
+    un nœud de synthèse.
+  - Correctif TypeScript annexe signalé par le worker et confirmé par
+    l'analyse croisée comme une dette pré-existante réelle (types
+    `echarts.GraphNodeItemOption`/`GraphEdgeItemOption`/
+    `TreeSeriesNodeItemOption` non réexportés par echarts@5.6,
+    remplacés par 3 interfaces locales) — `tsc -b` passe désormais sans
+    erreur sur tout le projet.
+  - `specifications/05-frontend.md` §6.4 synchronisée.
+  - Point résiduel non bloquant signalé en revalidation : le bouton de
+    sortie du message bloquant peut être un no-op silencieux si aucun
+    parent n'était « déplié » au moment du blocage (cas où la sélection
+    est réellement trop volumineuse) — accepté tel quel, le texte du
+    message invite déjà à filtrer via la Sidebar dans ce cas.
+  - Testeur PASS (2 passages), pessimiste/candide sans point bloquant
+    résiduel après 1 itération de correction, testeur-global OK (build
+    tsc + vite complet propre, backend inchangé, tests e2e diagramme
+    compatibles).
 
 ## 11. [UX / Dette technique] Configuration : nouvel onglet « Général »
 
