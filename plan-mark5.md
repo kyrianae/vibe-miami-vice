@@ -202,6 +202,19 @@
     `apiReadObjects`/chargement en boucle de tous les objets). Limitation
     assumée, pas corrigée dans cette action (toucherait à la logique de
     vue d'ensemble, hors périmètre).
+  - **Limite connue assumée** (ajout 2026-12-01) : sur `/related`, les
+    requêtes SQL outgoing/incoming font `fetchall()` puis troncature
+    **Python** à `MAX_RELATED_PER_DIRECTION` (pas de `LIMIT`/`ORDER BY`
+    SQL) - protège la taille de la réponse HTTP et l'affichage menu, mais
+    pas la charge mémoire/DB sur un hub avec un nombre de relations
+    réellement massif. Effet de bord secondaire : sans `ORDER BY`, les
+    lignes retenues parmi la troncature peuvent varier d'un appel à
+    l'autre selon le plan d'exécution Postgres, sans garantie de
+    stabilité sur QUELLES relations sont masquées. Accepté tel quel vu la
+    volumétrie des jeux de données de ce dépôt (petits jeux de démo, pas
+    un CMDB à très grande échelle) - non corrigé dans cette action,
+    pourrait être revisité si le volume réel devait grossir
+    significativement.
 - **Effort** : élevé — nouveau composant graphe + premier menu
   contextuel de l'app + logique de récupération incrémentale des objets
   liés (évite de charger tout le graphe d'un coup, contrainte
@@ -1112,6 +1125,60 @@
   (documentation des variables d'environnement hôte).
 - **Statut** : 🔷 conçu, prêt à implémenter (1 point à vérifier
   empiriquement signalé ci-dessus, pas bloquant pour démarrer).
+
+## 19. [Dette technique / organisation] Consolider tout ce qui a trait au compose monitoring dans `monitoring-stack/`
+
+> Demande utilisateur (2026-12-01), suite de l'action 17 : au lieu de
+> `docker-compose.monitoring.yml` + `prometheus/` + `grafana/` + `tools/
+> claude-agent-exporter/` éparpillés à la racine du dépôt, tout
+> consolidé dans un seul répertoire `monitoring-stack/`.
+
+- **Problème** : après l'action 17 (extraction du compose monitoring),
+  les fichiers de config qui lui sont propres restent épars à la racine
+  — `docker-compose.monitoring.yml`, `prometheus/`, `grafana/`, `tools/
+  claude-agent-exporter/` — alors que rien de tout ça n'est partagé avec
+  le stack applicatif.
+- **Correctif (tranché)** : nouveau répertoire **`monitoring-stack/`** à
+  la racine, qui regroupe (déplacés, pas copiés) :
+  - `docker-compose.monitoring.yml` → `monitoring-stack/docker-compose.yml`
+    (renommé — plus de redondance "monitoring" dans le nom du fichier
+    une fois dans son propre répertoire dédié).
+  - `prometheus/` → `monitoring-stack/prometheus/`
+  - `grafana/` → `monitoring-stack/grafana/`
+  - `tools/claude-agent-exporter/` → `monitoring-stack/claude-agent-exporter/`
+  - Le fichier de config du collector de l'action 18 (si celle-ci a déjà
+    créé `monitoring/otel-collector-config.yml` ou équivalent) rejoint
+    aussi ce répertoire.
+- **⚠️ Point technique à vérifier empiriquement, pas à supposer** : la
+  commande combinée devient `docker compose -f docker-compose.yml -f
+  monitoring-stack/docker-compose.yml up -d` — Compose résout les
+  chemins relatifs (`./prometheus/prometheus.yml`, volumes, etc.) de
+  CHAQUE fichier `-f` par rapport au répertoire DE CE FICHIER (pas par
+  rapport au premier `-f`, ni au cwd), mais ce comportement doit être
+  **confirmé avec un `docker compose config` réel** avant de considérer
+  que ça marche — ne pas se fier uniquement au raisonnement, tester.
+  Si la résolution ne se comporte pas comme attendu, il faudra soit
+  ajuster les chemins relatifs dans le fichier déplacé, soit documenter
+  l'usage d'un `--project-directory` explicite.
+- **Fichiers à mettre à jour (références, pas juste déplacement brut)** :
+  `README.md`, `specifications/02-architecture.md` — chemins mentionnés
+  à corriger. `plan-mark4.md` (historique) **n'est PAS à corriger** —
+  convention du projet de ne jamais réécrire l'historique d'un plan clos.
+- **Séquencement** : **attendre que l'action 18 soit terminée et
+  committée** avant de dispatcher cette action — l'action 18 crée/modifie
+  activement `docker-compose.monitoring.yml`, `prometheus/prometheus.yml`
+  et `grafana/dashboards/claude-agents-perso.json` ; déplacer ces
+  fichiers pendant qu'un cycle les modifie encore serait un conflit
+  direct, pas juste un chevauchement gérable.
+- **Effort** : faible à moyen — déplacement de fichiers + mise à jour de
+  références, point d'attention réel sur la résolution de chemins
+  relatifs multi-fichiers Compose (voir ci-dessus).
+- **Fichiers** : tout `monitoring-stack/**` (nouveau), `docker-compose.
+  monitoring.yml` (supprimé, déplacé), `prometheus/` (supprimé, déplacé),
+  `grafana/` (supprimé, déplacé), `tools/claude-agent-exporter/`
+  (supprimé, déplacé), `README.md`, `specifications/02-architecture.md`.
+- **Statut** : 🔷 conçu, **en attente de la fin de l'action 18** (conflit
+  de fichiers direct, pas un simple chevauchement).
 
 > **Tableau récapitulatif** : voir [`resume.md`](resume.md) à la racine
 > du dépôt — **désormais basculé sur Mark 5** (Mark 4 clos le

@@ -41,6 +41,13 @@ export default function App() {
   // piloté depuis Sidebar.tsx. Non persisté (contrairement à selectedLayers)
   // - masquage ponctuel de session, pas un réglage durable.
   const [hiddenClasses, setHiddenClasses] = useState<Set<string>>(new Set());
+  // Objet sélectionné pour le mini-graphe incrémental (plan-mark5.md action
+  // 4) : alimenté par un simple clic sur une ligne de NavigationPage.tsx
+  // (actif même en readOnly), consommé par DiagramPage.tsx/
+  // ObjectGraphExplorer.tsx en vue "incrémentale". AffichagePage.tsx (action
+  // 1) devra aussi câbler `onSelectObject` quand elle exposera une sélection
+  // d'objet - non fait ici, hors périmètre de cette action.
+  const [selectedObjectId, setSelectedObjectId] = useState<number | null>(null);
   const [authInfo, setAuthInfo] = useState<AuthInfo>(() => getAuthInfo(null));
 
   useEffect(() => {
@@ -117,6 +124,7 @@ export default function App() {
               readOnly={readOnly}
               selectedLayers={selectedLayers}
               hiddenClasses={hiddenClasses}
+              selectedObjectId={selectedObjectId}
             />
           ) : page === 'dashboard' ? (
             <DashboardPage readOnly={readOnly} />
@@ -129,6 +137,8 @@ export default function App() {
               readOnly={readOnly}
               authInfo={authInfo}
               selectedLayers={selectedLayers}
+              selectedObjectId={selectedObjectId}
+              onSelectObject={setSelectedObjectId}
             />
           )}
         </div>
