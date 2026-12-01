@@ -6,10 +6,10 @@
 
 | # | Action | Statut |
 |---|--------|--------|
-| 1 | Page « Affichage » : vue tableau/carte | 🔷 conçu (détails rendu multi-classes à finaliser) |
+| 1 | Page « Affichage » : vue tableau/carte | 🔶 conçu, en cours d'implémentation (groupé avec #3) |
 | 2 | Configuration : groupements (domain) visibles dans les cartes | 🔷 conçu, dépend de l'action 1 |
-| 3 | Sidebar dynamique (scope : page Affichage uniquement) | ✅ conçu, prêt à implémenter (ET/OU tranché) |
-| 4 | Mini-graphe incrémental par objet (switch dans Diagramme) | ✅ conçu, prêt à implémenter (jointures + nœud de départ tranchés) |
+| 3 | Sidebar dynamique (scope : page Affichage uniquement) | 🔶 conçu, en cours d'implémentation (groupé avec #1) |
+| 4 | Mini-graphe incrémental par objet (switch dans Diagramme) | 🔶 conçu, en cours d'implémentation |
 | 5 | Observabilité applicative : logs (Loki) + tracing (Tempo) | 🔷 conçu, détails d'intégration encore ouverts |
 | 6 | ConfigurationPage.tsx : restructuration en onglets | ✅ fait (retrait du placeholder Monitoring à prévoir avec l'action 7) |
 | 7 | Monitoring applicatif (page Navbar dédiée, widgets custom) | 🔷 conçu, dépend de l'action 5, contenu widgets encore ouvert — révisé : page Navbar, plus un onglet Configuration |
@@ -22,3 +22,4 @@
 | 14 | Onglet Token : création via fenêtre modale | ✅ fait |
 | 15 | Onglet Ingestion : création/édition via fenêtre modale | ✅ fait |
 | 16 | Sidebar : chips Layers indexées sur le switch meta-class/layer | ✅ fait |
+| 17 | Extraction stack monitoring (docker-compose.monitoring.yml) | 🔷 conçu, prêt à implémenter |

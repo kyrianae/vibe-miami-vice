@@ -195,12 +195,16 @@
   logs structurés centralisés, ni traces distribuées) — seul le
   monitoring de l'activité des agents Claude existe.
 - **Correctif (tranché)** :
-  - Nouveau service **Grafana Tempo** (`docker-compose.yml`), pour le
-    tracing distribué, visualisé dans Grafana (datasource déjà présent,
-    il suffit d'ajouter Tempo comme nouvelle source — même pattern que
+  - Nouveau service **Grafana Tempo** (dans
+    **`docker-compose.monitoring.yml`**, pas `docker-compose.yml` —
+    révisé le 2026-12-01 suite à l'action 17, extraction de la stack de
+    monitoring dans un fichier dédié), pour le tracing distribué,
+    visualisé dans Grafana (datasource déjà présent, il suffit d'ajouter
+    Tempo comme nouvelle source — même pattern que
     `grafana/provisioning/datasources/prometheus.yml`).
-  - Nouveau service **Loki** (`docker-compose.yml`), pour l'agrégation
-    de logs centralisée, même intégration Grafana.
+  - Nouveau service **Loki** (même fichier
+    `docker-compose.monitoring.yml`), pour l'agrégation de logs
+    centralisée, même intégration Grafana.
   - **Périmètre d'instrumentation (tranché)** : **backend ET frontend**
     — traces bout-en-bout, du clic frontend jusqu'à la requête SQL
     backend (pas seulement le backend).
@@ -224,7 +228,9 @@
 - **Effort** : élevé — 2 nouveaux services d'infra, instrumentation
   backend ET frontend, configuration Grafana (datasources + dashboards
   éventuels).
-- **Fichiers** : `docker-compose.yml` (services Loki + Tempo),
+- **Fichiers** : `docker-compose.monitoring.yml` (services Loki + Tempo,
+  cf. action 17 — ou `docker-compose.yml` si l'action 17 n'est pas
+  encore faite au moment du dispatch, à vérifier),
   `grafana/provisioning/datasources/` (nouvelles datasources),
   `backend/requirements.txt` + instrumentation Flask (fichiers à
   déterminer), `frontend/package.json` + instrumentation React/fetch
@@ -940,6 +946,57 @@
   synchronisé. 2 itérations de cycle (1 point corrigé en revue croisée :
   commentaire stale reprenant la formulation annulée « indépendant du
   filtre layers »). `testeur-global` OK.
+
+## 17. [Dette technique / infra] Extraction de la stack de monitoring dans un docker-compose séparé
+
+> Demande utilisateur (2026-12-01) : sortir Grafana/node-exporter/
+> Prometheus/(Tempo/Loki à venir, action 5) dans un fichier
+> docker-compose dédié, séparé du stack applicatif principal.
+
+- **Problème** : `docker-compose.yml` mélange aujourd'hui le stack
+  applicatif (db, keycloak, backend, frontend) et le stack
+  d'observabilité (prometheus, node-exporter, grafana,
+  claude-agent-exporter — ce dernier non cité explicitement par
+  l'utilisateur mais fonctionnellement indissociable : il alimente le
+  textfile collector que node-exporter lit, même volume partagé
+  `claude-agent-metrics`). Un `docker-compose up` démarre toujours les
+  deux ensemble, pas de stack applicatif « léger » possible sans
+  monitoring.
+- **Correctif (tranché)** :
+  - Nouveau fichier **`docker-compose.monitoring.yml`** à la racine,
+    contenant les 4 services (`prometheus`, `node-exporter`, `grafana`,
+    `claude-agent-exporter`) déplacés tels quels (aucun changement de
+    config interne), + les volumes qu'ils utilisent seuls
+    (`claude-agent-metrics`, `grafana-data` — retirés de
+    `docker-compose.yml`).
+  - `docker-compose.yml` ne garde que le stack applicatif (db, keycloak,
+    backend, frontend, ldap/lam commentés).
+  - **Démarrage combiné** : `docker compose -f docker-compose.yml -f
+    docker-compose.monitoring.yml up -d` — Compose fusionne les deux
+    fichiers en **un seul projet** (réseau par défaut partagé
+    automatiquement, pas besoin de réseau externe explicite) : `backend`
+    reste capable de joindre `prometheus`/futur `tempo`/`loki` par nom de
+    service une fois l'action 7 (Monitoring) implémentée.
+  - **Démarrage indépendant possible** : `docker compose -f
+    docker-compose.monitoring.yml up -d` seul, pour qui veut juste le
+    monitoring sans l'app (ou l'inverse, `docker-compose.yml` seul sans
+    monitoring) — dégradation attendue et acceptable (le futur onglet
+    Monitoring, action 7, doit déjà gérer une datasource indisponible
+    proprement, pas un prérequis nouveau introduit ici).
+  - **Action 5 (Loki/Tempo, pas encore implémentée)** : à mettre à jour
+    pour ajouter ses deux nouveaux services dans
+    `docker-compose.monitoring.yml`, **pas** dans `docker-compose.yml` —
+    cohérent avec cette extraction.
+  - **Documentation** : `README.md` mis à jour (commandes `docker-compose
+    up -d` actuelles ne démarrent plus le monitoring — ajouter la
+    commande combinée ci-dessus, et clarifier que le monitoring est
+    optionnel).
+- **Effort** : faible à moyen — déplacement de config existante +
+  attention aux volumes partagés, pas de nouvelle logique.
+- **Fichiers** : `docker-compose.yml`, `docker-compose.monitoring.yml`
+  (nouveau), `README.md`, `specifications/` (section infra si elle existe
+  déjà — à vérifier).
+- **Statut** : 🔷 conçu, prêt à implémenter.
 
 > **Tableau récapitulatif** : voir [`resume.md`](resume.md) à la racine
 > du dépôt — **désormais basculé sur Mark 5** (Mark 4 clos le
