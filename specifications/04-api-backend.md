@@ -1042,6 +1042,31 @@ valide, même pour ce `GET`.
   `{"status":"ok","value": [...]}` (liste persistée telle quelle, sans
   normalisation/dédoublonnage — contrairement à `default_layers`).
 
+**`GET`/`PUT /api/config/known_tenants`** (ajout 2026-12-01, `plan-mark5.md`
+action 12, `backend/routes/routes_admin.py`) — registre des tenants connus
+(RBAC multi-tenant, `backend/auth/rbac.py` : un tenant était jusqu'ici un
+pur string libre, jamais validé contre un registre). Réservées
+**strictement global-admin, y compris en lecture**, même traitement que
+`/api/config/permission_rules` ci-dessus (pas `/api/config/default_layers`,
+lecture ouverte) : seul un global-admin consomme ce registre (section
+Général de `ConfigurationPage.tsx` + sélecteur tenant à la création
+d'objet dans `NavigationPage.tsx`, cf. §6.3/§5.x de
+[05-frontend.md](05-frontend.md)). Chemin protégé **par chemin seul** dans
+`_PROTECTED_EXACT_PATHS` (`backend/auth/auth.py`) : `401` systématique
+sans Bearer token valide, même pour ce `GET`.
+- `GET` : `{"value": string[]}`, lu depuis `app_config` (clé
+  `known_tenants`). `500` si la clé est absente (seedée vide `[]` par
+  `sql/init.sql`).
+- `PUT` : remplace la **liste complète** (pas de PATCH incrémental, même
+  esprit que `permission_rules`/`default_layers`) — c'est l'IHM
+  d'administration qui recompose la liste entière (ajout/suppression d'un
+  tenant) avant chaque appel. Corps `{"value": [...]}` ; `400` au premier
+  élément invalide (rejet de tout l'appel) : chaque tenant doit être une
+  string non vide après `.strip()`. Réponse `200` :
+  `{"status":"ok","value": [...]}`. Pas de création de tenant ailleurs
+  dans l'app (pas de création inline sur le formulaire objet) : ce PUT est
+  le seul point d'entrée pour déclarer un nouveau tenant.
+
 ## 4.14 Tokens de service Keycloak + chiffrement dédié pour l'export de secret (ajout 2026-11-30, `plan-mark4.md` action 9)
 
 Nouveau module `backend/auth/keycloak_admin.py` (appels à l'API Admin REST
@@ -1200,3 +1225,27 @@ service account sans clé enregistrée).
 **IHM d'administration** : `ConfigurationPage.tsx`, nouvelle carte
 « Règles de permission » (§6.18 de [05-frontend.md](05-frontend.md)) —
 création/édition/suppression de règles, réservée global-admin.
+
+## 4.15 Comptage d'objets par classe (ajout 2026-12-01, `plan-mark5.md` action 9)
+
+**`GET /api/count/objects`** (`backend/routes/routes_read.py`) — comptage
+groupé par `(meta_class, class)` des objets non supprimés, pour alimenter
+les volumétries affichées par `Sidebar.tsx` (chips de layers, arbres
+« par meta-class »/« par layer », §6.3 de
+[05-frontend.md](05-frontend.md)).
+
+Réponse `200` : `[{"meta_class": str, "class": str, "count": int}, ...]`
+— une entrée par classe ayant au moins un objet non supprimé visible dans
+le périmètre de l'appelant (pas d'entrée à `count: 0` pour une classe sans
+objet visible).
+
+Filtrage RBAC multi-tenant **identique** à `GET /api/read/objects`
+(§4.2) : `_tenant_read_filter()` (`auth.rbac`), `None` pour global-admin
+(aucun filtre), sinon `WHERE deleted_at IS NULL AND (tenants IS NULL OR
+tenants = '' OR string_to_array(tenants, ',') && %s::text[])` appliqué
+avant le `GROUP BY` — un comptage ne doit jamais fuiter le volume d'un
+tenant hors du périmètre de l'appelant, même sous forme agrégée. Route
+ouverte comme les autres `/api/read/*`/`/api/count/*` (pas de `401` sans
+token, cf. `_PROTECTED_PREFIXES`/`_PROTECTED_REGEXES`,
+`backend/auth/auth.py`) — le Bearer token, quand présent, reste attaché
+côté frontend (`fetchJson`) pour permettre le filtrage tenant.

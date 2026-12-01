@@ -36,6 +36,11 @@ export default function App() {
   const [selectedMetaClass, setSelectedMetaClass] = useState<string | null>(null);
   const [selectedClass, setSelectedClass] = useState<string | null>(null);
   const [selectedLayers, setSelectedLayers] = useState<Set<string>>(() => loadSelectedLayers());
+  // Masquage de classe (plan-mark5.md action 9, correctif post-revue) :
+  // équivalent de l'ancien hiddenClasses/toggleClass de DiagramPage.tsx,
+  // piloté depuis Sidebar.tsx. Non persisté (contrairement à selectedLayers)
+  // - masquage ponctuel de session, pas un réglage durable.
+  const [hiddenClasses, setHiddenClasses] = useState<Set<string>>(new Set());
   const [authInfo, setAuthInfo] = useState<AuthInfo>(() => getAuthInfo(null));
 
   useEffect(() => {
@@ -93,6 +98,8 @@ export default function App() {
             onSelectClass={setSelectedClass}
             selectedLayers={selectedLayers}
             onSelectedLayersChange={setSelectedLayers}
+            hiddenClasses={hiddenClasses}
+            onHiddenClassesChange={setHiddenClasses}
           />
         )}
         <div className="main-content">
@@ -107,6 +114,7 @@ export default function App() {
               selectedClass={selectedClass}
               readOnly={readOnly}
               selectedLayers={selectedLayers}
+              hiddenClasses={hiddenClasses}
             />
           ) : page === 'dashboard' ? (
             <DashboardPage readOnly={readOnly} />

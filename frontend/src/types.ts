@@ -151,6 +151,16 @@ export interface LogoEntry {
   display_name: string;
 }
 
+// Comptage d'objets groupé par (meta_class, class) (plan-mark5.md action 9,
+// GET /api/count/objects) : alimente les volumétries de Sidebar.tsx (chips
+// layers, arbres meta-class/layer). Scopé tenant côté backend - jamais de
+// fuite de volume cross-tenant.
+export interface ObjectCountEntry {
+  meta_class: string;
+  class: string;
+  count: number;
+}
+
 export interface ObjectSummary {
   id: number;
   meta_class: string;

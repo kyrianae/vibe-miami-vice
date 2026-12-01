@@ -160,6 +160,38 @@ def list_objects():
     return jsonify(rows)
 
 
+@read_bp.route("/api/count/objects", methods=["GET"])
+def count_objects():
+    """Comptage d'objets groupé par (meta_class, class), pour alimenter les
+    volumétries affichées dans Sidebar.tsx (plan-mark5.md action 9) : chips
+    de layers, arbre meta-class/class, arbre par layer (agrégation faite
+    côté frontend à partir de ce comptage par classe).
+
+    Même filtrage RBAC multi-tenant que list_objects ci-dessus
+    (_tenant_read_filter + deleted_at IS NULL) : un comptage ne doit jamais
+    fuiter le volume d'un tenant hors du périmètre de l'appelant, même sous
+    forme agrégée.
+    """
+    tenants = _tenant_read_filter()
+    with app.get_db().cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+        if tenants is None:
+            cur.execute(
+                """SELECT meta_class, class, COUNT(*) AS count FROM object
+                   WHERE deleted_at IS NULL
+                   GROUP BY meta_class, class"""
+            )
+        else:
+            cur.execute(
+                """SELECT meta_class, class, COUNT(*) AS count FROM object
+                   WHERE deleted_at IS NULL
+                     AND (tenants IS NULL OR tenants = '' OR string_to_array(tenants, ',') && %s::text[])
+                   GROUP BY meta_class, class""",
+                (tenants,)
+            )
+        rows = cur.fetchall()
+    return jsonify(rows)
+
+
 # Historisation (plan-mark2.md action 6.0) : ne retourne que les valeurs
 # actives (valid_to IS NULL) d'un objet, groupées par ligne attribute.
 # Partagée entre la lecture (_build_object_payload) et le diff d'écriture

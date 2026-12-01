@@ -14,8 +14,13 @@
   (`readOnly`), thème (`'dark' | 'midnight' | 'light'`), meta-classe/
   classe sélectionnées (partagées entre Sidebar et la page affichée), et
   depuis l'action 14 `selectedLayers: Set<string>` (§6.12, seul état
-  persisté — en `localStorage` — le reste ne l'est toujours pas). Le
-  thème est appliqué en posant l'attribut `data-theme` sur `<html>`.
+  persisté — en `localStorage` — le reste ne l'est toujours pas). Depuis
+  l'action 9 de `plan-mark5.md` (correctif post-revue), `hiddenClasses:
+  Set<string>` (noms de classe masqués, non persisté — masquage ponctuel
+  de session) : remonté en `useState` dans `App.tsx` et passé en prop
+  contrôlée à `Sidebar` (`hiddenClasses`/`onHiddenClassesChange`) et à
+  `DiagramPage` (`hiddenClasses`), voir §6.1/§6.4. Le thème est appliqué
+  en posant l'attribut `data-theme` sur `<html>`.
   Thème/`readOnly`/sidebar ouverte restent non persistés : un rechargement
   de page les réinitialise toujours à `dark`, lecture-écriture, sidebar
   ouverte.
@@ -26,17 +31,76 @@
   ajouté par l'action 21, §6.14, sans gating RBAC particulier) —, sélecteur
   de thème, interrupteur RO/RW.
 - `components/Sidebar.tsx` : charge `apiReadClasses()` au montage et à
-  chaque changement de page. Depuis l'action 15 (§6.13) : un champ texte
-  filtre (sous-chaîne, insensible casse, sur classe et/ou meta-classe)
-  s'applique aux deux arbres ci-dessous ; deux arbres coexistent — « par
-  meta-classe » (existant) et « par layer » (nouveau, une classe apparaît
-  sous chaque layer de `c.layers`, doublons acceptés, classes sans layer
-  absentes de cette section) —, chaque groupe repliable/dépliable
-  indépendamment et **replié par défaut** (état local distinct de la
-  sélection active) ; et une section `layers` sous les deux arbres — chips
-  togglables sur Navigation/Configuration, combo-list (`<select
-  multiple>`) sur Diagramme (§6.13), pilotant `selectedLayers`. Le choix
-  dans les arbres alimente les pages via les props
+  chaque changement de page, ainsi que `apiCountObjects()` au montage (une
+  seule fois, indépendant de `page` — le volume ne dépend pas de la page
+  affichée, §4.15 de [04-api-backend.md](04-api-backend.md)). **Ordre de
+  haut en bas, révisé par l'action 9 de `plan-mark5.md`** :
+  0. switch à deux positions « Par meta-class » / « Par layer »
+     (`treeMode: 'meta' | 'layer'`, état local non persisté, défaut
+     `'meta'`), tout en haut, au-dessus de la section `layers` — bascule
+     laquelle des deux arbres (point 3 ou point 4 ci-dessous) est rendue :
+     **un seul arbre affiché à la fois**, jamais les deux empilés.
+     Indépendant du filtre `selectedLayers` (chips, point 1), qui continue
+     de narrower le contenu de l'arbre affiché quel que soit le mode ;
+  1. section `layers` (remontée en haut, rendu **unifié en chips sur
+     toutes les pages** — remplace l'ancienne combo-list `<select
+     multiple>` dédiée à Diagramme) : chip « Tous » (sélectionne tous les
+     `availableLayers` en un clic), chips individuelles togglables au clic
+     simple (`toggleLayer`, inchangé), **sélection exclusive au
+     double-clic** (`onDoubleClick`, remplace toute sélection précédente
+     par ce seul layer — coexiste avec le clic simple, le `dblclick`
+     s'exécutant en dernier dans la séquence d'événements du navigateur),
+     comptage d'objets affiché sur chaque chip (somme des `count` des
+     classes qui portent ce layer, doublons acceptés comme pour l'arbre
+     « par layer » ci-dessous) ;
+  2. champ texte filtre (sous-chaîne, insensible casse, sur classe et/ou
+     meta-classe, inchangé — action 15, §6.13), repositionné juste après
+     la section layers ;
+  3. arbre « par meta-classe » — **entrée « Tous » retirée** (action 9),
+     chaque meta-classe et chaque classe affiche son nombre d'objets
+     (comptage agrégé sur l'ensemble complet des classes connues, pas sur
+     le sous-ensemble filtré par le texte) — rendu uniquement si
+     `treeMode === 'meta'` (point 0) ;
+  4. arbre « par layer » (logique inchangée depuis l'action 15 : une
+     classe apparaît sous chaque layer de `c.layers`, doublons acceptés,
+     classes sans layer absentes de cette section), comptages ajoutés par
+     classe et par layer (en-tête de groupe) — rendu uniquement si
+     `treeMode === 'layer'` (point 0).
+
+  **Masquage par classe** (`hiddenClasses`, correctif post-revue de
+  l'action 9, puis restriction à Diagramme en correctif de cohérence UX
+  dans le même cycle) : chaque ligne de classe, dans l'arbre « par
+  meta-classe » **et** dans l'arbre « par layer » (quel que soit celui
+  affiché), porte un petit toggle cliquable (`👁`/`🚫`,
+  `e.stopPropagation()` pour ne pas déclencher la sélection de la ligne)
+  qui ajoute/retire le nom de classe de `hiddenClasses`. Rendu d'une
+  classe masquée : opacité réduite (0.5) sur la ligne, texte barré sur le
+  badge classe — équivalent visuel de l'ancien `.diagram-chip.hidden` de
+  `DiagramPage.tsx` (retiré avec la barre de filtre, §6.4), porté ici.
+  Mécanisme **orthogonal** à `selectedMetaClass`/`selectedClass`/
+  `selectedLayers` — un masquage de classe coexiste avec n'importe quelle
+  autre sélection/narrow actif (permet p.ex. « tout un layer sauf une
+  classe bruyante »). Seule `DiagramPage.tsx` consomme `hiddenClasses`
+  pour filtrer son affichage (seule page avec un graphe à filtrer) ; comme
+  le toggle n'avait d'effet visible que sur cette page (cliquer sur
+  Navigation/Configuration changeait l'apparence dans la sidebar sans
+  aucun effet sur la page affichée — action à distance trompeuse), le
+  toggle `👁`/`🚫` n'est désormais **rendu que si `page === 'diagramme'`**
+  (même convention que l'ancien `<select>` de layers propre à cette page) ;
+  sur Navigation/Configuration, les lignes de classe restent sans ce
+  toggle (sélection de ligne inchangée). `hiddenClasses` reste un state
+  géré par `App.tsx` et passé en prop à `Sidebar`/`DiagramPage` comme
+  avant, seul le rendu conditionnel du bouton change.
+
+  **Narrow par `selectedLayers`** (action 14, §6.12) : auparavant limité à
+  la page Diagramme (seule page avec un rendu dédié, la combo-list).
+  Depuis l'action 9 (rendu des layers unifié partout), le narrow
+  s'applique désormais sur **toutes les pages** — choix de cohérence
+  assumé par le worker (non tranché explicitement par le plan) : un chip
+  sélectionné, rendu à l'identique sur Navigation/Configuration/Diagramme,
+  doit avoir le même effet visuel sur l'arbre partout.
+
+  Le choix dans les arbres/chips alimente les pages via les props
   `selectedMetaClass`/`selectedClass`/`selectedLayers` de `App.tsx` ; sur
   les pages Dashboard et Recherche (cette dernière depuis l'action 21,
   §6.14), `<Sidebar>` n'est plus montée du tout (retrait conditionnel,
@@ -140,6 +204,44 @@ dépliables par groupe.
 
 ## 6.3 Page Configuration (`pages/ConfigurationPage.tsx`)
 
+Navigation par onglets (ajout 2026-12-01, `plan-mark5.md` action 6) : le
+header (titre seul, cf. ci-dessous action 11) et la pile de toasts
+restent hors onglets ; le reste de la page est réparti en onglets via
+le composant générique `components/Tabs.tsx` (`{ tabs: { id, label,
+content }[] }`, state local `activeTab`, repli automatique sur le premier
+onglet si l'`id` actif disparaît de la liste) :
+- **Général** (ajout `plan-mark5.md` action 11, 1er onglet) : regroupe les
+  3 réglages globaux auparavant dispersés ailleurs dans la page — bloc
+  « Période de grâce avant purge physique » et bloc « Layers par défaut »
+  (tous deux réservés global-admin, déplacés depuis l'onglet Modèle sans
+  changement de logique/état) et bouton « Charger depuis model/ »
+  (`handleInit`/`apiInit`, déplacé depuis le header de la page — plus
+  visible en permanence quel que soit l'onglet actif, visible uniquement
+  depuis cet onglet désormais). **Ajout `plan-mark5.md` action 12** : bloc
+  « Tenants connus », réservé global-admin — liste des tenants du registre
+  `app_config.known_tenants` (`apiGetKnownTenants`/`apiSetKnownTenants`,
+  §4.13 de [04-api-backend.md](04-api-backend.md)), un champ texte +
+  bouton « Ajouter » et un bouton « Supprimer » par ligne (ajout/
+  suppression unitaire, pas de champ comma-separated comme le bloc
+  « Layers par défaut » ci-dessus — remplacement complet de la liste côté
+  backend à chaque appel, recomposée côté IHM). Seul endroit de l'app où un
+  tenant se crée (pas de création inline sur le formulaire objet de
+  `NavigationPage.tsx`, cf. §6.2bis).
+- **Modèle** : éditeur de schéma (meta-classe/classes/attributs/
+  Sauvegarder) — visible à tous les rôles.
+- **Rôle** : section « Règles de permission » (§6.18).
+- **Token** : section « Tokens de service » (§6.19).
+- **Ingestion** : section « Ingestion » (§6.17).
+- **Monitoring** : placeholder (« Monitoring applicatif — à venir ») en
+  attendant `plan-mark5.md` action 7.
+
+Les onglets Rôle et Token n'apparaissent dans la liste (et donc dans la
+rangée de boutons) que si `authInfo.isGlobalAdmin` — même condition de
+visibilité qu'avant la restructuration, désormais appliquée au niveau du
+tab plutôt qu'au niveau de chaque bloc. Général/Modèle/Ingestion/Monitoring
+sont toujours présents (le bloc purge/layers de l'onglet Général reste,
+lui, individuellement gardé par `authInfo.isGlobalAdmin`).
+
 Éditeur du schéma (CRUD des meta-classes/classes/attributs) :
 - Si une meta-classe est sélectionnée dans la sidebar : charge sa
   définition via `apiReadMetaClass(nom)` (`GET /api/read/<meta_class>`) et
@@ -196,11 +298,24 @@ Graphe interactif (bibliothèque **ECharts**, composant `series: graph` ou
   non atteints sont ajoutés séparément).
 - Chaque classe a une couleur assignée depuis une palette fixe de 10
   couleurs (cyclique si plus de 10 classes).
-- Filtres : chips par classe (regroupées par meta-classe) pour
-  masquer/afficher, boutons « Tout »/« Rien » ; depuis l'action 14, filtre
-  supplémentaire orthogonal par `layers` (chips Sidebar partagées avec
-  Navigation, §6.12) appliqué dans le même `useMemo` de calcul des objets
-  visibles.
+- Filtres : **`Sidebar.tsx` est la seule source de filtrage/comptage sur
+  cette page depuis l'action 9 de `plan-mark5.md`** — l'ancienne barre de
+  filtre propre à `DiagramPage.tsx` (chips par classe avec compteur calculé
+  côté client, boutons « Tout »/« Rien », état local `hiddenClasses`/
+  `toggleClass`) a été retirée ; `selectedMetaClass`/`selectedClass`
+  (mono-sélection, arbre Sidebar), `selectedLayers` (multi-sélection,
+  chips Sidebar partagées avec Navigation/Configuration, §6.12) et
+  `hiddenClasses` (voir ci-dessous) filtrent `filteredObjects`, dans le
+  même `useMemo` qu'avant. **Correctif post-revue** : le point de
+  vigilance initial (masquage de classe perdu au retrait de la barre de
+  filtre, granularité fine que ni `selectedClass` mono-sélection ni
+  `selectedLayers` par layer entier ne reproduisaient) a été tranché par
+  l'utilisateur — `hiddenClasses: Set<string>` réintroduit, mais piloté
+  depuis `Sidebar.tsx` (toggle par ligne de classe, voir §6.1) plutôt que
+  par une barre de filtre propre à cette page. État détenu dans `App.tsx`,
+  passé en prop à `DiagramPage` et appliqué dans `filteredObjects`
+  (`if (hiddenClasses.has(o.class)) return false`), orthogonal à
+  `selectedMetaClass`/`selectedClass`/`selectedLayers`.
 - Infobulle au survol d'un nœud (nom résolu + classe + id) ; redimensionnement
   automatique du graphe via `ResizeObserver` et l'événement `resize` de la
   fenêtre ; nettoyage (`dispose()`) de l'instance ECharts au démontage.
@@ -638,16 +753,26 @@ orthogonal au filtre `meta_class`/`class` existant (mono-sélection) :
 - **`components/Sidebar.tsx`** : nouvelle section « Layers » sous l'arbre
   meta-classe existant — chips togglables, liste déduite dynamiquement de
   `apiReadClasses()`. Clic = ajoute/retire le layer de `selectedLayers`,
-  sans toucher à `selectedMetaClass`/`selectedClass`. ⚠️ Depuis l'action 15
-  (§6.13), cette section chips n'est affichée que sur Navigation/
-  Configuration ; sur Diagramme elle est remplacée par une combo-list qui
-  narrow en plus les arbres de classes.
+  sans toucher à `selectedMetaClass`/`selectedClass`. ⚠️ Doublement obsolète
+  aujourd'hui, voir §6.1/§6.13 pour l'état courant : l'action 15 a d'abord
+  réservé ces chips à Navigation/Configuration (combo-list dédiée sur
+  Diagramme) ; l'action 9 de `plan-mark5.md` est ensuite revenue sur ce
+  point — rendu unifié en chips sur **toutes** les pages (remonté en haut
+  du composant, chip « Tous », sélection exclusive au double-clic,
+  comptages par layer), combo-list `<select multiple>` retirée.
 - **`pages/NavigationPage.tsx`/`pages/DiagramPage.tsx`** : predicate
   `isClassVisibleForLayers(def, selectedLayers)` — classe visible si
   `selectedLayers` est vide, ou si `def.layers` est vide/absent, ou si
   l'intersection avec `selectedLayers` est non vide — appliqué dans le
-  filtre d'objets déjà existant (`meta_class`/`class`, et `hiddenClasses`
-  pour `DiagramPage`). Fonction dupliquée verbatim dans les deux fichiers
+  filtre d'objets déjà existant (`meta_class`/`class`). ⚠️ Depuis l'action 9
+  de `plan-mark5.md` : la mention `hiddenClasses` ci-dessus pour
+  `DiagramPage` est obsolète — cet état et son filtre chips propres à la
+  page ont été retirés, `Sidebar.tsx` étant devenue la seule source de
+  filtrage (§6.4). `hiddenClasses` a ensuite été réintroduit (correctif
+  post-revue de la même action 9) sous forme de prop contrôlée pilotée
+  depuis `Sidebar.tsx`/`App.tsx`, voir §6.1/§6.4 — ce paragraphe ne
+  décrit donc que le filtre `selectedLayers`, pas le masquage de classe.
+  Fonction dupliquée verbatim dans les deux fichiers
   (pas de module partagé, aucune convention établie dans le projet pour ce
   cas). Dans `NavigationPage.tsx`, le filtre est enveloppé dans un
   `useMemo` (deps `objects`/`selectedMetaClass`/`selectedClass`/
@@ -728,17 +853,13 @@ orthogonal au filtre `meta_class`/`class` existant (mono-sélection) :
     l'ouverture (comportement précédent) ; la sélection
     (`selectedMetaClass`/`selectedClass`) reste indépendante de l'état de
     repli (un groupe peut être sélectionné sans être déplié, et inversement).
-  - Sur Diagramme uniquement (`page === 'diagramme'`) : la section chips
-    `layers` (§6.12) est remplacée par une combo-list (`<select
-    multiple>`), même état `selectedLayers`/`onSelectedLayersChange`.
-    Quand au moins un layer est sélectionné sur cette page, `treeClasses`
-    narrow en plus les deux arbres aux classes dont `layers` intersecte
-    `selectedLayers` — classe sans layer toujours incluse (même convention
-    que `isClassVisibleForLayers`, §6.12, pour rester cohérent avec le
-    filtre appliqué simultanément aux objets affichés sur
-    `DiagramPage.tsx`, qui consomme le même `selectedLayers`). Navigation/
-    Configuration gardent les chips, jamais de narrow d'arbre sur ces
-    pages.
+  - ⚠️ **Obsolète depuis l'action 9 de `plan-mark5.md`** : ce bullet
+    décrivait une combo-list (`<select multiple>`) réservée à Diagramme et
+    un narrow d'arbre limité à cette seule page. Les deux ont changé —
+    voir §6.1/§6.12 pour l'état courant : rendu en chips unifié sur toutes
+    les pages, et narrow par `selectedLayers` désormais appliqué partout
+    (classe sans layer toujours incluse, convention `isClassVisibleForLayers`
+    inchangée).
 - **`pages/NavigationPage.tsx`** : un filtre texte par card de classe
   (state `groupFilters: Record<groupKey, string>`), visible seulement si
   le groupe est déplié, au-dessus du `<table>`. Filtre d'affichage pur
@@ -749,9 +870,10 @@ orthogonal au filtre `meta_class`/`class` existant (mono-sélection) :
   le plus simple et prévisible) — via un texte reconstruit à partir des
   mêmes données que le rendu réel (`formatValue`, nom de fichier
   `parseFilePointer` pour `file`/`image`/`csv`).
-- `pages/DiagramPage.tsx` : aucun changement de code — consomme déjà
-  `selectedLayers` via `isClassVisibleForLayers` (§6.12) ; seule la source
-  de ce filtre change (combo-list Sidebar au lieu des chips).
+- `pages/DiagramPage.tsx` : à l'époque de l'action 15, aucun changement de
+  code (consommait déjà `selectedLayers` via `isClassVisibleForLayers`,
+  §6.12). ⚠️ Changé depuis par l'action 9 de `plan-mark5.md` : retrait de
+  la barre de filtre propre à la page (§6.4).
 - `pages/ConfigurationPage.tsx` : aucun changement — réutilise le même
   filtre texte Sidebar (`selectedMetaClass` uniquement, pas de liste
   dédiée ; Sidebar y liste déjà toutes les classes sans filtre
@@ -978,7 +1100,10 @@ Nouvelle section « Ingestion » dans `ConfigurationPage.tsx` (pas une page
 Navigation séparée : les bindings ne sont pas des objets métier, cf. §3.2nonies
 de [03-modele-donnees.md](03-modele-donnees.md)), indépendante de l'éditeur
 de schéma de la même page (§6.3) — chargée une seule fois au montage, pas
-liée à `selectedMetaClass`.
+liée à `selectedMetaClass`. Depuis la restructuration en onglets (ajout
+2026-12-01, `plan-mark5.md` action 6, §6.3), cette section vit sous
+l'onglet « Ingestion » dédié — aucun changement de contenu fonctionnel,
+seulement son emplacement dans la page.
 
 - **Types** (`types.ts`) : `FieldMapping` `{source_field, target_attribute}`
   et `IngestionBinding` `{id, name, target_meta_class, target_class,
@@ -1038,12 +1163,18 @@ liée à `selectedMetaClass`.
 ## 6.18 Section « Règles de permission » (`pages/ConfigurationPage.tsx`, ajout 2026-11-30, `plan-mark4.md` action 5)
 
 Nouvelle carte (`<div className="card">`) dans `ConfigurationPage.tsx`,
-réservée **global-admin** (`authInfo.isGlobalAdmin`, même garde que les
-cartes « Période de grâce »/« Layers par défaut » déjà en place) — mais à
-la différence de ces deux-là, **réservée y compris en lecture** côté
-backend (§4.13 de [04-api-backend.md](04-api-backend.md)) : le `useEffect`
-de chargement est lui aussi gardé par `authInfo.isGlobalAdmin` (sinon
-`apiGetPermissionRules()` renverrait `403`).
+réservée **global-admin** — mais à la différence des cartes « Période de
+grâce »/« Layers par défaut » (toujours gardées `{authInfo.isGlobalAdmin
+&& (...)}` au niveau du bloc, dans l'onglet Modèle, §6.3), **réservée y
+compris en lecture** côté backend (§4.13 de
+[04-api-backend.md](04-api-backend.md)) : le `useEffect` de chargement est
+lui aussi gardé par `authInfo.isGlobalAdmin` (sinon `apiGetPermissionRules()`
+renverrait `403`). Depuis la restructuration en onglets (ajout 2026-12-01,
+`plan-mark5.md` action 6, §6.3), le gating `isGlobalAdmin` se fait au
+niveau de la présence de l'onglet « Rôle » dans la liste des onglets
+(plutôt qu'un wrapper conditionnel interne à la carte) : aucun changement
+de contenu fonctionnel, seulement l'emplacement dans la page et le niveau
+où s'applique la condition.
 
 - **Types** (`types.ts`) : `PermissionCondition`
   `{field, attribute?, op, value?, values?, pattern?}` et `PermissionRule`
@@ -1095,7 +1226,12 @@ de chargement est lui aussi gardé par `authInfo.isGlobalAdmin` (sinon
 Nouvelle carte, réservée **global-admin** y compris en lecture (même garde
 `authInfo.isGlobalAdmin` que §6.18, `useEffect` de chargement gardé pareil)
 — cohérent avec le backend (§4.14 de [04-api-backend.md](04-api-backend.md)),
-gestion de comptes de service à privilèges = contenu sensible.
+gestion de comptes de service à privilèges = contenu sensible. Depuis la
+restructuration en onglets (ajout 2026-12-01, `plan-mark5.md` action 6,
+§6.3), cette carte vit sous l'onglet « Token » dédié, lui aussi filtré de
+la liste des onglets par `authInfo.isGlobalAdmin` (même mécanisme que
+§6.18) — aucun changement de contenu fonctionnel, seulement l'emplacement
+dans la page.
 
 - **Types** (`types.ts`) : `ServiceToken`
   `{id, name, client_id, roles, has_encryption_key, expires_at,

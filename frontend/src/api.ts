@@ -12,6 +12,7 @@ import type {
   ServiceToken,
   ServiceTokenCreateResponse,
   ServiceTokenRotateResponse,
+  ObjectCountEntry,
 } from './types';
 
 const BASE = '/api';
@@ -78,6 +79,12 @@ export const apiReadObjects = () =>
 
 export const apiReadObject = (id: number) =>
   fetchJson<ObjectDetail>(`${BASE}/read/object/${id}`);
+
+// Comptage d'objets groupé par (meta_class, class) (plan-mark5.md action 9) :
+// alimente les volumétries de Sidebar.tsx. Ouvert comme les autres routes de
+// lecture (RBAC tenant appliqué côté backend, cf. _tenant_read_filter).
+export const apiCountObjects = () =>
+  fetchJson<ObjectCountEntry[]>(`${BASE}/count/objects`);
 
 // Autosuggest (plan-mark3.md action 20, specifications/07-roadmap.md
 // §10.17) : suggestions de valeurs apprises sur un attribut `string` marqué
@@ -318,6 +325,22 @@ export const apiSetPermissionRules = (rules: PermissionRule[]) =>
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ value: rules }),
+    }
+  );
+
+// Registre des tenants connus (plan-mark5.md action 12), réservé
+// STRICTEMENT global-admin y compris en lecture - même esprit que
+// apiGetPermissionRules/apiSetPermissionRules ci-dessus.
+export const apiGetKnownTenants = () =>
+  fetchJsonAuth<{ value: string[] }>(`${BASE}/config/known_tenants`);
+
+export const apiSetKnownTenants = (tenants: string[]) =>
+  fetchJsonAuth<{ status: string; value: string[] }>(
+    `${BASE}/config/known_tenants`,
+    {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ value: tenants }),
     }
   );
 

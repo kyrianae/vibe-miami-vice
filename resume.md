@@ -14,7 +14,7 @@
 | 6 | ConfigurationPage.tsx : restructuration en onglets | ✅ fait |
 | 7 | Monitoring applicatif (onglet Configuration, widgets custom) | 🔷 conçu, dépend de l'action 5, contenu widgets encore ouvert |
 | 8 | Retrait de l'auto-expand NavigationPage.tsx (groupes repliés par défaut) | ✅ fait |
-| 9 | Sidebar actuelle : layers en haut, comptages d'objets, unification | 🔶 conçu, en cours d'implémentation |
+| 9 | Sidebar actuelle : layers en haut, comptages d'objets, unification | ✅ fait |
 | 10 | Diagramme : agrégation des feuilles puis message si trop d'objets | 🔷 conçu, en attente (conflit fichier avec #9, dispatch après) |
 | 11 | Configuration : nouvel onglet « Général » (période de grâce, réinit définitions, layers par défaut) | ✅ fait |
 | 12 | Liste de tenants (Général) + sélecteur tenant global-admin | 🔶 conçu, en cours d'implémentation |

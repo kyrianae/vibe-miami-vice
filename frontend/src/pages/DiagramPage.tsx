@@ -61,9 +61,17 @@ interface DiagramPageProps {
   selectedClass: string | null;
   readOnly: boolean;
   // Filtre layers (plan-mark3.md action 14, point 7) : multi-sélection,
-  // orthogonal à selectedMetaClass/selectedClass/hiddenClasses ci-dessous.
-  // Vide = pas de filtre actif (tout visible).
+  // orthogonal à selectedMetaClass/selectedClass. Vide = pas de filtre actif
+  // (tout visible). Sidebar.tsx est désormais la seule source de filtrage
+  // sur cette page (plan-mark5.md action 9, retrait de la barre de filtre
+  // propre à DiagramPage - chips classes + hiddenClasses/toggleClass).
   selectedLayers: Set<string>;
+  // Masquage de classe (plan-mark5.md action 9, correctif post-revue) :
+  // noms de classe exclus du graphe, piloté depuis Sidebar.tsx (remplace
+  // l'ancien hiddenClasses/toggleClass local à cette page, retiré avec la
+  // barre de filtre). Orthogonal à selectedMetaClass/selectedClass/
+  // selectedLayers.
+  hiddenClasses: Set<string>;
 }
 
 // Classe visible pour le filtre layer actif (plan-mark3.md action 14,
@@ -105,7 +113,7 @@ function getObjectEffectiveLayers(
   return extra.length > 0 ? [...new Set([...base, ...extra])] : base;
 }
 
-export default function DiagramPage({ selectedMetaClass, selectedClass, readOnly, selectedLayers }: DiagramPageProps) {
+export default function DiagramPage({ selectedMetaClass, selectedClass, readOnly, selectedLayers, hiddenClasses }: DiagramPageProps) {
   const chartRef = useRef<HTMLDivElement>(null);
   const chartInstance = useRef<echarts.ECharts | null>(null);
 
@@ -113,7 +121,6 @@ export default function DiagramPage({ selectedMetaClass, selectedClass, readOnly
   const [details, setDetails] = useState<Record<number, ObjectDetail>>({});
   const [classes, setClasses] = useState<ClassInfo[]>([]);
   const [layout, setLayout] = useState<LayoutType>('force');
-  const [hiddenClasses, setHiddenClasses] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
   // Logos d'objet résolus en object URL (bug 2, correction post-revue) :
   // pointeur + url pour détecter un pointeur devenu obsolète (nouvel
@@ -181,19 +188,10 @@ export default function DiagramPage({ selectedMetaClass, selectedClass, readOnly
     return map;
   }, [objects]);
 
-  // Unique class list for filters
-  const uniqueClasses = useMemo(() => {
-    const all = [...new Set(objects.map((o) => o.class))];
-    // Group by meta_class
-    const grouped: Record<string, string[]> = {};
-    for (const o of objects) {
-      if (!grouped[o.meta_class]) grouped[o.meta_class] = [];
-      if (!grouped[o.meta_class].includes(o.class)) grouped[o.meta_class].push(o.class);
-    }
-    return { all, grouped };
-  }, [objects]);
-
-  // Filter objects based on selection and hidden classes
+  // Filter objects based on selection (Sidebar.tsx est la seule source de
+  // filtrage sur cette page, plan-mark5.md action 9 - hiddenClasses vient
+  // maintenant de Sidebar.tsx via App.tsx, plus de state local/chips propres
+  // à DiagramPage).
   const filteredObjects = useMemo(() => {
     return objects.filter((o) => {
       if (selectedMetaClass && o.meta_class !== selectedMetaClass) return false;
@@ -462,20 +460,6 @@ export default function DiagramPage({ selectedMetaClass, selectedClass, readOnly
     return { nodes, links, categories };
   }, [filteredObjects, objects, details, resolveDisplayName, classColorMap, classes, activeLogoPointers, resolvedLogos]);
 
-  // Toggle class visibility
-  const toggleClass = (cls: string) => {
-    setHiddenClasses((prev) => {
-      const next = new Set(prev);
-      if (next.has(cls)) next.delete(cls);
-      else next.add(cls);
-      return next;
-    });
-  };
-
-  // Show/hide all
-  const showAll = () => setHiddenClasses(new Set());
-  const hideAll = () => setHiddenClasses(new Set(uniqueClasses.all));
-
   // Initialize and update chart
   useEffect(() => {
     if (!chartRef.current) return;
@@ -692,43 +676,6 @@ export default function DiagramPage({ selectedMetaClass, selectedClass, readOnly
             </button>
           ))}
         </div>
-        <div className="diagram-toolbar-right">
-          <span className="diagram-toolbar-label">Filtres :</span>
-          <button className="diagram-filter-btn small" onClick={showAll}>Tout</button>
-          <button className="diagram-filter-btn small" onClick={hideAll}>Rien</button>
-        </div>
-      </div>
-
-      {/* Class filter chips */}
-      <div className="diagram-filters">
-        {Object.entries(uniqueClasses.grouped).map(([mc, clsList]) => (
-          <div key={mc} className="diagram-filter-group">
-            <span className="diagram-filter-meta">{mc}</span>
-            {clsList.map((cls) => (
-              <button
-                key={cls}
-                className={`diagram-chip ${hiddenClasses.has(cls) ? 'hidden' : ''}`}
-                style={{
-                  borderColor: classColorMap[cls] || '#888',
-                  backgroundColor: hiddenClasses.has(cls)
-                    ? 'transparent'
-                    : `${classColorMap[cls]}33`,
-                  color: hiddenClasses.has(cls) ? '#888' : classColorMap[cls],
-                }}
-                onClick={() => toggleClass(cls)}
-              >
-                <span
-                  className="diagram-chip-dot"
-                  style={{ background: hiddenClasses.has(cls) ? '#555' : classColorMap[cls] }}
-                />
-                {cls}
-                <span className="diagram-chip-count">
-                  {objects.filter((o) => o.class === cls && (!selectedMetaClass || o.meta_class === selectedMetaClass)).length}
-                </span>
-              </button>
-            ))}
-          </div>
-        ))}
       </div>
 
       {/* Stats */}

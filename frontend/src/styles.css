@@ -582,8 +582,7 @@ tr:hover {
   border-radius: 8px;
 }
 
-.diagram-toolbar-left,
-.diagram-toolbar-right {
+.diagram-toolbar-left {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -616,89 +615,6 @@ tr:hover {
   background: var(--color-accent);
   color: #fff;
   border-color: var(--color-accent);
-}
-
-.diagram-filter-btn {
-  padding: 4px 10px;
-  border-radius: 4px;
-  border: 1px solid var(--color-border);
-  background: transparent;
-  color: var(--color-text-muted);
-  cursor: pointer;
-  font-size: 0.78rem;
-  transition: all 0.2s;
-}
-
-.diagram-filter-btn:hover {
-  background: var(--color-hover);
-  color: var(--color-text);
-}
-
-.diagram-filter-btn.small {
-  padding: 3px 8px;
-  font-size: 0.75rem;
-}
-
-/* Filter chips */
-.diagram-filters {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  padding: 6px 0;
-}
-
-.diagram-filter-group {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  flex-wrap: wrap;
-}
-
-.diagram-filter-meta {
-  font-size: 0.72rem;
-  color: var(--color-text-muted);
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.3px;
-  margin-right: 2px;
-  padding: 3px 6px;
-  background: var(--color-surface);
-  border-radius: 4px;
-}
-
-.diagram-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 3px 10px;
-  border-radius: 14px;
-  border: 1.5px solid;
-  cursor: pointer;
-  font-size: 0.8rem;
-  font-weight: 500;
-  transition: all 0.2s;
-  background: transparent;
-}
-
-.diagram-chip:hover {
-  filter: brightness(1.2);
-}
-
-.diagram-chip.hidden {
-  opacity: 0.5;
-}
-
-.diagram-chip-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  flex-shrink: 0;
-}
-
-.diagram-chip-count {
-  font-size: 0.7rem;
-  opacity: 0.7;
-  margin-left: 2px;
 }
 
 /* Stats */

@@ -477,9 +477,36 @@
   pages/DiagramPage.tsx` (retrait de la barre de filtre propre),
   `frontend/src/api.ts`/`types.ts` (client + types du nouvel endpoint),
   `specifications/04-api-backend.md`/`05-frontend.md`.
-- **Statut** : 🔷 conçu, prêt à implémenter (1 point de vigilance
-  fonctionnel signalé ci-dessus à surveiller en revue croisée, pas un
-  point bloquant la conception).
+- **Statut** : ✅ fait — cycle worker → testeur → pessimiste/candide →
+  arbitrage, une question bloquante tranchée par l'utilisateur en cours
+  de route, `testeur-global` au vert. Livré :
+  - Nouvel endpoint backend `GET /api/count/objects`
+    (`backend/routes/routes_read.py`), comptage groupé par
+    `(meta_class, class)`, scopé tenant.
+  - `Sidebar.tsx` restructuré : sélecteur de layers remonté en haut,
+    unifié en chips sur toutes les pages (fin du `<select multiple>`
+    propre à Diagramme), chip « Tous », double-clic = sélection
+    exclusive, comptages d'objets par layer/meta-classe/classe.
+  - Nouveau switch « par meta-class »/« par layer » (ajout en cours de
+    cycle, précision utilisateur) : un seul arbre affiché à la fois,
+    indépendant du filtre layers.
+  - Entrée « Tous » retirée de l'arbre meta-classe.
+  - `DiagramPage.tsx` : barre de filtre propre retirée (chips classes
+    + Tout/Rien).
+  - Point de vigilance du plan (perte de `hiddenClasses`/masquage par
+    classe) : tranché par l'utilisateur en cours de cycle — option 2
+    retenue, réintroduit dans `Sidebar.tsx` comme toggle par ligne de
+    classe (indépendant de `selectedClass`/`selectedLayers`), état
+    centralisé dans `App.tsx`, restreint à la page Diagramme (bouton
+    ET style visuel) suite à une correction de cohérence UX en revue
+    croisée.
+  - Nettoyage CSS mort (`diagram-chip*`/`diagram-filter*`/
+    `diagram-toolbar-right`).
+  - Specs synchronisées : `specifications/04-api-backend.md`,
+    `specifications/05-frontend.md`.
+  - Limite assumée (non bloquante) : pas d'équivalent bulk Tout/Rien
+    pour le masquage par classe (toggle ligne par ligne uniquement) —
+    accepté, non redemandé explicitement.
 
 ## 10. [Garde-fou / UX] Diagramme : trop d'objets à afficher — agrégation des feuilles puis message si besoin
 
