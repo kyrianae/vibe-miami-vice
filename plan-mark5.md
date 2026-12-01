@@ -112,17 +112,19 @@
     classe. **À valider à l'implémentation**, cas limite réel à tester
     (une classe peut avoir plusieurs domaines, dont certains non
     sélectionnés — elle reste incluse dès qu'UN SEUL domaine matche).
+- **Combinaison ET/OU (tranché, démarche interactive du 2026-12-01)** :
+  **ET entre dimensions différentes** (ex. meta-classes sélectionnées ET
+  layers sélectionnés ET domaines sélectionnés → intersection des trois,
+  comportement standard d'un filtre à facettes type e-commerce) ; **OU
+  au sein d'une même dimension** (ex. 2 meta-classes cochées → union des
+  deux, déjà le cas naturel, inchangé).
 - **Effort** : élevé — nouveau composant de filtre complexe (3 combos de
-  comportement différents selon dimension), état de sélection multi-
-  dimension à combiner (ET entre dimensions différentes ? OU dans la
-  même dimension ? — **point ouvert, à trancher avec l'utilisateur avant
-  de coder**, pas supposé ici).
+  comportement différents selon dimension), logique d'intersection
+  ET/OU à implémenter correctement.
 - **Fichiers** : nouveau composant (ex. `frontend/src/components/
   DynamicSidebar.tsx` ou intégré directement dans
   `AffichagePage.tsx`), `frontend/src/types.ts`.
-- **Statut** : 🔷 conçu dans ses grandes lignes, **un point structurant
-  encore ouvert** (combinaison ET/OU entre dimensions de filtre) —
-  démarche interactive à reprendre avant dispatch.
+- **Statut** : ✅ conçu, prêt à implémenter — plus de point ouvert.
 
 ## 4. [Nouvelle fonctionnalité] Mini-graphe incrémental par objet (clic droit pour étendre)
 
@@ -144,24 +146,27 @@
 - **Correctif (tranché)** : nouveau composant graphe (logique distincte
   du graphe d'ensemble existant), démarré avec un seul nœud (l'objet
   sélectionné). **Clic droit** sur un nœud → menu contextuel listant les
-  classes/objets liés (jointures sortantes et probablement entrantes) →
-  sélection d'un, plusieurs, ou tous → ajout au graphe affiché. Premier
-  menu contextuel de toute l'application (à construire from scratch,
-  aucun précédent dans le code). **Emplacement (précisé 2026-11-30)** :
-  reste dans **`DiagramPage.tsx`**, pas une carte/modale séparée — un
-  **switch** dans cette page bascule entre la vue d'ensemble actuelle
-  (inchangée) et cette nouvelle vue incrémentale ; en mode incrémental,
-  le nœud de départ est l'objet actuellement sélectionné dans la sidebar
-  (ou premier objet de la sélection filtrée, détail à trancher).
+  classes/objets liés **dans les deux sens** (jointures sortantes ET
+  entrantes, tranché en démarche interactive le 2026-12-01 — vue
+  complète du voisinage, cohérent avec la vue d'ensemble de Diagramme
+  qui montre déjà les deux sens) → sélection d'un, plusieurs, ou tous →
+  ajout au graphe affiché. Premier menu contextuel de toute l'application
+  (à construire from scratch, aucun précédent dans le code).
+  **Emplacement (précisé 2026-11-30)** : reste dans **`DiagramPage.tsx`**,
+  pas une carte/modale séparée — un **switch** dans cette page bascule
+  entre la vue d'ensemble actuelle (inchangée) et cette nouvelle vue
+  incrémentale ; en mode incrémental, le **nœud de départ est l'objet
+  actuellement sélectionné dans la Sidebar** (tranché le 2026-12-01 —
+  `selectedClass`/objet choisi dans la sidebar, pas de nouveau sélecteur
+  dédié à construire).
 - **À affiner à l'implémentation** :
   - Réutilisation ou non du rendu ECharts déjà en place dans
     `DiagramPage.tsx` (probablement oui pour le rendu, mais state/
     interactions spécifiques au nouveau composant).
-  - Jointures entrantes (objets qui pointent VERS le nœud) incluses ou
-    seulement sortantes ?
-  - Comment le nœud de départ est choisi quand on bascule le switch
-    (objet sélectionné dans Navigation ? premier de la liste filtrée ?
-    sélection explicite dans un sélecteur dédié ?).
+  - Comportement si aucun objet n'est sélectionné dans la Sidebar au
+    moment de basculer le switch en mode incrémental (état vide ? message
+    d'invite à sélectionner un objet ?) — non précisé, à couvrir
+    proprement plutôt que de planter.
 - **Effort** : élevé — nouveau composant graphe + premier menu
   contextuel de l'app + logique de récupération incrémentale des objets
   liés (évite de charger tout le graphe d'un coup, contrainte
@@ -279,20 +284,46 @@
   périmètre de l'action (seule contention relevée : build echarts
   pré-existant dans `DiagramPage.tsx`, dette déjà documentée ailleurs,
   sans lien avec cette action).
+  - **⚠️ Révision du 2026-12-01** : l'utilisateur revient sur le
+    placement de « Monitoring » (voir action 7 ci-dessous, désormais
+    page Navbar à part, plus un onglet Configuration) — raison donnée :
+    « le titre dans Configuration ne veut plus rien dire », le
+    monitoring applicatif n'est conceptuellement pas un réglage de
+    configuration. **Action de nettoyage requise, pas encore faite** :
+    retirer le placeholder « Monitoring » des 5 onglets de
+    `ConfigurationPage.tsx` (repasse à 4 : Modèle / Rôle / Token /
+    Ingestion) au moment où l'action 7 sera implémentée — pas une
+    régression à corriger maintenant isolément, à faire dans le même
+    mouvement que l'action 7.
 
-## 7. [Nouvelle fonctionnalité] Monitoring applicatif (onglet Configuration, widgets custom)
+## 7. [Nouvelle fonctionnalité] Monitoring applicatif (page Navbar dédiée, widgets custom)
 
-> Demande utilisateur (2026-12-01), onglet de l'action 6. **Dépend de
+> Demande utilisateur (2026-12-01, révisée le même jour). **Dépend de
 > l'action 5** (Loki + Tempo) pour avoir des données logs/traces à
-> afficher — Prometheus seul existe déjà aujourd'hui.
+> afficher — Prometheus seul existe déjà aujourd'hui. **Révision** :
+> initialement conçu comme un onglet de `ConfigurationPage.tsx` (action
+> 6) — l'utilisateur revient dessus : « remonter le monitoring sur la
+> navbar au lieu de configuration, le titre dans configuration ne veut
+> plus rien dire ». Monitoring devient une **page Navbar à part
+> entière**, même pattern que Dashboard/Recherche/Affichage (action 1) :
+> nouveau bouton Navbar, nouvelle valeur du type `Page`, branche de
+> rendu dans `App.tsx` — plus un onglet de Configuration.
+> **Conséquence sur l'action 6** : le placeholder « Monitoring » déjà
+> ajouté aux onglets de `ConfigurationPage.tsx` (action 6, fait) doit
+> être retiré au moment où cette action est implémentée (repasse à 4
+> onglets : Modèle / Rôle / Token / Ingestion).
 
 - **Problème** : aucune visibilité sur l'état applicatif (métriques/
   logs/traces) directement dans l'app — il faut sortir vers Grafana.
 - **Correctif (tranché)** :
+  - **Nouvelle page Navbar « Monitoring »** (pas un onglet Configuration)
+    — bouton dédié, probablement réservé global-admin (à l'instar des
+    onglets Rôle/Token/Ingestion retirés de la vue d'un non-admin), à
+    confirmer à l'implémentation si un gating RBAC est nécessaire ou si
+    la page reste ouverte comme Dashboard/Diagramme.
   - **Widgets custom** (pas d'iframe Grafana, pas de simple lien sortant)
     — interroge Prometheus/Loki/Tempo directement et construit des
-    widgets propres à l'app, dans le nouvel onglet « Monitoring » de
-    `ConfigurationPage.tsx` (action 6).
+    widgets propres à l'app.
   - **Datasources via variables d'environnement** (préparation migration
     Kubernetes — pas d'URL en dur de type `prometheus:9090` assumant
     docker-compose) : même pattern déjà en place pour `KEYCLOAK_ISSUER`/
@@ -307,19 +338,24 @@
     frontend ne parle qu'au backend Flask).
 - **À affiner à l'implémentation** (pas encore précisé) : contenu exact
   des widgets (quelles métriques/logs/traces afficher, pour quel usage —
-  santé applicative ? debug ? les deux ?).
+  santé applicative ? debug ? les deux ?) ; gating RBAC de la nouvelle
+  page (voir ci-dessus).
 - **Effort** : moyen à élevé selon le contenu exact des widgets — élevé
   si beaucoup de requêtes PromQL/LogQL/TraceQL custom, moyen si quelques
   widgets simples (santé des services, taux d'erreur récent).
 - **Fichiers** : `backend/routes/routes_monitoring.py` (nouveau),
   `backend/auth/` ou équivalent pour la lecture des env vars,
   `docker-compose.yml` (variables d'environnement du service backend),
-  `frontend/src/pages/ConfigurationPage.tsx` (onglet Monitoring),
-  nouveau(x) composant(s) widget frontend.
+  `frontend/src/pages/MonitoringPage.tsx` (nouveau),
+  `frontend/src/components/Navbar.tsx`, `frontend/src/App.tsx`,
+  `frontend/src/types.ts` (type `Page` élargi),
+  `frontend/src/pages/ConfigurationPage.tsx` (retrait du placeholder
+  onglet Monitoring, action 6), nouveau(x) composant(s) widget frontend.
 - **Statut** : 🔷 conçu dans ses grandes lignes (approche + datasources
-  tranchées), contenu exact des widgets encore ouvert — **dépend de
-  l'action 5** (Loki/Tempo) avant de pouvoir afficher logs/traces (les
-  widgets Prometheus seuls pourraient démarrer indépendamment).
+  + emplacement Navbar tranchés), contenu exact des widgets encore
+  ouvert — **dépend de l'action 5** (Loki/Tempo) avant de pouvoir
+  afficher logs/traces (les widgets Prometheus seuls pourraient démarrer
+  indépendamment).
 
 ## 8. [Dette technique / bug potentiel] Investiguer l'auto-expand de `NavigationPage.tsx` sur une meta-classe à fort volume
 
