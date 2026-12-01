@@ -39,20 +39,23 @@
      (`treeMode: 'meta' | 'layer'`, état local non persisté, défaut
      `'meta'`), tout en haut, au-dessus de la section `layers` — bascule
      laquelle des deux arbres (point 3 ou point 4 ci-dessous) est rendue :
-     **un seul arbre affiché à la fois**, jamais les deux empilés.
-     Indépendant du filtre `selectedLayers` (chips, point 1), qui continue
-     de narrower le contenu de l'arbre affiché quel que soit le mode ;
+     **un seul arbre affiché à la fois**, jamais les deux empilés. Le
+     narrow par `selectedLayers` (chips, point 1) continue de s'appliquer
+     silencieusement quel que soit le mode même quand les chips sont
+     masquées (`selectedLayers` n'est jamais réinitialisé par ce switch) ;
   1. section `layers` (remontée en haut, rendu **unifié en chips sur
      toutes les pages** — remplace l'ancienne combo-list `<select
-     multiple>` dédiée à Diagramme) : chip « Tous » (sélectionne tous les
-     `availableLayers` en un clic), chips individuelles togglables au clic
-     simple (`toggleLayer`, inchangé), **sélection exclusive au
-     double-clic** (`onDoubleClick`, remplace toute sélection précédente
-     par ce seul layer — coexiste avec le clic simple, le `dblclick`
-     s'exécutant en dernier dans la séquence d'événements du navigateur),
-     comptage d'objets affiché sur chaque chip (somme des `count` des
-     classes qui portent ce layer, doublons acceptés comme pour l'arbre
-     « par layer » ci-dessous) ;
+     multiple>` dédiée à Diagramme), **affichée uniquement si
+     `treeMode === 'layer'`** (révision de conception, action 16 de
+     `plan-mark5.md` — annule la règle « indépendant du switch » posée par
+     l'action 9) : chip « Tous » (sélectionne tous les `availableLayers` en
+     un clic), chips individuelles togglables au clic simple (`toggleLayer`,
+     inchangé), **sélection exclusive au double-clic** (`onDoubleClick`,
+     remplace toute sélection précédente par ce seul layer — coexiste avec
+     le clic simple, le `dblclick` s'exécutant en dernier dans la séquence
+     d'événements du navigateur), comptage d'objets affiché sur chaque chip
+     (somme des `count` des classes qui portent ce layer, doublons
+     acceptés comme pour l'arbre « par layer » ci-dessous) ;
   2. champ texte filtre (sous-chaîne, insensible casse, sur classe et/ou
      meta-classe, inchangé — action 15, §6.13), repositionné juste après
      la section layers ;
@@ -186,8 +189,10 @@ dépliables par groupe.
   côté UI uniquement (pas de contrôle serveur) les boutons de création, le
   double-clic d'édition et le clic sur cellule.
   ⚠️ Ce prop `readOnly` n'est **toujours pas** transmis à
-  `<ConfigurationPage>` dans `frontend/src/App.tsx` (seuls `authInfo` et
-  `selectedMetaClass` le sont) : basculer en lecture seule ne restreint
+  `<ConfigurationPage>` dans `frontend/src/App.tsx` (`authInfo`,
+  `selectedMetaClass` et, depuis `plan-mark5.md` action 13,
+  `onSelectMetaClass`/`onSelectClass` le sont) : basculer en lecture seule
+  ne restreint
   jamais rien sur la page Configuration — un utilisateur en mode RO peut y
   créer/modifier/supprimer librement meta-classes, classes et attributs,
   sans aucun signal visuel ni restriction côté UI, contrairement à la page
@@ -261,6 +266,18 @@ lui, individuellement gardé par `authInfo.isGlobalAdmin`).
   définition via `apiReadMetaClass(nom)` (`GET /api/read/<meta_class>`) et
   préremplit le formulaire ; sinon formulaire vierge (création d'une
   nouvelle meta-classe).
+  **Correctif 2026-12-01 (`plan-mark5.md` action 13)** : l'action 9 avait
+  retiré l'entrée « Tous » de l'arbre meta-classe de `Sidebar.tsx`, seul
+  moyen jusque-là de revenir à un formulaire vierge une fois une
+  meta-classe sélectionnée — `ConfigurationPage` ne recevait d'ailleurs
+  même pas `onSelectMetaClass`/`onSelectClass` en props depuis `App.tsx`.
+  Ces deux props sont désormais transmises, et un bouton **« + Nouvelle
+  meta-classe »** apparaît à côté du champ texte « Meta-classe » : il
+  appelle `onSelectMetaClass(null)`/`onSelectClass(null)` (vide la
+  sélection partagée avec la Sidebar) et réinitialise directement l'état
+  local du formulaire (`metaClassName`, `classDefs`, `expandedClasses`),
+  seul chemin restant pour créer une nouvelle meta-classe depuis une
+  sélection existante.
   `GET /api/read/<meta_class>` renvoie bien `displayname` (§4.1,
   `backend/routes/routes_read.py:111`) : le champ « Displayname » est
   correctement prérempli au rechargement d'une classe existante si un
@@ -1184,8 +1201,24 @@ seulement son emplacement dans la page.
   `multipart/form-data` avec boundary).
 - **Liste des bindings existants** : nom, badges meta-classe/classe cible
   (mêmes classes CSS `badge-meta`/`badge-class` que le reste de l'IHM) et
-  résumé textuel du mapping (`source → cible`, une ligne par paire).
-- **Formulaire création/édition** : nom (texte libre), sélecteur
+  résumé textuel du mapping (`source → cible`, une ligne par paire) —
+  inchangée.
+- **Formulaire création/édition via fenêtre modale** (`plan-mark5.md`
+  action 15, 2026-12-01) : le formulaire (`bindingForm`), qui sert déjà
+  aux deux usages (création, `bindingForm.id == null`, et édition,
+  `bindingForm.id != null`, déclenchée par `startEditBinding`), vivait
+  auparavant toujours affiché en ligne sous la liste — il est désormais
+  déplacé **tel quel** dans une fenêtre modale (même pattern CSS
+  `modal-overlay`/`modal`/`modal-header`/`modal-close`/`modal-footer` que
+  la modale de création d'objet de `NavigationPage.tsx`, pas de nouveau
+  composant générique), ouverte/fermée par le state `bindingModalOpen`.
+  Un bouton « Ajouter » près du titre « Ingestion » ouvre la modale en
+  mode création (`bindingForm` réinitialisé via `emptyBindingForm()`) ;
+  `startEditBinding` ouvre la même modale, préremplie. Fermeture (croix,
+  bouton « Annuler », ou clic sur l'overlay) et sauvegarde réussie
+  réinitialisent `bindingForm` (`emptyBindingForm()`) et ferment la
+  modale.
+- **Champs du formulaire** : nom (texte libre), sélecteur
   meta-classe/classe cible — **même pattern à deux `<select>` en cascade**
   (meta-classe puis classe, la seconde liste filtrée sur la première) que
   la modale de création d'objet de `NavigationPage.tsx`
@@ -1343,7 +1376,17 @@ dans la page.
   l'expiration » (visible seulement si `expires_at` défini, `PUT .../<id>`
   avec `expires_at: null`) et suppression (`✕`, révoque immédiatement côté
   Keycloak).
-- **Formulaire de création** : nom (texte libre), expiration optionnelle
+- **Formulaire de création via fenêtre modale** (`plan-mark5.md` action
+  14, 2026-12-01) : auparavant toujours affiché en ligne sous la liste
+  des tokens, le formulaire (`serviceTokenForm`, `handleCreateServiceToken`)
+  est désormais déplacé **tel quel** dans une fenêtre modale (même pattern
+  CSS `modal-overlay`/`modal`/`modal-header`/`modal-close`/`modal-footer`
+  que §6.17 ci-dessus et la modale de création d'objet de
+  `NavigationPage.tsx`), ouverte par un bouton « Ajouter » près du titre
+  « Tokens de service », pilotée par le state `serviceTokenModalOpen`.
+  Fermeture (croix, bouton « Annuler », ou clic sur l'overlay) ou création
+  réussie réinitialisent `serviceTokenForm` et ferment la modale. Contenu
+  du formulaire inchangé : nom (texte libre), expiration optionnelle
   (`<input type="datetime-local">`, converti en ISO 8601 UTC via
   `Date.toISOString()` avant envoi), sélecteur de rôles (chips). Pas de
   champ dédié pour `client_id` (généré côté backend, `svc-<hex>`, affiché

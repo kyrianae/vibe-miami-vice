@@ -107,6 +107,8 @@ export default function App() {
             <ConfigurationPage
               selectedMetaClass={selectedMetaClass}
               authInfo={authInfo}
+              onSelectMetaClass={setSelectedMetaClass}
+              onSelectClass={setSelectedClass}
             />
           ) : page === 'diagramme' ? (
             <DiagramPage

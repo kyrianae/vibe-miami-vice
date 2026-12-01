@@ -18,6 +18,8 @@ import Tabs, { type TabDefinition } from '../components/Tabs';
 interface ConfigurationPageProps {
   selectedMetaClass: string | null;
   authInfo: AuthInfo;
+  onSelectMetaClass: (metaClass: string | null) => void;
+  onSelectClass: (cls: string | null) => void;
 }
 
 // RBAC multi-tenant (plan.md action 11) : une classe est visible/éditable
@@ -44,7 +46,7 @@ function emptyClass(): ClassDefinition {
   return { class: '', displayname: '', attributes: [emptyAttribute()] };
 }
 
-export default function ConfigurationPage({ selectedMetaClass, authInfo }: ConfigurationPageProps) {
+export default function ConfigurationPage({ selectedMetaClass, authInfo, onSelectMetaClass, onSelectClass }: ConfigurationPageProps) {
   const [metaClassName, setMetaClassName] = useState('');
   const [classDefs, setClassDefs] = useState<ClassDefinition[]>([emptyClass()]);
   const [toasts, setToasts] = useState<{ id: number; type: 'success' | 'error'; text: string; fading: boolean }[]>([]);
@@ -96,6 +98,9 @@ export default function ConfigurationPage({ selectedMetaClass, authInfo }: Confi
   const [serviceTokensSaving, setServiceTokensSaving] = useState(false);
   const emptyServiceTokenForm = () => ({ name: '', roles: [] as string[], expiresAt: '' });
   const [serviceTokenForm, setServiceTokenForm] = useState(emptyServiceTokenForm());
+  // Création via fenêtre modale (plan-mark5.md action 14) : formulaire
+  // inchangé, juste déplacé dans une modale ouverte/fermée par ce state.
+  const [serviceTokenModalOpen, setServiceTokenModalOpen] = useState(false);
   const [serviceTokenReveal, setServiceTokenReveal] = useState<
     { title: string; client_secret?: string; private_key?: string; warning?: string } | null
   >(null);
@@ -145,6 +150,7 @@ export default function ConfigurationPage({ selectedMetaClass, authInfo }: Confi
         private_key: res.private_key,
       });
       setServiceTokenForm(emptyServiceTokenForm());
+      setServiceTokenModalOpen(false);
       reloadServiceTokens();
       addToast('success', `Token de service "${res.name}" créé`);
     } catch (e: unknown) {
@@ -212,6 +218,10 @@ export default function ConfigurationPage({ selectedMetaClass, authInfo }: Confi
     { id: null, name: '', target_meta_class: '', target_class: '', mapping: [{ source_field: '', target_attribute: '' }] }
   );
   const [bindingSaving, setBindingSaving] = useState(false);
+  // Création/édition via fenêtre modale (plan-mark5.md action 15) :
+  // formulaire bindingForm inchangé (création + édition, même état), juste
+  // déplacé dans une modale ouverte/fermée par ce state.
+  const [bindingModalOpen, setBindingModalOpen] = useState(false);
   const [bindingRunResults, setBindingRunResults] = useState<Record<number, { created: number; errors: { row: number; message: string }[] } | 'loading'>>({});
 
   const reloadIngestionBindings = useCallback(() => {
@@ -232,6 +242,12 @@ export default function ConfigurationPage({ selectedMetaClass, authInfo }: Confi
       id: b.id, name: b.name, target_meta_class: b.target_meta_class, target_class: b.target_class,
       mapping: b.mapping.length > 0 ? b.mapping : [{ source_field: '', target_attribute: '' }],
     });
+    setBindingModalOpen(true);
+  };
+
+  const closeBindingModal = () => {
+    setBindingModalOpen(false);
+    setBindingForm(emptyBindingForm());
   };
 
   const updateMappingRow = (idx: number, patch: Partial<FieldMapping>) => {
@@ -280,6 +296,7 @@ export default function ConfigurationPage({ selectedMetaClass, authInfo }: Confi
         addToast('success', `Binding "${name}" créé`);
       }
       setBindingForm(emptyBindingForm());
+      setBindingModalOpen(false);
       reloadIngestionBindings();
     } catch (e: unknown) {
       addToast('error', e instanceof Error ? e.message : 'Erreur');
@@ -292,7 +309,7 @@ export default function ConfigurationPage({ selectedMetaClass, authInfo }: Confi
     try {
       await apiDeleteIngestionBinding(b.id);
       addToast('success', `Binding "${b.name}" supprimé`);
-      if (bindingForm.id === b.id) setBindingForm(emptyBindingForm());
+      if (bindingForm.id === b.id) { setBindingForm(emptyBindingForm()); setBindingModalOpen(false); }
       reloadIngestionBindings();
     } catch (e: unknown) {
       addToast('error', e instanceof Error ? e.message : 'Erreur');
@@ -1085,15 +1102,34 @@ export default function ConfigurationPage({ selectedMetaClass, authInfo }: Confi
                   <>
                     {/* Meta-class name */}
                     <div className="card">
-                      <div className="form-group" style={{ marginBottom: 0 }}>
-                        <label>Meta-classe</label>
-                        <input
-                          type="text"
-                          value={metaClassName}
-                          onChange={(e) => setMetaClassName(e.target.value)}
-                          placeholder="Nom de la meta-classe"
-                          disabled={!!selectedMetaClass}
-                        />
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: 12 }}>
+                        <div className="form-group" style={{ marginBottom: 0, flex: 1 }}>
+                          <label>Meta-classe</label>
+                          <input
+                            type="text"
+                            value={metaClassName}
+                            onChange={(e) => setMetaClassName(e.target.value)}
+                            placeholder="Nom de la meta-classe"
+                            disabled={!!selectedMetaClass}
+                          />
+                        </div>
+                        {/* Correctif régression action 9 (plan-mark5.md action 13) :
+                            seul moyen de revenir à une page blanche pour créer une
+                            nouvelle meta-classe depuis une sélection existante, la
+                            sidebar n'ayant plus d'entrée "Tous" pour ce faire. */}
+                        <button
+                          className="btn btn-secondary"
+                          style={{ fontSize: 12, whiteSpace: 'nowrap' }}
+                          onClick={() => {
+                            onSelectMetaClass(null);
+                            onSelectClass(null);
+                            setMetaClassName('');
+                            setClassDefs([emptyClass()]);
+                            setExpandedClasses(new Set([0]));
+                          }}
+                        >
+                          + Nouvelle meta-classe
+                        </button>
                       </div>
                     </div>
 
@@ -1590,7 +1626,12 @@ export default function ConfigurationPage({ selectedMetaClass, authInfo }: Confi
                     que la carte "Règles de permission" ci-dessus) : gestion de
                     comptes à privilèges = contenu sensible. */}
                   <div className="card">
-                    <h2 style={{ margin: 0, marginBottom: 4 }}>Tokens de service</h2>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
+                      <h2 style={{ margin: 0 }}>Tokens de service</h2>
+                      <button className="btn btn-primary" style={{ fontSize: 12 }}
+                        onClick={() => setServiceTokenModalOpen(true)}
+                      >Ajouter</button>
+                    </div>
                     <p style={{ margin: '0 0 12px', fontSize: 12, color: 'var(--color-text-muted)' }}>
                       Service account Keycloak (client confidentiel, grant <code>client_credentials</code>) géré
                       depuis cette IHM via l'API Admin Keycloak. Une paire de clés RSA dédiée est générée
@@ -1677,45 +1718,57 @@ export default function ConfigurationPage({ selectedMetaClass, authInfo }: Confi
                       </div>
                     )}
 
-                    <div style={{ borderTop: '1px solid var(--color-border)', paddingTop: 12 }}>
-                      <h3 style={{ margin: 0, marginBottom: 8, fontSize: 14 }}>Nouveau token de service</h3>
-                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 8 }}>
-                        <div className="form-group" style={{ marginBottom: 0 }}>
-                          <label style={{ fontSize: 12 }}>Nom</label>
-                          <input type="text" style={smallInput}
-                            value={serviceTokenForm.name}
-                            onChange={(e) => setServiceTokenForm((prev) => ({ ...prev, name: e.target.value }))}
-                            placeholder="ex: export-nightly-job" />
-                        </div>
-                        <div className="form-group" style={{ marginBottom: 0 }}>
-                          <label style={{ fontSize: 12 }}>Expiration <span style={{ color: 'var(--color-text-muted)' }}>(optionnel)</span></label>
-                          <input type="datetime-local" style={smallInput}
-                            value={serviceTokenForm.expiresAt}
-                            onChange={(e) => setServiceTokenForm((prev) => ({ ...prev, expiresAt: e.target.value }))} />
-                        </div>
-                      </div>
-
-                      <div style={{ fontSize: 11, color: 'var(--color-text-muted)', marginBottom: 4 }}>Rôles :</div>
-                      <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginBottom: 12 }}>
-                        {knownServiceRoles.map((r) => (
-                          <button key={r} type="button"
-                            onClick={() => toggleServiceTokenRole(r)}
-                            style={{
-                              fontSize: 11, padding: '2px 8px', borderRadius: 4, cursor: 'pointer',
-                              border: '1px solid var(--color-border)',
-                              background: serviceTokenForm.roles.includes(r) ? 'var(--color-accent)' : 'var(--color-bg)',
-                              color: serviceTokenForm.roles.includes(r) ? '#fff' : 'var(--color-text)',
-                              transition: 'all 0.15s',
-                            }}
-                          >{r}</button>
-                        ))}
-                      </div>
-
-                      <button className="btn btn-primary" onClick={handleCreateServiceToken} disabled={serviceTokensSaving}>
-                        Créer le token de service
-                      </button>
-                    </div>
                   </div>
+
+                  {serviceTokenModalOpen && (
+                    <div className="modal-overlay" onClick={(e) => { if (e.target === e.currentTarget && !serviceTokensSaving) { setServiceTokenModalOpen(false); setServiceTokenForm(emptyServiceTokenForm()); } }}>
+                      <div className="modal">
+                        <div className="modal-header">
+                          <h3>Nouveau token de service</h3>
+                          <button className="modal-close" disabled={serviceTokensSaving} onClick={() => { setServiceTokenModalOpen(false); setServiceTokenForm(emptyServiceTokenForm()); }}>✕</button>
+                        </div>
+
+                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 8 }}>
+                          <div className="form-group" style={{ marginBottom: 0 }}>
+                            <label style={{ fontSize: 12 }}>Nom</label>
+                            <input type="text" style={smallInput}
+                              value={serviceTokenForm.name}
+                              onChange={(e) => setServiceTokenForm((prev) => ({ ...prev, name: e.target.value }))}
+                              placeholder="ex: export-nightly-job" />
+                          </div>
+                          <div className="form-group" style={{ marginBottom: 0 }}>
+                            <label style={{ fontSize: 12 }}>Expiration <span style={{ color: 'var(--color-text-muted)' }}>(optionnel)</span></label>
+                            <input type="datetime-local" style={smallInput}
+                              value={serviceTokenForm.expiresAt}
+                              onChange={(e) => setServiceTokenForm((prev) => ({ ...prev, expiresAt: e.target.value }))} />
+                          </div>
+                        </div>
+
+                        <div style={{ fontSize: 11, color: 'var(--color-text-muted)', marginBottom: 4 }}>Rôles :</div>
+                        <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginBottom: 12 }}>
+                          {knownServiceRoles.map((r) => (
+                            <button key={r} type="button"
+                              onClick={() => toggleServiceTokenRole(r)}
+                              style={{
+                                fontSize: 11, padding: '2px 8px', borderRadius: 4, cursor: 'pointer',
+                                border: '1px solid var(--color-border)',
+                                background: serviceTokenForm.roles.includes(r) ? 'var(--color-accent)' : 'var(--color-bg)',
+                                color: serviceTokenForm.roles.includes(r) ? '#fff' : 'var(--color-text)',
+                                transition: 'all 0.15s',
+                              }}
+                            >{r}</button>
+                          ))}
+                        </div>
+
+                        <div className="modal-footer">
+                          <button className="btn btn-secondary" disabled={serviceTokensSaving} onClick={() => { setServiceTokenModalOpen(false); setServiceTokenForm(emptyServiceTokenForm()); }}>Annuler</button>
+                          <button className="btn btn-primary" onClick={handleCreateServiceToken} disabled={serviceTokensSaving}>
+                            Créer le token de service
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  )}
         </>
       ),
     }] : []),
@@ -1729,7 +1782,12 @@ export default function ConfigurationPage({ selectedMetaClass, authInfo }: Confi
                     des bindings existants + formulaire création/édition + exécution
                     manuelle (upload CSV) par binding. */}
                 <div className="card">
-                  <h2 style={{ margin: 0, marginBottom: 12 }}>Ingestion</h2>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+                    <h2 style={{ margin: 0 }}>Ingestion</h2>
+                    <button className="btn btn-primary" style={{ fontSize: 12 }}
+                      onClick={() => { setBindingForm(emptyBindingForm()); setBindingModalOpen(true); }}
+                    >Ajouter</button>
+                  </div>
 
                   {ingestionBindings.length === 0 ? (
                     <p style={{ color: 'var(--color-text-muted)', fontSize: 13 }}>Aucun binding d'ingestion configuré.</p>
@@ -1789,70 +1847,74 @@ export default function ConfigurationPage({ selectedMetaClass, authInfo }: Confi
                     </div>
                   )}
 
-                  {/* Formulaire création/édition */}
-                  <div style={{ borderTop: '1px solid var(--color-border)', paddingTop: 12 }}>
-                    <h3 style={{ margin: 0, marginBottom: 8, fontSize: 14 }}>
-                      {bindingForm.id != null ? 'Modifier le binding' : 'Nouveau binding'}
-                    </h3>
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12, marginBottom: 12 }}>
-                      <div className="form-group" style={{ marginBottom: 0 }}>
-                        <label style={{ fontSize: 12 }}>Nom</label>
-                        <input type="text" value={bindingForm.name}
-                          onChange={(e) => setBindingForm((prev) => ({ ...prev, name: e.target.value }))}
-                          placeholder="ex: import personnes" style={smallInput} />
-                      </div>
-                      <div className="form-group" style={{ marginBottom: 0 }}>
-                        <label style={{ fontSize: 12 }}>Meta-classe cible</label>
-                        <select value={bindingForm.target_meta_class} style={smallSelect}
-                          onChange={(e) => setBindingForm((prev) => ({ ...prev, target_meta_class: e.target.value, target_class: '' }))}
-                        >
-                          <option value="">-- Sélectionner --</option>
-                          {bindingMetaClassOptions.map((mc) => <option key={mc} value={mc}>{mc}</option>)}
-                        </select>
-                      </div>
-                      <div className="form-group" style={{ marginBottom: 0 }}>
-                        <label style={{ fontSize: 12 }}>Classe cible</label>
-                        <select value={bindingForm.target_class} style={smallSelect}
-                          disabled={!bindingForm.target_meta_class}
-                          onChange={(e) => setBindingForm((prev) => ({ ...prev, target_class: e.target.value }))}
-                        >
-                          <option value="">-- Sélectionner --</option>
-                          {bindingClassOptions.map((c) => <option key={c.class} value={c.class}>{c.class}</option>)}
-                        </select>
-                      </div>
-                    </div>
+                </div>
 
-                    <label style={{ fontSize: 12, display: 'block', marginBottom: 4 }}>
-                      Mapping <span style={{ color: 'var(--color-text-muted)' }}>(colonne CSV source → attribut cible)</span>
-                    </label>
-                    {bindingForm.mapping.map((m, idx) => (
-                      <div key={idx} style={{ display: 'grid', gridTemplateColumns: '1fr 1fr auto', gap: 8, marginBottom: 6 }}>
-                        <input type="text" value={m.source_field}
-                          onChange={(e) => updateMappingRow(idx, { source_field: e.target.value })}
-                          placeholder="colonne CSV (ex: Nom)" style={smallInput} />
-                        <input type="text" value={m.target_attribute}
-                          onChange={(e) => updateMappingRow(idx, { target_attribute: e.target.value })}
-                          placeholder="attribut cible (ex: nom)" style={smallInput} />
-                        <button style={{ ...iconBtn, color: '#ef4444' }} title="Retirer"
-                          disabled={bindingForm.mapping.length <= 1}
-                          onClick={() => removeMappingRow(idx)}
-                        >✕</button>
+                {bindingModalOpen && (
+                  <div className="modal-overlay" onClick={(e) => { if (e.target === e.currentTarget && !bindingSaving) closeBindingModal(); }}>
+                    <div className="modal">
+                      <div className="modal-header">
+                        <h3>{bindingForm.id != null ? 'Modifier le binding' : 'Nouveau binding'}</h3>
+                        <button className="modal-close" disabled={bindingSaving} onClick={closeBindingModal}>✕</button>
                       </div>
-                    ))}
-                    <button onClick={addMappingRow}
-                      style={{ background: 'none', border: 'none', color: 'var(--color-accent)', cursor: 'pointer', fontSize: 12, padding: '4px 0', textDecoration: 'underline' }}
-                    >+ Ajouter une paire</button>
 
-                    <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
-                      <button className="btn btn-primary" onClick={handleSaveBinding} disabled={bindingSaving}>
-                        {bindingForm.id != null ? 'Mettre à jour' : 'Créer'}
-                      </button>
-                      {bindingForm.id != null && (
-                        <button className="btn btn-secondary" onClick={() => setBindingForm(emptyBindingForm())}>Annuler</button>
-                      )}
+                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12, marginBottom: 12 }}>
+                        <div className="form-group" style={{ marginBottom: 0 }}>
+                          <label style={{ fontSize: 12 }}>Nom</label>
+                          <input type="text" value={bindingForm.name}
+                            onChange={(e) => setBindingForm((prev) => ({ ...prev, name: e.target.value }))}
+                            placeholder="ex: import personnes" style={smallInput} />
+                        </div>
+                        <div className="form-group" style={{ marginBottom: 0 }}>
+                          <label style={{ fontSize: 12 }}>Meta-classe cible</label>
+                          <select value={bindingForm.target_meta_class} style={smallSelect}
+                            onChange={(e) => setBindingForm((prev) => ({ ...prev, target_meta_class: e.target.value, target_class: '' }))}
+                          >
+                            <option value="">-- Sélectionner --</option>
+                            {bindingMetaClassOptions.map((mc) => <option key={mc} value={mc}>{mc}</option>)}
+                          </select>
+                        </div>
+                        <div className="form-group" style={{ marginBottom: 0 }}>
+                          <label style={{ fontSize: 12 }}>Classe cible</label>
+                          <select value={bindingForm.target_class} style={smallSelect}
+                            disabled={!bindingForm.target_meta_class}
+                            onChange={(e) => setBindingForm((prev) => ({ ...prev, target_class: e.target.value }))}
+                          >
+                            <option value="">-- Sélectionner --</option>
+                            {bindingClassOptions.map((c) => <option key={c.class} value={c.class}>{c.class}</option>)}
+                          </select>
+                        </div>
+                      </div>
+
+                      <label style={{ fontSize: 12, display: 'block', marginBottom: 4 }}>
+                        Mapping <span style={{ color: 'var(--color-text-muted)' }}>(colonne CSV source → attribut cible)</span>
+                      </label>
+                      {bindingForm.mapping.map((m, idx) => (
+                        <div key={idx} style={{ display: 'grid', gridTemplateColumns: '1fr 1fr auto', gap: 8, marginBottom: 6 }}>
+                          <input type="text" value={m.source_field}
+                            onChange={(e) => updateMappingRow(idx, { source_field: e.target.value })}
+                            placeholder="colonne CSV (ex: Nom)" style={smallInput} />
+                          <input type="text" value={m.target_attribute}
+                            onChange={(e) => updateMappingRow(idx, { target_attribute: e.target.value })}
+                            placeholder="attribut cible (ex: nom)" style={smallInput} />
+                          <button style={{ ...iconBtn, color: '#ef4444' }} title="Retirer"
+                            disabled={bindingForm.mapping.length <= 1}
+                            onClick={() => removeMappingRow(idx)}
+                          >✕</button>
+                        </div>
+                      ))}
+                      <button onClick={addMappingRow}
+                        style={{ background: 'none', border: 'none', color: 'var(--color-accent)', cursor: 'pointer', fontSize: 12, padding: '4px 0', textDecoration: 'underline' }}
+                      >+ Ajouter une paire</button>
+
+                      <div className="modal-footer">
+                        <button className="btn btn-secondary" disabled={bindingSaving} onClick={closeBindingModal}>Annuler</button>
+                        <button className="btn btn-primary" onClick={handleSaveBinding} disabled={bindingSaving}>
+                          {bindingForm.id != null ? 'Mettre à jour' : 'Créer'}
+                        </button>
+                      </div>
                     </div>
                   </div>
-                </div>
+                )}
         </>
       ),
     },

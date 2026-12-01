@@ -703,8 +703,8 @@
   ici documentée — pas de conflit de fichier direct, mais dépendance
   logique : le comportement « plus de Tous » doit être effectivement en
   place avant de concevoir le correctif dessus).
-- **Statut** : 🔷 conçu, prêt à implémenter (en attente de la fin de
-  l'action 9).
+- **Statut** : ✅ fait — implémenté et validé en 2 itérations (correctif
+  race condition fermeture modale en vol appliqué à l'itération 2).
 
 ## 14. [UX] Onglet Token : création via fenêtre modale
 
@@ -731,7 +731,8 @@
   un bouton + un state d'ouverture/fermeture, aucune nouvelle logique
   métier.
 - **Fichiers** : `frontend/src/pages/ConfigurationPage.tsx`.
-- **Statut** : 🔷 conçu, prêt à implémenter.
+- **Statut** : ✅ fait — implémenté et validé en 2 itérations (correctif
+  race condition fermeture modale en vol appliqué à l'itération 2).
 
 ## 15. [UX] Onglet Ingestion : création ET édition via fenêtre modale
 
@@ -767,8 +768,8 @@
   elles (ou regrouper dans un même cycle si elles arrivent proches dans
   le temps, à évaluer selon ce qui est encore ouvert au moment du
   dispatch).
-- **Statut** : 🔷 conçu, prêt à implémenter (en attente des actions
-  12/13/14 sur le même fichier).
+- **Statut** : ✅ fait — implémenté et validé en 2 itérations (correctif
+  race condition fermeture modale en vol appliqué à l'itération 2).
 
 ## 16. [Révision de conception] Sidebar : chips « Layers » indexées sur le switch meta-class/layer
 

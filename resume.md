@@ -18,7 +18,7 @@
 | 10 | Diagramme : agrégation des feuilles puis message si trop d'objets | ✅ fait |
 | 11 | Configuration : nouvel onglet « Général » (période de grâce, réinit définitions, layers par défaut) | ✅ fait |
 | 12 | Liste de tenants (Général) + sélecteur tenant global-admin | ✅ fait |
-| 13 | Configuration Modèle : bouton création meta-classe (corrige régression #9) | 🔷 conçu, prêt à implémenter (#9 fait) |
-| 14 | Onglet Token : création via fenêtre modale | 🔷 conçu, en attente (même fichier que 12/13/15, à grouper) |
-| 15 | Onglet Ingestion : création/édition via fenêtre modale | 🔷 conçu, en attente (même fichier que 12/13/14, à grouper) |
+| 13 | Configuration Modèle : bouton création meta-classe (corrige régression #9) | ✅ fait |
+| 14 | Onglet Token : création via fenêtre modale | ✅ fait |
+| 15 | Onglet Ingestion : création/édition via fenêtre modale | ✅ fait |
 | 16 | Sidebar : chips Layers indexées sur le switch meta-class/layer | 🔷 conçu, prêt à implémenter (pas un bug, révision de conception) |
