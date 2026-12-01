@@ -663,6 +663,33 @@
 - **Statut** : 🔷 conçu, prêt à implémenter (en attente de la fin de
   l'action 9).
 
+## 14. [UX] Onglet Token : création via fenêtre modale
+
+> Demande utilisateur (2026-12-01).
+
+- **Problème** : dans l'onglet « Token » de `ConfigurationPage.tsx`
+  (action 9 de Mark 4), le formulaire « Nouveau token de service »
+  (~ligne 1587) est **toujours affiché en ligne**, directement sous la
+  liste des tokens existants (~ligne 1544) — pas de bouton dédié, pas de
+  fenêtre modale, cohabitation permanente liste + formulaire dans le même
+  bloc.
+- **Correctif (tranché)** : garder la liste des tokens affichée **telle
+  quelle** (aucun changement). Ajouter un bouton **« Ajouter »** ;
+  la création passe désormais par une **fenêtre modale** (même pattern
+  CSS déjà utilisé ailleurs dans l'app — `modal-overlay`/`modal`/
+  `modal-header`/`modal-close`/`modal-footer`, voir `NavigationPage.tsx`
+  ~lignes 1498-1504/1845 — pas de nouveau composant `Modal` générique à
+  créer, réutilisation directe des classes CSS existantes comme c'est
+  déjà fait ailleurs). Le formulaire actuel (`serviceTokenForm`,
+  `handleCreateServiceToken`) est déplacé tel quel dans cette modale,
+  ouverte/fermée par un nouveau state booléen (ex.
+  `serviceTokenModalOpen`).
+- **Effort** : faible — déplacement de JSX existant dans une modale +
+  un bouton + un state d'ouverture/fermeture, aucune nouvelle logique
+  métier.
+- **Fichiers** : `frontend/src/pages/ConfigurationPage.tsx`.
+- **Statut** : 🔷 conçu, prêt à implémenter.
+
 > **Tableau récapitulatif** : voir [`resume.md`](resume.md) à la racine
 > du dépôt — **désormais basculé sur Mark 5** (Mark 4 clos le
 > 2026-12-01, voir sa section "## Clôture de Mark 4").
