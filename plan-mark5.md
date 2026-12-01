@@ -389,6 +389,87 @@
   succès de création reste la confirmation visible), cohérent avec la
   décision de retrait complet (pas de hybride).
 
+## 9. [Refonte UX] Sidebar actuelle : layers en haut, comptages d'objets, unification des rendus
+
+> Demande utilisateur (2026-12-01). **Distinct** de la sidebar dynamique
+> de l'action 3 (scopée à la seule page Affichage, pas encore codée) —
+> ceci modifie la **sidebar existante** (`frontend/src/components/
+> Sidebar.tsx`, 284 lignes), utilisée telle quelle sur Navigation/
+> Configuration/Diagramme.
+
+- **Problème** : le sélecteur de layers est aujourd'hui tout en bas de
+  la sidebar (lignes 238-281), pas de sélection "tous" en un clic, pas
+  de sélection exclusive rapide (isoler un seul layer), deux rendus
+  différents selon la page (chips sur Navigation/Configuration, `<select
+  multiple>` natif sur Diagramme — lignes 242-259 vs 260-281), aucune
+  information de volume (nombre d'objets) nulle part dans l'arbre, et
+  une entrée « Tous » dans l'arbre meta-classe (ligne 155-160, remet
+  `selectedMetaClass`/`selectedClass` à `null`) jugée inutile. En plus,
+  `DiagramPage.tsx` a sa propre barre de filtre redondante en haut de
+  page (chips classes avec compteur d'objets calculé client-side,
+  boutons Tout/Rien, lignes ~690-728).
+- **Correctif (tranché)** — nouvel ordre de haut en bas dans
+  `Sidebar.tsx` :
+  1. **Sélecteur de layers, remonté en haut**, rendu **unifié** (chips
+     partout, y compris Diagramme — remplace le `<select multiple>`
+     natif actuel, tranché pour permettre un double-clic cohérent
+     partout) :
+     - chip **« Tous »** : sélectionne tous les layers disponibles en un
+       clic (en plus du toggle individuel déjà existant).
+     - **double-clic sur un layer** : sélection EXCLUSIVE (seulement
+       celui-là, remplace toute sélection précédente) — différent du
+       simple clic qui continue de toggler ce layer dans la sélection
+       multiple actuelle.
+     - chaque chip affiche le **nombre d'objets** portant ce layer
+       (somme des comptages des classes qui le portent — une classe
+       comptée dans chaque layer qu'elle porte, même convention de
+       doublons acceptés que l'arbre par layer existant).
+  2. **Filtre texte classes** (existant, inchangé dans son mécanisme),
+     repositionné juste après le sélecteur de layers.
+  3. **Arbre « Types d'objets (par meta-class) »** : entrée **« Tous »
+     retirée** ; chaque meta-classe et chaque classe affiche son
+     **nombre d'objets**.
+  4. **Arbre « Types d'objets (par layer) »** : inchangé dans sa logique
+     (classes filtrées par le texte + narrow layer), **comptages
+     ajoutés** par classe (et peut-être par layer en tête de groupe, à
+     préciser à l'implémentation).
+  - **`DiagramPage.tsx`** : barre de filtre propre à la page **retirée**
+    (chips classes + Tout/Rien, ~lignes 690-728) — la Sidebar devient la
+    seule source de filtrage/comptage, y compris sur cette page.
+    **Point de vigilance signalé ici, à valider à l'implémentation** :
+    les chips de `DiagramPage.tsx` permettaient de masquer une classe
+    précise de façon fine (`toggleClass`/`hiddenClasses`, indépendant du
+    regroupement par layer/meta-classe) — à vérifier que ce niveau de
+    granularité n'est pas perdu sans équivalent, ou que c'est un
+    renoncement assumé (feature réellement redondante, pas juste
+    visuellement dupliquée) ; si un doute réel apparaît en revue croisée,
+    le signaler plutôt que trancher seul.
+- **Nouveau backend requis** : aucun endpoint de comptage n'existe
+  aujourd'hui (`apiReadClasses` ne retourne que des définitions de
+  classe, pas des comptages d'objets ; `DiagramPage.tsx` calculait son
+  compteur **client-side** à partir des objets déjà chargés en mémoire
+  pour le graphe — la Sidebar, elle, ne charge jamais tous les objets,
+  sur aucune des 3 pages). Nouvelle route (ex. `GET /api/count/objects`,
+  `backend/routes/routes_read.py` ou nouveau module), comptage groupé
+  par `(meta_class, class)`, **scopé tenant** comme les autres routes de
+  lecture (un compte ne doit pas fuiter le volume d'un tenant auquel
+  l'appelant n'a pas accès). Agrégation par meta-classe et par layer
+  faite côté frontend à partir de ce comptage par classe.
+- **Effort** : élevé — nouvel endpoint backend scopé tenant, unification
+  de deux rendus de layers en un seul composant partagé (double-clic
+  exclusif, chip "Tous"), repositionnement + ajout de comptages dans 2
+  arbres existants, retrait d'une fonctionnalité dans `DiagramPage.tsx`
+  avec un point de vigilance fonctionnel réel à vérifier.
+- **Fichiers** : `backend/routes/routes_read.py` (ou nouveau module,
+  nouvelle route de comptage), `frontend/src/components/Sidebar.tsx`
+  (restructuration + comptages + chips unifiés), `frontend/src/
+  pages/DiagramPage.tsx` (retrait de la barre de filtre propre),
+  `frontend/src/api.ts`/`types.ts` (client + types du nouvel endpoint),
+  `specifications/04-api-backend.md`/`05-frontend.md`.
+- **Statut** : 🔷 conçu, prêt à implémenter (1 point de vigilance
+  fonctionnel signalé ci-dessus à surveiller en revue croisée, pas un
+  point bloquant la conception).
+
 > **Tableau récapitulatif** : voir [`resume.md`](resume.md) à la racine
 > du dépôt — **désormais basculé sur Mark 5** (Mark 4 clos le
 > 2026-12-01, voir sa section "## Clôture de Mark 4").
