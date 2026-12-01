@@ -83,10 +83,16 @@ def get_jwk_client():
 # traitement que /api/config/permission_rules ci-dessous) - 401 systématique
 # sans Bearer token valide, y compris le GET liste (gestion de comptes de
 # service à privilèges = contenu sensible, jamais exposé anonymement).
+#
+# /api/config/known_tenants (plan-mark5.md action 12) : registre des
+# tenants connus, même traitement que /api/config/permission_rules -
+# réservé global-admin strict y compris en lecture, 401 systématique sans
+# token même pour le GET.
 _PROTECTED_PREFIXES = ("/api/write/", "/api/delete/", "/api/ingestion/", "/api/service_tokens")
 _PROTECTED_EXACT_PATHS = (
     "/api/init", "/api/purge",
     "/api/config/purge_grace_period_days", "/api/config/permission_rules",
+    "/api/config/known_tenants",
 )
 
 # Route de lecture ciblée réservée global-admin strict (plan-mark3.md

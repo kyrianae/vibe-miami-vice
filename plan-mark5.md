@@ -642,9 +642,10 @@
   `frontend/src/pages/NavigationPage.tsx` (sélecteur étendu
   global-admin), `frontend/src/api.ts`/`types.ts`,
   `specifications/04-api-backend.md`/`05-frontend.md`.
-- **Statut** : 🔷 conçu, prêt à implémenter (dépend de l'action 11 pour
-  l'emplacement de la section IHM — à séquencer après, même fichier
-  `ConfigurationPage.tsx`).
+- **Statut** : ✅ fait — implémenté en 2 itérations (correction : trim +
+  dédoublonnage serveur dans `set_known_tenants` pour cohérence avec
+  `set_default_layers`). Testé (routes GET/PUT, gating RBAC,
+  persistance) et vérifié globalement.
 
 ## 13. [Nouvelle fonctionnalité + correction] Configuration Modèle : bouton de création de meta-classe
 

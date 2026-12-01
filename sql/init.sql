@@ -93,6 +93,13 @@ INSERT INTO app_config (key, value) VALUES ('default_layers', '["applicatif","in
 -- default_layers ci-dessus).
 INSERT INTO app_config (key, value) VALUES ('permission_rules', '[]');
 
+-- Registre des tenants connus (plan-mark5.md action 12), liste JSON de
+-- strings ; vide par défaut tant qu'un global-admin n'en ajoute pas via
+-- GET/PUT /api/config/known_tenants (onglet Général de
+-- ConfigurationPage.tsx) - réservé strictement global-admin, y compris
+-- en lecture, même traitement que permission_rules ci-dessus.
+INSERT INTO app_config (key, value) VALUES ('known_tenants', '[]');
+
 -- Outil d'ingestion avec binding (plan-mark4.md action 7) : stockage DÉDIÉ,
 -- hors du modèle dynamique (object/attribute/attribute_value/definition) -
 -- un binding n'est pas un objet métier et n'apparaît jamais dans Navigation.

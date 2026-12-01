@@ -251,6 +251,74 @@ def set_permission_rules():
         raise e
 
 
+@admin_bp.route("/api/config/known_tenants", methods=["GET"])
+def get_known_tenants():
+    """Lit le registre des tenants connus (plan-mark5.md action 12).
+    Réservée STRICTEMENT global-admin, y compris en LECTURE (même pattern
+    que `/api/config/permission_rules` ci-dessus, pas `default_layers`) :
+    seul un global-admin consomme ce registre (section Général de
+    ConfigurationPage.tsx + sélecteur tenant à la création d'objet dans
+    NavigationPage.tsx). Chemin protégé par CHEMIN SEUL dans `auth.py`
+    (`_PROTECTED_EXACT_PATHS`) : `401` sans token même pour ce `GET`."""
+    ctx = app.get_auth_context()
+    if not ctx.is_global_admin:
+        abort(403, description="Réservé à global-admin")
+
+    with app.get_db().cursor() as cur:
+        cur.execute("SELECT value FROM app_config WHERE key = 'known_tenants'")
+        row = cur.fetchone()
+    if row is None:
+        abort(500, description="Paramètre 'known_tenants' absent de app_config")
+    return jsonify({"value": json.loads(row[0])})
+
+
+@admin_bp.route("/api/config/known_tenants", methods=["PUT"])
+def set_known_tenants():
+    """Remplace la liste complète des tenants connus (pas de PATCH
+    incrémental, même esprit que `permission_rules`/`default_layers`) -
+    c'est l'IHM d'administration (ConfigurationPage.tsx, onglet Général)
+    qui recompose la liste entière (ajout/suppression) avant chaque appel.
+    Réservée strictement global-admin. Body `{"value": [...]}`, liste de
+    strings non vides (après `.strip()`) - `400` au premier élément
+    invalide, rejet de tout l'appel plutôt qu'un filtrage silencieux ;
+    trim + dédoublonnage côté serveur (même pattern que
+    `set_default_layers` ci-dessus)."""
+    ctx = app.get_auth_context()
+    if not ctx.is_global_admin:
+        abort(403, description="Réservé à global-admin")
+
+    body = request.get_json()
+    if not body or "value" not in body:
+        abort(400, description="Champ 'value' requis")
+
+    raw_value = body["value"]
+    if not isinstance(raw_value, list):
+        abort(400, description=f"'value' doit être une liste de chaînes non vides : {raw_value!r}")
+
+    cleaned = []
+    for item in raw_value:
+        if not isinstance(item, str):
+            abort(400, description=f"'value' doit être une liste de chaînes non vides : {raw_value!r}")
+        trimmed = item.strip()
+        if not trimmed:
+            abort(400, description=f"'value' doit être une liste de chaînes non vides : {raw_value!r}")
+        if trimmed not in cleaned:
+            cleaned.append(trimmed)
+
+    conn = app.get_db()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                "UPDATE app_config SET value = %s WHERE key = 'known_tenants'",
+                (json.dumps(cleaned),)
+            )
+        conn.commit()
+        return jsonify({"status": "ok", "value": cleaned})
+    except Exception as e:
+        conn.rollback()
+        raise e
+
+
 @admin_bp.route("/api/purge", methods=["POST"])
 def purge_objects():
     """Purge physique différée (plan-mark2.md action 6.2).

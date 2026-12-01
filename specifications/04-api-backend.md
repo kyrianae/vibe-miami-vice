@@ -1062,10 +1062,12 @@ sans Bearer token valide, même pour ce `GET`.
   d'administration qui recompose la liste entière (ajout/suppression d'un
   tenant) avant chaque appel. Corps `{"value": [...]}` ; `400` au premier
   élément invalide (rejet de tout l'appel) : chaque tenant doit être une
-  string non vide après `.strip()`. Réponse `200` :
-  `{"status":"ok","value": [...]}`. Pas de création de tenant ailleurs
-  dans l'app (pas de création inline sur le formulaire objet) : ce PUT est
-  le seul point d'entrée pour déclarer un nouveau tenant.
+  string non vide après `.strip()`. Valeur stockée et renvoyée **trimée et
+  dédoublonnée côté serveur** (même pattern que `set_default_layers`), pas
+  la liste brute reçue. Réponse `200` : `{"status":"ok","value": [...]}`
+  (liste nettoyée). Pas de création de tenant ailleurs dans l'app (pas de
+  création inline sur le formulaire objet) : ce PUT est le seul point
+  d'entrée pour déclarer un nouveau tenant.
 
 ## 4.14 Tokens de service Keycloak + chiffrement dédié pour l'export de secret (ajout 2026-11-30, `plan-mark4.md` action 9)
 

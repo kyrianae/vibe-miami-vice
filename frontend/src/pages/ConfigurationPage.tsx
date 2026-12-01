@@ -6,6 +6,7 @@ import {
   apiListIngestionBindings, apiCreateIngestionBinding, apiUpdateIngestionBinding,
   apiDeleteIngestionBinding, apiRunIngestionBinding,
   apiGetPermissionRules, apiSetPermissionRules,
+  apiGetKnownTenants, apiSetKnownTenants,
   apiListServiceTokens, apiCreateServiceToken, apiUpdateServiceTokenExpiration,
   apiDeleteServiceToken, apiRotateServiceToken,
 } from '../api';
@@ -60,6 +61,17 @@ export default function ConfigurationPage({ selectedMetaClass, authInfo }: Confi
   const [defaultLayersStored, setDefaultLayersStored] = useState<string[]>([]);
   const [defaultLayersDraft, setDefaultLayersDraft] = useState<string>('');
   const [defaultLayersSaving, setDefaultLayersSaving] = useState(false);
+
+  // Registre des tenants connus (plan-mark5.md action 12) : réservé
+  // strictement global-admin, y compris en lecture (cf. apiGetKnownTenants)
+  // - gating sur authInfo.isGlobalAdmin au useEffect de chargement, même
+  // esprit que permissionRules ci-dessous (contrairement à defaultLayers,
+  // lecture ouverte). knownTenantsDraft : champ texte d'ajout d'un seul
+  // tenant à la fois, pas de champ comma-separated comme defaultLayers
+  // (ajout/suppression unitaire demandé, pas une liste reconstruite en bloc).
+  const [knownTenants, setKnownTenants] = useState<string[]>([]);
+  const [knownTenantsDraft, setKnownTenantsDraft] = useState<string>('');
+  const [knownTenantsSaving, setKnownTenantsSaving] = useState(false);
 
   // Moteur de permission générique (plan-mark4.md action 5) : réservé
   // strictement global-admin, y compris en lecture (cf. apiGetPermissionRules).
@@ -390,6 +402,46 @@ export default function ConfigurationPage({ selectedMetaClass, authInfo }: Confi
     if (!authInfo.isGlobalAdmin) return;
     apiGetPermissionRules().then((res) => setPermissionRules(res.value)).catch(() => {});
   }, [authInfo.isGlobalAdmin]);
+
+  // Registre des tenants connus (plan-mark5.md action 12) : lecture
+  // réservée global-admin (même raison que permissionRules ci-dessus),
+  // gatée par authInfo.isGlobalAdmin.
+  useEffect(() => {
+    if (!authInfo.isGlobalAdmin) return;
+    apiGetKnownTenants().then((res) => setKnownTenants(res.value)).catch(() => {});
+  }, [authInfo.isGlobalAdmin]);
+
+  const handleAddKnownTenant = async () => {
+    const tenant = knownTenantsDraft.trim();
+    if (!tenant) { addToast('error', 'Nom de tenant requis'); return; }
+    if (knownTenants.includes(tenant)) { addToast('error', 'Ce tenant existe déjà'); return; }
+    const next = [...knownTenants, tenant];
+    setKnownTenantsSaving(true);
+    try {
+      const res = await apiSetKnownTenants(next);
+      setKnownTenants(res.value);
+      setKnownTenantsDraft('');
+      addToast('success', `Tenant ajouté : ${tenant}`);
+    } catch (e: unknown) {
+      addToast('error', e instanceof Error ? e.message : 'Erreur');
+    } finally {
+      setKnownTenantsSaving(false);
+    }
+  };
+
+  const handleRemoveKnownTenant = async (tenant: string) => {
+    const next = knownTenants.filter((t) => t !== tenant);
+    setKnownTenantsSaving(true);
+    try {
+      const res = await apiSetKnownTenants(next);
+      setKnownTenants(res.value);
+      addToast('success', `Tenant supprimé : ${tenant}`);
+    } catch (e: unknown) {
+      addToast('error', e instanceof Error ? e.message : 'Erreur');
+    } finally {
+      setKnownTenantsSaving(false);
+    }
+  };
 
   const resetPermissionRuleForm = () => {
     setEditingRuleIndex(null);
@@ -962,6 +1014,48 @@ export default function ConfigurationPage({ selectedMetaClass, authInfo }: Confi
                           onClick={handleSaveDefaultLayers} disabled={defaultLayersSaving}
                         >
                           Enregistrer
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* Registre des tenants connus (plan-mark5.md action 12) -
+                    global-admin uniquement : seul endroit où un tenant se
+                    crée (pas de création inline sur le formulaire objet,
+                    NavigationPage.tsx ne fait que sélectionner parmi cette
+                    liste). Ajout/suppression unitaire (pas de champ
+                    comma-separated comme defaultLayers ci-dessus). */}
+                {authInfo.isGlobalAdmin && (
+                  <div className="card">
+                    <div className="form-group" style={{ marginBottom: 0 }}>
+                      <label>Tenants connus</label>
+                      {knownTenants.length > 0 && (
+                        <ul style={{ listStyle: 'none', padding: 0, margin: '0 0 8px 0' }}>
+                          {knownTenants.map((tenant) => (
+                            <li key={tenant} style={{ display: 'flex', gap: 8, alignItems: 'center', padding: '2px 0' }}>
+                              <span style={{ flex: 1 }}>{tenant}</span>
+                              <button className="btn btn-secondary" style={{ fontSize: 12 }}
+                                onClick={() => handleRemoveKnownTenant(tenant)} disabled={knownTenantsSaving}
+                              >
+                                Supprimer
+                              </button>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                      <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                        <input
+                          type="text"
+                          value={knownTenantsDraft}
+                          onChange={(e) => setKnownTenantsDraft(e.target.value)}
+                          placeholder="Nom du nouveau tenant"
+                          style={{ flex: 1 }}
+                        />
+                        <button className="btn btn-secondary" style={{ fontSize: 12 }}
+                          onClick={handleAddKnownTenant} disabled={knownTenantsSaving}
+                        >
+                          Ajouter
                         </button>
                       </div>
                     </div>

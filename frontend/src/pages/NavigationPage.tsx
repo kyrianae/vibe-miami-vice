@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback, useRef, useMemo, type MouseEvent } from 'react';
-import { apiReadObjects, apiReadObject, apiWriteObject, apiWriteObjectCreateMultipart, apiWriteAttribute, apiDeleteObject, apiReadClasses, apiWriteObjectFile, apiReadObjectFileBlob, apiListLogos, apiSetObjectFileReference, apiSuggest, apiRevealSecret } from '../api';
+import { apiReadObjects, apiReadObject, apiWriteObject, apiWriteObjectCreateMultipart, apiWriteAttribute, apiDeleteObject, apiReadClasses, apiWriteObjectFile, apiReadObjectFileBlob, apiListLogos, apiSetObjectFileReference, apiSuggest, apiRevealSecret, apiGetKnownTenants } from '../api';
 import type { ObjectSummary, ObjectDetail, ClassInfo, AttributeDefinition, LogoEntry } from '../types';
 import { isFieldVisible, objectDetailToValues } from '../types';
 import type { AuthInfo } from '../auth';
@@ -649,6 +649,12 @@ export default function NavigationPage({ selectedMetaClass, selectedClass, readO
   // auto-tagué côté backend sans action requise ici). Non géré en édition
   // (choix simple assumé pour ce premier passage, cf. rapport worker).
   const [objectTenant, setObjectTenant] = useState('');
+  // Registre des tenants connus (plan-mark5.md action 12) : source des
+  // options du sélecteur tenant pour un global-admin (authInfo.tenants
+  // reste la source pour un tenant-admin, inchangé ci-dessus) - lecture
+  // seule ici, gatée sur authInfo.isGlobalAdmin (évite un appel inutile
+  // pour un tenant-admin, qui recevrait de toute façon un 403).
+  const [knownTenants, setKnownTenants] = useState<string[]>([]);
   const [jointValues, setJointValues] = useState<Record<string, number[]>>({});
   const [candidateLabels, setCandidateLabels] = useState<Record<number, string>>({});
 
@@ -675,6 +681,14 @@ export default function NavigationPage({ selectedMetaClass, selectedClass, readO
     loadObjects();
     apiReadClasses().then(setClasses).catch(() => {});
   }, [loadObjects]);
+
+  // Registre des tenants connus (plan-mark5.md action 12) : gating strict
+  // sur isGlobalAdmin, cohérent avec le registre strictement global-admin
+  // côté backend (évite un appel voué à un 403 pour tout autre rôle).
+  useEffect(() => {
+    if (!authInfo.isGlobalAdmin) return;
+    apiGetKnownTenants().then((res) => setKnownTenants(res.value)).catch(() => {});
+  }, [authInfo.isGlobalAdmin]);
 
   // Quand la sélection sidebar change
   useEffect(() => {
@@ -1077,7 +1091,7 @@ export default function NavigationPage({ selectedMetaClass, selectedClass, readO
           class: newClass,
           attributes,
         };
-        if (authInfo.isTenantAdmin && authInfo.tenants.length > 1 && objectTenant) metadata.tenants = [objectTenant];
+        if (objectTenant && (authInfo.isGlobalAdmin || (authInfo.isTenantAdmin && authInfo.tenants.length > 1))) metadata.tenants = [objectTenant];
         const files: Record<string, File> = {};
         for (const [attrName, file] of fileEntries) files[attrName] = file;
         const res = await apiWriteObjectCreateMultipart(metadata, files);
@@ -1090,7 +1104,7 @@ export default function NavigationPage({ selectedMetaClass, selectedClass, readO
           attributes,
         };
         if (editingObjectId) payload.id = editingObjectId;
-        else if (authInfo.isTenantAdmin && authInfo.tenants.length > 1 && objectTenant) payload.tenants = [objectTenant];
+        else if (objectTenant && (authInfo.isGlobalAdmin || (authInfo.isTenantAdmin && authInfo.tenants.length > 1))) payload.tenants = [objectTenant];
 
         const res = await apiWriteObject(payload as { meta_class: string; class: string; attributes: Record<string, unknown> });
         objectId = editingObjectId || res.id;
@@ -1831,13 +1845,18 @@ export default function NavigationPage({ selectedMetaClass, selectedClass, readO
                 tenant est auto-tagué côté backend sans rien à faire ici
                 (cas simple visé par la conception) ; ce sélecteur ne
                 s'affiche que pour le cas secondaire multi-tenant, en
-                création uniquement. */}
-            {!editingObjectId && authInfo.isTenantAdmin && authInfo.tenants.length > 1 && (
+                création uniquement. Étendu au global-admin (plan-mark5.md
+                action 12) : options tirées du registre known_tenants
+                (pas authInfo.tenants, qui reste la source pour un
+                tenant-admin, comportement inchangé pour ce rôle) - scope
+                limité à la création comme le comportement tenant-admin
+                ci-dessus, pas d'extension à l'édition. */}
+            {!editingObjectId && (authInfo.isGlobalAdmin || (authInfo.isTenantAdmin && authInfo.tenants.length > 1)) && (
               <div className="form-group">
                 <label>Tenant</label>
                 <select value={objectTenant} onChange={(e) => setObjectTenant(e.target.value)}>
                   <option value="">-- Sélectionner --</option>
-                  {authInfo.tenants.map((t) => <option key={t} value={t}>{t}</option>)}
+                  {(authInfo.isGlobalAdmin ? knownTenants : authInfo.tenants).map((t) => <option key={t} value={t}>{t}</option>)}
                 </select>
               </div>
             )}

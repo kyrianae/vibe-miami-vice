@@ -201,6 +201,20 @@ dépliables par groupe.
   sections de mutation (§6.11).
 - Notifications « toast » (succès/erreur) en haut à droite, auto-disparition
   après 5 s avec animation de fondu.
+- **Sélecteur de tenant à la création d'objet** (RBAC multi-tenant,
+  `backend/auth/rbac.py`) : dans la modale de création (pas affiché en
+  édition), un `<select>` « Tenant » apparaît pour un tenant-admin ayant
+  plusieurs tenants (`authInfo.tenants.length > 1`, options =
+  `authInfo.tenants`) — un tenant-admin à un seul tenant est auto-tagué
+  côté backend sans rien à faire ici. **Ajout 2026-12-01 (`plan-mark5.md`
+  action 12)** : le sélecteur s'affiche aussi pour un global-admin, qui
+  n'en avait aucun jusqu'ici ; pour ce rôle, les options viennent du
+  registre `app_config.known_tenants` (`apiGetKnownTenants`, chargé via
+  `useEffect` gaté sur `authInfo.isGlobalAdmin`, §4.13 de
+  [04-api-backend.md](04-api-backend.md)) et non de `authInfo.tenants`
+  (reste la source pour un tenant-admin, comportement inchangé pour ce
+  rôle). Scope limité à la création dans les deux cas — pas d'extension à
+  l'édition d'un objet existant.
 
 ## 6.3 Page Configuration (`pages/ConfigurationPage.tsx`)
 
@@ -359,6 +373,41 @@ Graphe interactif (bibliothèque **ECharts**, composant `series: graph` ou
   - Rendu visuel distinct : trait pointillé (`lineStyle: { type: 'dashed'
     }`), sans label d'attribut (contrairement à un lien direct, qui
     affiche le nom de l'attribut de jointure).
+- **Garde-fous de volume sur le graphe final** (`plan-mark5.md` action 10,
+  après les 2 passes ci-dessus) — sur une sélection ramenant beaucoup
+  d'objets, le graphe devenait illisible/lent sans aucune limite :
+  - **Agrégation des feuilles** : une feuille = nœud de degré 1 dans le
+    graphe final (liens directs et reconstitués confondus, un lien compte
+    pour ses deux extrémités). Pour chaque lien où une extrémité est de
+    degré 1 et l'autre de degré > 1, l'extrémité de degré 1 est une feuille
+    de l'autre (son « parent ») — cas dégénéré d'une paire isolée (les deux
+    extrémités de degré 1) volontairement exclu, pas de parent plus connecté
+    à désigner. Les feuilles sont groupées par parent ; un groupe atteignant
+    `MIN_LEAVES_TO_AGGREGATE` (= 3, compromis arbitraire comme les seuils
+    ci-dessus — en dessous, remplacer 1-2 feuilles par un nœud de synthèse
+    n'apporte pas de gain réel) voit ses nœuds/liens retirés et remplacés
+    par un unique nœud de synthèse neutre (id `__agg__<parentId>`, label
+    « +N objets », sans couleur de classe) relié au parent par un lien
+    pointillé distinct (`lineStyle: { type: 'dotted' }`) des liens directs
+    (plein) et reconstitués (tireté).
+  - **Nœud de synthèse cliquable** : un clic (event `chart.on('click', ...)`)
+    sur un nœud dont l'id commence par `__agg__` bascule son parent dans
+    l'état React `expandedAggregateParents: Set<string>` — tant qu'un
+    parent y figure, l'agrégation est sautée pour lui au prochain calcul de
+    `graphData`, ses feuilles réapparaissent individuellement (re-clic pour
+    ré-agréger).
+  - **Message bloquant** : si, après agrégation, le nombre total de nœuds
+    dépasse encore `MAX_NODES_AFTER_AGGREGATION` (= 150, choix arbitraire
+    faute de jeu de test réel — ordre de grandeur de référence : une
+    meta-classe comme organisation/cmdb pèse déjà ~75 objets à elle seule
+    dans les jeux de démo de ce dépôt), `graphData` ne renvoie pas de
+    données exploitables par ECharts (`nodes`/`links` vides) mais un flag
+    `tooMany: true` + le compte de nœuds obtenu (`nodeCount`). Le JSX
+    n'affiche alors ni le conteneur du chart ni la ligne de stats, mais un
+    message invitant explicitement à affiner la sélection via la Sidebar
+    (classe CSS `.diagram-too-many`, `styles.css`). L'effet d'initialisation/
+    MAJ du chart ECharts dispose explicitement l'instance existante dans ce
+    cas (`chartInstance.current.dispose()`), le conteneur n'étant plus monté.
 
 ## 6.5 Thèmes
 
