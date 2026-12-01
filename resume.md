@@ -14,4 +14,5 @@
 | 6 | ConfigurationPage.tsx : restructuration en onglets | 🔶 conçu, en cours d'implémentation |
 | 7 | Monitoring applicatif (onglet Configuration, widgets custom) | 🔷 conçu, dépend de l'action 5, contenu widgets encore ouvert |
 | 8 | Retrait de l'auto-expand NavigationPage.tsx (groupes repliés par défaut) | ✅ fait |
-| 9 | Sidebar actuelle : layers en haut, comptages d'objets, unification | 🔷 conçu, prêt à implémenter |
+| 9 | Sidebar actuelle : layers en haut, comptages d'objets, unification | 🔶 conçu, en cours d'implémentation |
+| 10 | Diagramme : agrégation des feuilles puis message si trop d'objets | 🔷 conçu, en attente (conflit fichier avec #9, dispatch après) |

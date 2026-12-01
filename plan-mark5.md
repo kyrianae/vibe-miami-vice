@@ -470,6 +470,55 @@
   fonctionnel signalé ci-dessus à surveiller en revue croisée, pas un
   point bloquant la conception).
 
+## 10. [Garde-fou / UX] Diagramme : trop d'objets à afficher — agrégation des feuilles puis message si besoin
+
+> Demande utilisateur (2026-12-01). Démarche interactive : approche
+> tranchée = **agrégation d'abord, message bloquant seulement si ça ne
+> suffit pas** (pas l'un OU l'autre comme proposé initialement, les deux
+> combinés en cascade).
+
+- **Problème** : `DiagramPage.tsx` construit aujourd'hui le graphe
+  filtré **en une seule passe complète** (`graphData`, `useMemo`, pas de
+  garde-fou de volume) — sur une sélection ramenant beaucoup d'objets,
+  le rendu ECharts devient illisible (nœuds superposés) voire lent,
+  sans aucun signal à l'utilisateur ni mécanisme de simplification.
+- **Correctif (tranché)** :
+  1. **Agrégation des objets feuilles** : un objet **feuille** = un
+     objet ne portant **aucun autre lien** que celui qui le relie à son
+     parent dans le graphe affiché (degré 1, confirmé en démarche
+     interactive). Les feuilles rattachées au même nœud parent sont
+     regroupées en **un seul nœud de synthèse** (ex. libellé
+     « +N objets ») au lieu d'un nœud par feuille — réduit le volume de
+     nœuds réellement rendus sans perdre l'information de structure
+     globale.
+  2. **Message bloquant seulement si l'agrégation ne suffit pas** : si
+     le nombre de nœuds **après agrégation** dépasse encore un seuil, ne
+     pas rendre le graphe du tout — afficher un message explicite
+     (« trop d'objets à afficher, affinez votre sélection ») invitant à
+     filtrer via la Sidebar (actions 3/9) plutôt qu'un rendu illisible
+     ou une page qui rame.
+- **À affiner à l'implémentation** (pas encore précisé) :
+  - Valeur exacte du/des seuil(s) (avant tentative d'agrégation si
+    agrégation seule systématique, et seuil final après agrégation pour
+    le message bloquant) — pas de nombre arbitraire figé ici sans test
+    réel sur un volume représentatif (ex. réutiliser la meta-classe
+    `organisation`/`cmdb` déjà citée à l'action 8 de Mark 4 comme ordre
+    de grandeur de référence).
+  - Le nœud de synthèse est-il cliquable pour ré-afficher les feuilles
+    individuelles à la demande, ou reste-t-il un simple indicateur
+    visuel sans interaction ? Pas demandé explicitement, à évaluer à
+    l'implémentation (valeur ajoutée probable, mais pas un prérequis).
+- **Effort** : moyen — nouvelle logique d'agrégation dans `graphData`
+  (identifier les feuilles, regrouper par parent), nouveau seuil +
+  branche de rendu "message bloquant" conditionnelle.
+- **Fichiers** : `frontend/src/pages/DiagramPage.tsx`.
+- **Attention conflit de fichier** : `DiagramPage.tsx` est aussi modifié
+  par l'action 9 (retrait de sa barre de filtre propre) — ne pas
+  dispatcher les workers des actions 9 et 10 en parallèle sur ce même
+  fichier ; séquencer (10 après 9).
+- **Statut** : 🔷 conçu, prêt à implémenter (en attente de la fin de
+  l'action 9, conflit de fichier ci-dessus).
+
 > **Tableau récapitulatif** : voir [`resume.md`](resume.md) à la racine
 > du dépôt — **désormais basculé sur Mark 5** (Mark 4 clos le
 > 2026-12-01, voir sa section "## Clôture de Mark 4").
