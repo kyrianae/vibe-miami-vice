@@ -19,4 +19,5 @@
 | 11 | Configuration : nouvel onglet « Général » (période de grâce, réinit définitions, layers par défaut) | ✅ fait |
 | 12 | Liste de tenants (Général) + sélecteur tenant global-admin | 🔶 conçu, en cours d'implémentation |
 | 13 | Configuration Modèle : bouton création meta-classe (corrige régression #9) | 🔷 conçu, en attente (fin de l'action 9) |
-| 14 | Onglet Token : création via fenêtre modale | 🔷 conçu, en attente (conflit fichier avec #12/#13, dispatch après) |
+| 14 | Onglet Token : création via fenêtre modale | 🔷 conçu, en attente (même fichier que 12/13/15, à grouper) |
+| 15 | Onglet Ingestion : création/édition via fenêtre modale | 🔷 conçu, en attente (même fichier que 12/13/14, à grouper) |

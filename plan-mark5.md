@@ -690,6 +690,43 @@
 - **Fichiers** : `frontend/src/pages/ConfigurationPage.tsx`.
 - **Statut** : 🔷 conçu, prêt à implémenter.
 
+## 15. [UX] Onglet Ingestion : création ET édition via fenêtre modale
+
+> Demande utilisateur (2026-12-01) — « idem [action 14] » appliqué à
+> l'onglet Ingestion.
+
+- **Problème** : même pattern que l'action 14, mais ici le formulaire
+  inline (`bindingForm`, ~ligne 1701) sert **déjà aux deux usages** —
+  création (`bindingForm.id == null`, libellé « Nouveau binding ») ET
+  édition (`bindingForm.id != null`, libellé « Modifier le binding »,
+  déclenché par `startEditBinding`) — toujours affiché en ligne sous la
+  liste des bindings, jamais en modale.
+- **Correctif (tranché)** : garder la liste des bindings affichée
+  **telle quelle**. Le formulaire (création ET édition, les deux
+  chemins) passe dans une **fenêtre modale** (même pattern CSS que
+  l'action 14/`NavigationPage.tsx` — pas de nouveau composant
+  générique) :
+  - Un bouton **« Ajouter »** ouvre la modale en mode création
+    (`bindingForm` vide).
+  - Cliquer « éditer » sur un binding existant (`startEditBinding`)
+    ouvre la **même** modale, pré-remplie (comportement actuel
+    `bindingForm.id != null` conservé tel quel à l'intérieur de la
+    modale).
+  - Nouveau state d'ouverture/fermeture (ex. `bindingModalOpen`),
+    fermeture réinitialise `bindingForm` (`emptyBindingForm()`, déjà
+    existant) comme le fait probablement déjà l'annulation actuelle.
+- **Effort** : faible — déplacement de JSX existant dans une modale +
+  bouton + state, aucune nouvelle logique métier (create/update déjà
+  unifiés dans le même formulaire).
+- **Fichiers** : `frontend/src/pages/ConfigurationPage.tsx`.
+- **Attention conflit de fichier** : même fichier que les actions
+  12/13/14, déjà en file d'attente sur ce fichier — séquencer après
+  elles (ou regrouper dans un même cycle si elles arrivent proches dans
+  le temps, à évaluer selon ce qui est encore ouvert au moment du
+  dispatch).
+- **Statut** : 🔷 conçu, prêt à implémenter (en attente des actions
+  12/13/14 sur le même fichier).
+
 > **Tableau récapitulatif** : voir [`resume.md`](resume.md) à la racine
 > du dépôt — **désormais basculé sur Mark 5** (Mark 4 clos le
 > 2026-12-01, voir sa section "## Clôture de Mark 4").
