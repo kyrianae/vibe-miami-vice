@@ -180,6 +180,23 @@ docker compose -f docker-compose.monitoring.yml up -d
 - **Prometheus** - http://localhost:9090
 - **Grafana** - http://localhost:3002 (accès anonyme Viewer activé)
 
+#### Métriques natives Claude Code (OpenTelemetry)
+
+Le service `otel-collector` (`docker-compose.monitoring.yml`) reçoit les métriques OTLP natives émises par le process `claude` lui-même (CLI, tourne sur l'hôte) et les réexpose au format Prometheus - complémentaire à `claude-agent-exporter` (celui-ci reste nécessaire : aucun attribut natif Claude Code ne distingue un sous-agent worker/testeur/pessimiste/candide/orchestrateur/testeur-global, et aucune métrique native n'indique une activité instantanée en temps réel, uniquement des métriques cumulées).
+
+Pour activer l'émission OTLP, positionner les variables d'environnement suivantes côté **hôte** (shell profile ou équivalent de l'utilisateur - **pas** dans un fichier du dépôt, c'est une config opérateur) :
+
+```bash
+export CLAUDE_CODE_ENABLE_TELEMETRY=1
+export OTEL_METRICS_EXPORTER=otlp
+export OTEL_EXPORTER_OTLP_PROTOCOL=grpc
+export OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4317
+```
+
+Métriques exposées côté Grafana (dashboard `claude-agents-perso.json`) : sessions, tokens, coût, temps actif (`claude_code.session.count`, `claude_code.token.usage`, `claude_code.cost.usage`, `claude_code.active_time.total`).
+
+**Point non documenté officiellement par Anthropic, à observer empiriquement** : le comportement de ces métriques pour des sous-agents lancés en arrière-plan (héritage ou non des variables d'environnement du process parent) n'est pas garanti - ne pas supposer que ça fonctionne tel quel sans vérification.
+
 ### Charger les définitions de modèle en base
 
 Au premier démarrage (ou après modification des fichiers `model/*.json`) :

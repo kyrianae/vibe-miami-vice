@@ -215,6 +215,41 @@ pas d'API externe pour ça) : une fenêtre de fraîcheur basée sur le mtime du
 transcript, donc approximative mais suffisante pour un suivi visuel
 d'activité de l'équipe d'agents sur ce projet.
 
+> Ajouté 2026-12-01, `plan-mark5.md` action 18.
+
+- **`otel-collector`** (image `otel/opentelemetry-collector-contrib`,
+  port OTLP gRPC `4317` exposé côté hôte en loopback uniquement,
+  `127.0.0.1:4317:4317` — seul le process `claude` local en a besoin) :
+  reçoit les métriques OTLP
+  natives émises par le process `claude` lui-même (CLI, tourne sur
+  l'hôte, pas dans le réseau docker-compose - variables
+  `CLAUDE_CODE_ENABLE_TELEMETRY=1`/`OTEL_*` à positionner côté opérateur,
+  voir README.md, impossible à automatiser depuis le dépôt), et les
+  réexpose au format Prometheus (exporter `prometheus`, port interne
+  `8889`, scrapé par `prometheus` via un nouveau job
+  `prometheus/prometheus.yml`, pas de port hôte nécessaire). Config du
+  collector : `monitoring/otel-collector-config.yml` (receiver `otlp`
+  grpc → exporter `prometheus`), monté en volume lecture seule.
+  **Complémentaire, pas un remplacement** de `claude-agent-exporter`
+  ci-dessus : aucun attribut natif Claude Code ne distingue un sous-agent
+  worker/testeur/pessimiste/candide/orchestrateur/testeur-global, et
+  aucune métrique native n'indique une activité instantanée en temps réel
+  - uniquement des métriques cumulées (sessions, tokens, coût, temps
+  actif) après coup. Dashboard Grafana (`claude-agents-perso.json`) :
+  4 nouveaux panels stat (`claude_code.session.count`,
+  `claude_code.token.usage`, `claude_code.cost.usage`,
+  `claude_code.active_time.total`), à côté du panel d'activité par
+  sous-agent existant, pas fusionnés (signaux de nature différente).
+  **Point non documenté officiellement par Anthropic, à observer
+  empiriquement** : comportement de ces métriques pour des sous-agents
+  lancés en arrière-plan (héritage ou non des variables d'environnement
+  du process parent) ; **noms d'attributs/labels Prometheus exacts des
+  métriques exportées également non vérifiés empiriquement** (exprs des
+  panels construits par convention OTel→Prometheus usuelle, ex.
+  `claude_code_session_count_total`, à ajuster si l'exposition réelle
+  diffère une fois le collector en place et des métriques réellement
+  reçues).
+
 ## 7. LDAP (désactivé)
 
 `docker-compose.yml` définit deux services **entièrement commentés** :

@@ -498,6 +498,266 @@
       ],
       "title": "Débit de tokens générés (tokens/s, rate 5m) par agent",
       "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 5,
+        "w": 6,
+        "x": 0,
+        "y": 25
+      },
+      "id": 7,
+      "description": "Nom de métrique Prometheus deviné par convention OTel→Prometheus (claude_code.session.count → claude_code_session_count_total), jamais vérifié empiriquement. Si \"No data\" : vérifier le nom réel exposé sur http://localhost:8889/metrics (via le collector) et ajuster l'expr si besoin.",
+      "options": {
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "percentChangeColorMode": "standard",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "showPercentChange": false,
+        "textMode": "auto",
+        "wideLayout": true
+      },
+      "pluginVersion": "11.3.1",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum(claude_code_session_count_total)",
+          "instant": true,
+          "legendFormat": "sessions",
+          "refId": "A"
+        }
+      ],
+      "title": "Sessions Claude Code (natif OTLP, cumulé)",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 5,
+        "w": 6,
+        "x": 6,
+        "y": 25
+      },
+      "id": 8,
+      "description": "Nom de métrique Prometheus deviné par convention OTel→Prometheus (claude_code.token.usage → claude_code_token_usage_total), jamais vérifié empiriquement. Si \"No data\" : vérifier le nom réel exposé sur http://localhost:8889/metrics (via le collector) et ajuster l'expr si besoin.",
+      "options": {
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "percentChangeColorMode": "standard",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "showPercentChange": false,
+        "textMode": "auto",
+        "wideLayout": true
+      },
+      "pluginVersion": "11.3.1",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum(claude_code_token_usage_total)",
+          "instant": true,
+          "legendFormat": "tokens",
+          "refId": "A"
+        }
+      ],
+      "title": "Tokens Claude Code (natif OTLP, cumulé)",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          },
+          "unit": "currencyUSD"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 5,
+        "w": 6,
+        "x": 12,
+        "y": 25
+      },
+      "id": 9,
+      "description": "Nom de métrique Prometheus deviné par convention OTel→Prometheus (claude_code.cost.usage → claude_code_cost_usage_total), jamais vérifié empiriquement. Si \"No data\" : vérifier le nom réel exposé sur http://localhost:8889/metrics (via le collector) et ajuster l'expr si besoin.",
+      "options": {
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "percentChangeColorMode": "standard",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "showPercentChange": false,
+        "textMode": "auto",
+        "wideLayout": true
+      },
+      "pluginVersion": "11.3.1",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum(claude_code_cost_usage_total)",
+          "instant": true,
+          "legendFormat": "coût",
+          "refId": "A"
+        }
+      ],
+      "title": "Coût Claude Code (natif OTLP, cumulé, USD)",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          },
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 5,
+        "w": 6,
+        "x": 18,
+        "y": 25
+      },
+      "id": 10,
+      "description": "Nom de métrique Prometheus deviné par convention OTel→Prometheus (claude_code.active_time.total → claude_code_active_time_total), jamais vérifié empiriquement. Si \"No data\" : vérifier le nom réel exposé sur http://localhost:8889/metrics (via le collector) et ajuster l'expr si besoin.",
+      "options": {
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "percentChangeColorMode": "standard",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "showPercentChange": false,
+        "textMode": "auto",
+        "wideLayout": true
+      },
+      "pluginVersion": "11.3.1",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum(claude_code_active_time_total)",
+          "instant": true,
+          "legendFormat": "temps actif",
+          "refId": "A"
+        }
+      ],
+      "title": "Temps actif Claude Code (natif OTLP, cumulé)",
+      "type": "stat"
     }
   ],
   "preload": false,
@@ -515,6 +775,6 @@
   "timezone": "browser",
   "title": "Claude Agents Activity Perso Copy",
   "uid": "fg5i5otexjcowd",
-  "version": 4,
+  "version": 5,
   "weekStart": ""
 }

@@ -58,6 +58,25 @@ services:
     depends_on:
       - prometheus
 
+  # OpenTelemetry Collector (action 18, plan-mark5.md) : reçoit les
+  # métriques OTLP natives émises par le process `claude` lui-même
+  # (CLI, tourne sur l'hôte, variables CLAUDE_CODE_ENABLE_TELEMETRY=1 +
+  # OTEL_* côté opérateur, voir README.md) — sessions, tokens, coût,
+  # temps actif. Complémentaire à `claude-agent-exporter` ci-dessous (pas
+  # un remplacement : aucun attribut natif ne distingue un sous-agent
+  # worker/testeur/pessimiste/..., et aucune métrique native n'indique
+  # une activité instantanée en temps réel). Receiver OTLP gRPC exposé
+  # côté hôte (le process `claude` n'est pas dans le réseau
+  # docker-compose) ; réexporte au format Prometheus sur le port interne
+  # 8889 (scrapé par `prometheus`, pas de port hôte nécessaire pour celui-ci).
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.113.0
+    command: ["--config=/etc/otel-collector-config.yml"]
+    ports:
+      - "127.0.0.1:4317:4317"
+    volumes:
+      - ./monitoring/otel-collector-config.yml:/etc/otel-collector-config.yml:ro
+
   # Métrique `claude_agent{agent="..."} 0|1` par type d'agent Claude Code
   # (worker/testeur/pessimiste/candide/orchestrateur/testeur-global),
   # exposée via le textfile collector de node-exporter ci-dessus. Signal

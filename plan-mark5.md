@@ -1123,8 +1123,26 @@
   otel-collector-config.yml` (nouveau), `prometheus/prometheus.yml`,
   `grafana/dashboards/claude-agents-perso.json`, `README.md`
   (documentation des variables d'environnement hôte).
-- **Statut** : 🔷 conçu, prêt à implémenter (1 point à vérifier
-  empiriquement signalé ci-dessus, pas bloquant pour démarrer).
+- **Statut** : ✅ fait — implémenté en 1 itération de correction (bind
+  OTLP gRPC restreint à `127.0.0.1:4317` au lieu de `0.0.0.0:4317`,
+  description d'incertitude ajoutée sur les 4 panels Grafana natifs).
+  Validé par testeur (syntaxe + démarrage réel du collector + scrape
+  Prometheus OK) et testeur-global (stack monitoring complète + stack
+  applicative principale indemnes).
+  Incident à noter : testeur-global a exécuté un `docker compose down`
+  trop large sur la stack monitoring pendant sa vérification (au lieu
+  de n'arrêter que les conteneurs qu'il avait lui-même démarrés),
+  redémarrant ensuite tout correctement — aucune perte de données
+  (volumes nommés `grafana-data`/`claude-agent-metrics` intacts, pas de
+  volume pour les données Prometheus donc perte de l'historique de
+  métriques dev éphémère sans conséquence), stack applicative jamais
+  touchée ; à garder en tête pour qu'un futur testeur-global limite le
+  périmètre d'arrêt/redémarrage à ce qu'il démarre lui-même.
+  Point resté non vérifié empiriquement (assumé dès la conception) :
+  noms exacts de métriques Prometheus exposées par les métriques
+  natives Claude Code (devinées par convention OTel→Prometheus), et
+  comportement de ces métriques pour des sous-agents en arrière-plan —
+  à observer une fois un vrai process `claude` connecté.
 
 ## 19. [Dette technique / organisation] Consolider tout ce qui a trait au compose monitoring dans `monitoring-stack/`
 
