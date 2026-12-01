@@ -15,9 +15,10 @@
 | 7 | Monitoring applicatif (onglet Configuration, widgets custom) | 🔷 conçu, dépend de l'action 5, contenu widgets encore ouvert |
 | 8 | Retrait de l'auto-expand NavigationPage.tsx (groupes repliés par défaut) | ✅ fait |
 | 9 | Sidebar actuelle : layers en haut, comptages d'objets, unification | ✅ fait |
-| 10 | Diagramme : agrégation des feuilles puis message si trop d'objets | 🔷 conçu, en attente (conflit fichier avec #9, dispatch après) |
+| 10 | Diagramme : agrégation des feuilles puis message si trop d'objets | 🔶 conçu, en cours d'implémentation |
 | 11 | Configuration : nouvel onglet « Général » (période de grâce, réinit définitions, layers par défaut) | ✅ fait |
 | 12 | Liste de tenants (Général) + sélecteur tenant global-admin | 🔶 conçu, en cours d'implémentation |
-| 13 | Configuration Modèle : bouton création meta-classe (corrige régression #9) | 🔷 conçu, en attente (fin de l'action 9) |
+| 13 | Configuration Modèle : bouton création meta-classe (corrige régression #9) | 🔷 conçu, prêt à implémenter (#9 fait) |
 | 14 | Onglet Token : création via fenêtre modale | 🔷 conçu, en attente (même fichier que 12/13/15, à grouper) |
 | 15 | Onglet Ingestion : création/édition via fenêtre modale | 🔷 conçu, en attente (même fichier que 12/13/14, à grouper) |
+| 16 | Bug Sidebar : choix de layer n'apparaît qu'en mode layer | 🔶 à investiguer, dispatché |

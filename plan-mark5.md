@@ -754,6 +754,37 @@
 - **Statut** : 🔷 conçu, prêt à implémenter (en attente des actions
   12/13/14 sur le même fichier).
 
+## 16. [Bug] Sidebar : le choix de layer n'apparaît que lorsque le mode « layer » est sélectionné
+
+> Signalé par l'utilisateur (2026-12-01) juste après la clôture de
+> l'action 9. Lecture statique du code (`Sidebar.tsx` après commit
+> `6867880`) n'a **pas permis de confirmer la cause exacte** : la section
+> « Layers » (chips de filtre, ~lignes 240-270) n'est conditionnée QUE
+> par `availableLayers.length > 0`, pas par `treeMode` — en théorie elle
+> devrait déjà s'afficher quel que soit le mode actif (meta/layer), ce
+> qui est d'ailleurs le comportement voulu documenté dans le commentaire
+> du switch (~ligne 67-72 : « Indépendant du filtre layers (chips) »).
+- **Problème (tel que rapporté)** : le sélecteur/choix de layer
+  n'apparaîtrait que lorsque le switch est basculé sur « Par layer » —
+  contraire au comportement voulu. **Cause non confirmée depuis le code
+  seul** — possibilités à vérifier en premier lieu avant de corriger à
+  l'aveugle : (a) un vrai bug (condition de rendu mal placée, build
+  obsolète pas rebuild depuis le commit 6867880, confusion entre la
+  section chips « Layers » et l'arbre « Types d'objets (par layer) » qui,
+  lui, est intentionnellement gated par `treeMode === 'layer'`), ou (b)
+  un problème d'environnement (frontend pas rebuild/redeployé après le
+  dernier commit).
+- **Correctif** : **investiguer d'abord** (reproduire réellement,
+  comparer avec le code source actuel, vérifier qu'un rebuild frontend a
+  bien eu lieu) avant d'appliquer un correctif — ne pas supposer la
+  cause. Si cause confirmée = condition de rendu erronée, corriger la
+  condition JSX concernée (probablement pas besoin de toucher à la
+  logique de calcul, juste au JSX de rendu).
+- **Effort** : faible une fois la cause confirmée.
+- **Fichiers** : `frontend/src/components/Sidebar.tsx`.
+- **Statut** : 🔷 à investiguer puis corriger, prêt à dispatcher (aucun
+  conflit de fichier avec les cycles en cours).
+
 > **Tableau récapitulatif** : voir [`resume.md`](resume.md) à la racine
 > du dépôt — **désormais basculé sur Mark 5** (Mark 4 clos le
 > 2026-12-01, voir sa section "## Clôture de Mark 4").
