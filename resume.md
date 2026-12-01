@@ -21,4 +21,4 @@
 | 13 | Configuration Modèle : bouton création meta-classe (corrige régression #9) | 🔷 conçu, prêt à implémenter (#9 fait) |
 | 14 | Onglet Token : création via fenêtre modale | 🔷 conçu, en attente (même fichier que 12/13/15, à grouper) |
 | 15 | Onglet Ingestion : création/édition via fenêtre modale | 🔷 conçu, en attente (même fichier que 12/13/14, à grouper) |
-| 16 | Bug Sidebar : choix de layer n'apparaît qu'en mode layer | 🔶 à investiguer, dispatché |
+| 16 | Bug Sidebar : choix de layer n'apparaît qu'en mode layer | 🟡 investigué, aucun bug confirmé (confusion filtre/arbre probable), attente confirmation utilisateur |

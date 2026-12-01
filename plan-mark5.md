@@ -782,8 +782,42 @@
   logique de calcul, juste au JSX de rendu).
 - **Effort** : faible une fois la cause confirmée.
 - **Fichiers** : `frontend/src/components/Sidebar.tsx`.
-- **Statut** : 🔷 à investiguer puis corriger, prêt à dispatcher (aucun
-  conflit de fichier avec les cycles en cours).
+- **Investigation menée (2026-12-01, orchestrateur, lecture directe du
+  code + inspection docker)** :
+  1. Relecture complète de `Sidebar.tsx` après commit `6867880` : la
+     section chips de filtre « Layers » (titre `<h3>Layers</h3>`,
+     ~lignes 240-270) est conditionnée UNIQUEMENT par
+     `availableLayers.length > 0` — aucune dépendance à `treeMode`. Elle
+     s'affiche donc bien quel que soit le mode actif (meta ou layer).
+     Seule la section « Types d'objets (par layer) » (l'ARBRE de
+     navigation, ~lignes 339-389, titre différent) est gated par
+     `treeMode === 'layer'` — comportement voulu, documenté dans le
+     commentaire du switch (~lignes 67-72 : « Indépendant du filtre
+     layers (chips) »).
+  2. Hypothèse « build obsolète pas rebuild » écartée : `docker compose
+     ps` montre le conteneur `frontend` up depuis ~15h (juste après le
+     commit 6867880), et `docker compose logs frontend` confirme un
+     serveur Vite en mode dev avec HMR (volume monté `./frontend:/app`),
+     avec événements HMR récents postérieurs au commit 5930fb7 — le code
+     servi est le code source actuel en continu, pas un build figé.
+  3. Conclusion : aucun bug de code confirmé. Hypothèse retenue :
+     confusion de terminologie entre deux sections distinctes de la
+     Sidebar, toutes deux liées aux « layers » mais à comportement
+     différent et volontairement différent :
+     - **Section A — Filtre Layers (chips)** : titre `Layers`, toujours
+       visible dès qu'il existe des layers connus, indépendamment du
+       switch meta/layer.
+     - **Section B — Arbre par layer** : titre `Types d'objets (par
+       layer)`, visible UNIQUEMENT quand le switch est sur « Par layer »
+       — c'est un arbre de navigation, pas un filtre, comportement
+       intentionnel (action 9).
+     L'utilisateur a probablement regardé la section B en pensant qu'il
+     s'agissait du « choix de layer », d'où l'impression de bug. Pas de
+     garantie à 100 % sans confirmation de l'utilisateur.
+- **Statut** : 🟡 investigué — aucun bug de code confirmé (hypothèse :
+  confusion de terminologie entre filtre chips « Layers » et arbre
+  « Types d'objets (par layer) »), en attente de confirmation
+  utilisateur avant clôture définitive.
 
 > **Tableau récapitulatif** : voir [`resume.md`](resume.md) à la racine
 > du dépôt — **désormais basculé sur Mark 5** (Mark 4 clos le
