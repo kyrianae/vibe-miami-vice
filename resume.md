@@ -23,3 +23,4 @@
 | 15 | Onglet Ingestion : création/édition via fenêtre modale | ✅ fait |
 | 16 | Sidebar : chips Layers indexées sur le switch meta-class/layer | ✅ fait |
 | 17 | Extraction stack monitoring (docker-compose.monitoring.yml) | ✅ fait |
+| 18 | OTel Collector + métriques natives Claude Code au dashboard | 🔷 conçu, prêt à implémenter |

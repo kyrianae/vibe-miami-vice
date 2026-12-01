@@ -155,30 +155,69 @@
   **Emplacement (précisé 2026-11-30)** : reste dans **`DiagramPage.tsx`**,
   pas une carte/modale séparée — un **switch** dans cette page bascule
   entre la vue d'ensemble actuelle (inchangée) et cette nouvelle vue
-  incrémentale ; en mode incrémental, le **nœud de départ est l'objet
-  actuellement sélectionné dans la Sidebar** (tranché le 2026-12-01 —
-  `selectedClass`/objet choisi dans la sidebar, pas de nouveau sélecteur
-  dédié à construire).
-- **À affiner à l'implémentation** :
-  - Réutilisation ou non du rendu ECharts déjà en place dans
-    `DiagramPage.tsx` (probablement oui pour le rendu, mais state/
-    interactions spécifiques au nouveau composant).
-  - Comportement si aucun objet n'est sélectionné dans la Sidebar au
-    moment de basculer le switch en mode incrémental (état vide ? message
-    d'invite à sélectionner un objet ?) — non précisé, à couvrir
-    proprement plutôt que de planter.
+  incrémentale.
+
+> **Précision du 2026-12-01 (remplace le point ci-dessus sur le nœud de
+> départ)** : il n'existait dans toute l'app aucun état « objet
+> sélectionné » (seulement `selectedClass`/`selectedMetaClass`, des noms
+> de CLASSE). Tranché : nouvel état `selectedObjectId: number | null`
+> levé dans `App.tsx`, alimenté par un **clic simple** (nouveau) sur une
+> ligne d'objet dans `NavigationPage.tsx` (actif **même en `readOnly`** —
+> sélectionner pour le graphe est une action de lecture, pas une
+> édition). Câblage sur la page « Affichage » (action 1) **différé** tant
+> qu'elle n'exposait pas encore de sélection d'objet au moment de ce
+> dispatch — `App.tsx` porte un commentaire de rappel pour ce câblage
+> futur. Nouvel endpoint backend dédié `GET /api/read/object/<id>/related`
+> (routes_read.py) : renvoie uniquement les relations directes (1 niveau,
+> les deux sens) de l'objet, sans résoudre le détail des objets liés -
+> permet une récupération réellement incrémentale (jamais tout le graphe
+> chargé d'un coup), distinct de `get_object_by_id`/`resolve_attributes`
+> (résolution récursive en profondeur via `?deref=1`).
+- **À affiner à l'implémentation** (résolu) :
+  - Rendu : instance ECharts propre au nouveau composant
+    (`ObjectGraphExplorer.tsx`), layout force simple, types locaux
+    redéfinis (pas d'import croisé avec `DiagramPage.tsx`).
+  - Aucun objet sélectionné en mode incrémental : message d'invite
+    (« Sélectionnez un objet dans Navigation (ou Affichage) pour explorer
+    son voisinage. »), pas de plantage.
+  - Objet déjà présent dans le graphe local au moment d'un nouveau clic
+    droit : choix retenu, absent du menu contextuel (plutôt qu'affiché en
+    grisé/non cochable) - mais si la RELATION elle-même entre deux nœuds
+    déjà présents n'avait jamais été ajoutée, l'arête est désormais
+    fusionnée automatiquement dans le graphe dès la réponse de `/related`
+    (itération 2 de corrections), sans passer par le menu.
+  - Garde-fou volumétrique (itération 2 de corrections) : `/related`
+    plafonne à `MAX_RELATED_PER_DIRECTION` (50) lignes par direction,
+    total réel renvoyé à côté (`outgoing_total`/`incoming_total`) ;
+    menu contextuel affiche un avertissement si tronqué, pas de
+    pagination construite.
+  - **Limite connue assumée** : `DiagramPage.tsx` charge toujours la
+    totalité des objets/détails au montage pour alimenter la vue
+    d'ensemble (comportement préexistant à cette action, logique de vue
+    d'ensemble volontairement non modifiée), indépendamment du mode
+    (`viewMode`) choisi - basculer directement en vue incrémentale sans
+    jamais consulter la vue d'ensemble ne dispense donc pas de ce
+    chargement initial. `ObjectGraphExplorer` lui-même respecte bien la
+    récupération incrémentale (aucun appel supplémentaire à
+    `apiReadObjects`/chargement en boucle de tous les objets). Limitation
+    assumée, pas corrigée dans cette action (toucherait à la logique de
+    vue d'ensemble, hors périmètre).
 - **Effort** : élevé — nouveau composant graphe + premier menu
   contextuel de l'app + logique de récupération incrémentale des objets
   liés (évite de charger tout le graphe d'un coup, contrainte
   explicite de l'utilisateur) + switch d'intégration dans
   `DiagramPage.tsx`.
-- **Fichiers** : nouveau composant (ex. `frontend/src/components/
-  ObjectGraphExplorer.tsx`), `frontend/src/pages/DiagramPage.tsx` (ajout
-  du switch, pas de modification de la logique de vue d'ensemble
-  existante).
-- **Statut** : 🔷 conçu dans ses grandes lignes, plusieurs détails de
-  rendu encore ouverts (voir ci-dessus) — démarche interactive à
-  reprendre avant dispatch.
+- **Fichiers** : `backend/routes/routes_read.py` (nouvelle route
+  `/api/read/object/<id>/related`), `backend/tests/
+  test_incremental_graph_related_action_4.py` (nouveau), `frontend/src/
+  api.ts` (`apiReadObjectRelated`), `frontend/src/components/
+  ObjectGraphExplorer.tsx` (nouveau composant), `frontend/src/pages/
+  DiagramPage.tsx` (switch vue d'ensemble/incrémentale, logique de vue
+  d'ensemble inchangée), `frontend/src/App.tsx` (`selectedObjectId`),
+  `frontend/src/pages/NavigationPage.tsx` (clic de sélection sur une
+  ligne, actif même readOnly).
+- **Statut** : 🔄 en cours — implémentation faite (backend + frontend),
+  en attente de revue/testeur-global.
 
 ## 5. [Nouvelle fonctionnalité] Observabilité applicative : logs centralisés (Loki) + tracing distribué (Tempo)
 
@@ -1000,6 +1039,79 @@
   correction (testeur/pessimiste/candide/testeur-global tous OK).
   `docker-compose.monitoring.yml` créé, `docker-compose.yml` allégé,
   README.md et specifications/02-architecture.md §6 synchronisés.
+
+## 18. [Nouvelle fonctionnalité] OpenTelemetry Collector dans la stack monitoring + métriques natives Claude Code au dashboard
+
+> Demande utilisateur (2026-12-01), suite d'une recherche menée via
+> l'agent `claude-code-guide` : Claude Code expose nativement de la
+> télémétrie OpenTelemetry (`CLAUDE_CODE_ENABLE_TELEMETRY=1` + variables
+> `OTEL_*`, doc officielle
+> https://code.claude.com/docs/en/monitoring-usage.md) — sessions,
+> tokens, coût, temps actif, décisions d'outils. **Confirmé comme
+> complémentaire, pas un remplacement** de `claude-agent-exporter`
+> (celui-ci reste nécessaire : aucun attribut natif Claude Code ne
+> distingue un sous-agent `orchestrateur`/`worker`/`testeur`/`pessimiste`/
+> `candide`/`testeur-global`, et aucune métrique native n'indique "cet
+> agent tourne maintenant" en temps réel — uniquement des métriques
+> cumulées après coup).
+
+- **Problème** : les métriques natives Claude Code (sessions, tokens,
+  coût, temps actif) ne sont captées nulle part aujourd'hui — seule
+  l'activité des sous-agents (approximative, via mtime de transcripts)
+  est visible dans Grafana.
+- **Correctif (tranché)** :
+  - Nouveau service **`otel-collector`** (image
+    `otel/opentelemetry-collector-contrib`, a priori nécessaire plutôt
+    que l'image core pour le composant `prometheus` exporter) dans
+    **`docker-compose.monitoring.yml`** (cf. action 17) — reçoit les
+    métriques OTLP émises par le process `claude` (CLI, tourne sur
+    l'**hôte**, pas en conteneur) et les réexpose au format Prometheus.
+  - **Port exposé côté hôte** pour le receiver OTLP (gRPC, port standard
+    4317) — le process `claude` tourne sur l'hôte, pas dans le réseau
+    docker-compose, il doit pouvoir atteindre le collector via
+    `localhost:<port exposé>`.
+  - **Config du collector** (nouveau fichier, ex.
+    `monitoring/otel-collector-config.yml`, monté en volume) :
+    receiver OTLP (grpc, port 4317) → exporter `prometheus` (expose un
+    endpoint `/metrics`, ex. port 8889, scrapé par Prometheus).
+  - **`prometheus/prometheus.yml`** : nouveau job de scrape vers
+    `otel-collector:8889` (nom de service docker, résolu grâce à la
+    fusion de projet déjà en place depuis l'action 17).
+  - **Configuration côté opérateur (hors code, à documenter)** :
+    variables d'environnement à positionner pour le process `claude`
+    lui-même (shell profile ou équivalent, PAS dans un fichier du
+    dépôt) : `CLAUDE_CODE_ENABLE_TELEMETRY=1`,
+    `OTEL_METRICS_EXPORTER=otlp`, `OTEL_EXPORTER_OTLP_PROTOCOL=grpc`,
+    `OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:<port exposé>`. À
+    documenter clairement dans `README.md`, impossible à automatiser
+    depuis le dépôt (c'est une config de l'environnement hôte de
+    l'utilisateur, pas du projet).
+  - **Dashboard Grafana** (`grafana/dashboards/claude-agents-perso.json`,
+    déjà existant) : nouveaux panels pour les métriques natives
+    (`claude_code.session.count`, `claude_code.token.usage`,
+    `claude_code.cost.usage`, `claude_code.active_time.total`),
+    ajoutés à côté du panel d'activité par sous-agent existant (pas de
+    fusion des deux visualisations — signaux de nature différente,
+    l'un cumulatif/par-session, l'autre un état instantané
+    actif/inactif par type de sous-agent).
+- **À affiner à l'implémentation** (pas encore précisé) :
+  - Nom exact de l'image collector et version à épingler (cohérent avec
+    la convention du projet, toutes les images sont versionnées
+    explicitement dans `docker-compose*.yml`).
+  - Le comportement exact de ces métriques pour des sous-agents lancés
+    en arrière-plan (hérite-t-il des variables d'environnement du
+    process parent ?) n'est pas documenté officiellement — à observer
+    empiriquement une fois en place, ne pas supposer que ça fonctionne
+    tel quel sans vérification.
+- **Effort** : moyen — nouveau service + config collector + job
+  Prometheus + panels Grafana, pas de nouveau code applicatif (aucun
+  changement à `backend`/`frontend`).
+- **Fichiers** : `docker-compose.monitoring.yml`, `monitoring/
+  otel-collector-config.yml` (nouveau), `prometheus/prometheus.yml`,
+  `grafana/dashboards/claude-agents-perso.json`, `README.md`
+  (documentation des variables d'environnement hôte).
+- **Statut** : 🔷 conçu, prêt à implémenter (1 point à vérifier
+  empiriquement signalé ci-dessus, pas bloquant pour démarrer).
 
 > **Tableau récapitulatif** : voir [`resume.md`](resume.md) à la racine
 > du dépôt — **désormais basculé sur Mark 5** (Mark 4 clos le
