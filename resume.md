@@ -17,4 +17,5 @@
 | 9 | Sidebar actuelle : layers en haut, comptages d'objets, unification | 🔶 conçu, en cours d'implémentation |
 | 10 | Diagramme : agrégation des feuilles puis message si trop d'objets | 🔷 conçu, en attente (conflit fichier avec #9, dispatch après) |
 | 11 | Configuration : nouvel onglet « Général » (période de grâce, réinit définitions, layers par défaut) | ✅ fait |
-| 12 | Liste de tenants (Général) + sélecteur tenant global-admin | 🔷 conçu, en attente (conflit fichier avec #11, dispatch après) |
+| 12 | Liste de tenants (Général) + sélecteur tenant global-admin | 🔷 conçu, prêt à implémenter (#11 fait) |
+| 13 | Configuration Modèle : bouton création meta-classe (corrige régression #9) | 🔷 conçu, en attente (fin de l'action 9) |

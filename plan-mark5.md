@@ -619,6 +619,50 @@
   l'emplacement de la section IHM — à séquencer après, même fichier
   `ConfigurationPage.tsx`).
 
+## 13. [Nouvelle fonctionnalité + correction] Configuration Modèle : bouton de création de meta-classe
+
+> Demande utilisateur (2026-12-01). **Révèle une régression réelle
+> introduite par l'action 9** (retrait de l'entrée « Tous » de l'arbre
+> meta-classe de `Sidebar.tsx`), trouvée en creusant cette demande — pas
+> juste une nouvelle fonctionnalité isolée.
+
+- **Problème** : créer une nouvelle meta-classe dans l'onglet « Modèle »
+  se fait aujourd'hui de façon **implicite** : désélectionner la
+  meta-classe courante (ce qui vide `selectedMetaClass`, déverrouille le
+  champ texte « Meta-classe » — `disabled={!!selectedMetaClass}`,
+  ~ligne 1001 — et permet d'y taper un nom inédit), puis construire les
+  classes/attributs, puis enregistrer (`apiWriteMetaClass` crée si le nom
+  n'existe pas encore). **Avant l'action 9**, ce « vider la sélection »
+  se faisait en cliquant l'entrée « Tous » de la sidebar. **L'action 9
+  retire cette entrée** (jugée inutile, décision déjà actée) — ce qui
+  **casse silencieusement** le seul chemin de création : `ConfigurationPage`
+  ne reçoit même pas `onSelectMetaClass` en prop aujourd'hui (`App.tsx`,
+  seul `selectedMetaClass` est passé, pas le setter) — il n'existe **plus
+  aucun moyen**, une fois une meta-classe sélectionnée dans la sidebar, de
+  revenir à un état vierge pour en créer une nouvelle sur cette page.
+- **Correctif (tranché)** :
+  - `App.tsx` : passer aussi `onSelectMetaClass`/`onSelectClass` en props
+    à `ConfigurationPage` (actuellement absent, seul `selectedMetaClass`
+    l'est).
+  - `ConfigurationPage.tsx`, onglet Modèle : nouveau bouton **« + Nouvelle
+    meta-classe »**, visible en permanence (ou grisé/masqué seulement
+    quand le formulaire est déjà vierge, détail mineur à l'implémentation)
+    — à l'clic : appelle `onSelectMetaClass(null)`/`onSelectClass(null)`
+    (vide la sélection partagée) et réinitialise l'état local du
+    formulaire (`metaClassName`, classes/attributs en cours d'édition)
+    à vide, pour repartir d'une page blanche.
+- **Effort** : faible — un bouton + un reset d'état + 2 props à faire
+  transiter depuis `App.tsx`.
+- **Fichiers** : `frontend/src/App.tsx`, `frontend/src/pages/
+  ConfigurationPage.tsx`.
+- **Attention conflit de fichier** : ne pas dispatcher avant la fin de
+  l'action 9 (qui modifie `Sidebar.tsx`, à l'origine de la régression
+  ici documentée — pas de conflit de fichier direct, mais dépendance
+  logique : le comportement « plus de Tous » doit être effectivement en
+  place avant de concevoir le correctif dessus).
+- **Statut** : 🔷 conçu, prêt à implémenter (en attente de la fin de
+  l'action 9).
+
 > **Tableau récapitulatif** : voir [`resume.md`](resume.md) à la racine
 > du dépôt — **désormais basculé sur Mark 5** (Mark 4 clos le
 > 2026-12-01, voir sa section "## Clôture de Mark 4").
