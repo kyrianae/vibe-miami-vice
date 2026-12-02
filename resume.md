@@ -7,7 +7,7 @@
 | # | Action | Statut |
 |---|--------|--------|
 | 1 | Page « Affichage » : vue tableau/carte | ✅ fait |
-| 2 | Configuration : groupements (domain) visibles dans les cartes | 🔷 conçu, dépend de l'action 1 |
+| 2 | Configuration : groupements (domain) visibles dans les cartes | ✅ fait |
 | 3 | Sidebar dynamique (scope : page Affichage uniquement) | ✅ fait |
 | 4 | Mini-graphe incrémental par objet (switch dans Diagramme) | ✅ fait |
 | 5 | Observabilité applicative : logs (Loki) + tracing (Tempo) | 🔷 conçu, détails d'intégration encore ouverts |

@@ -320,6 +320,13 @@ export default function AffichagePage() {
                       {o.attributes.map((a) => {
                         const attrDef = classDef?.attributes.find((x) => x.name === a.name);
                         if (attrDef && !isFieldVisible(attrDef, rowValues)) return null;
+                        // Domaines visibles dans les cartes (plan-mark5.md action 2) :
+                        // filtre d'affichage propre à cette vue carte uniquement (pas la
+                        // vue tableau ci-dessus, pas NavigationPage.tsx).
+                        if (classDef?.card_visible_domains && classDef.card_visible_domains.length > 0
+                          && attrDef && !classDef.card_visible_domains.map((d) => d.trim()).includes(attrDef.domain.trim())) {
+                          return null;
+                        }
                         return (
                           <div className="affichage-card-attr" key={a.name}>
                             <span className="attr-name">{a.name}</span>

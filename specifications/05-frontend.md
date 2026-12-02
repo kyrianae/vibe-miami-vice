@@ -1562,12 +1562,19 @@ export interface AffichageCriterion {
   objet sont itérés pour affichage, pas seulement en formulaire/tableau ;
   si `attrDef` n'est pas résolu via la `ClassDefinition` — cas où elle est
   inconnue — l'attribut reste affiché sans filtrage, faute de définition
-  pour évaluer la condition) — rendu volontairement plat par ailleurs,
-  **n'anticipe pas** les groupements par `domain` de l'action 2 (non
-  encore faite au moment de cette livraison). Type d'attribut résolu via
-  la `ClassDefinition` correspondante pour formater correctement
-  file/image/csv/secret (mêmes placeholders textuels que
-  `DashboardPage.tsx`, §6.11).
+  pour évaluer la condition) — rendu volontairement plat par ailleurs
+  (pas de sous-groupement visuel par `domain`). **Filtre par domaine
+  visible en carte (`plan-mark5.md` action 2, livré après coup)** :
+  après le filtre `isFieldVisible`, un second filtre — uniquement en vue
+  carte, jamais en vue tableau ni dans `NavigationPage.tsx` — masque un
+  attribut si `ClassDefinition.card_visible_domains` est défini et non
+  vide et que `attrDef.domain.trim()` n'y figure pas (comparaison trimmée
+  des deux côtés, cf. `computeMatchingClasses` ci-dessus). Absent/vide =
+  tous les domaines affichés (comportement par défaut, pas de
+  régression) ; voir §6.22 pour l'éditeur de ce champ dans
+  `ConfigurationPage.tsx`. Type d'attribut résolu via la `ClassDefinition`
+  correspondante pour formater correctement file/image/csv/secret (mêmes
+  placeholders textuels que `DashboardPage.tsx`, §6.11).
 - **Pas de changement backend** : tout est dérivable des endpoints de
   lecture existants (`apiReadClasses`, `apiReadMetaClasses`,
   `apiReadObjects`, `apiReadObject`) — RBAC/tenant déjà filtré côté
@@ -1685,3 +1692,54 @@ un chargement global.
   troncature. Volontairement distinct de `?deref=1` (résolution récursive
   en profondeur) : un seul niveau, les deux sens, aucune résolution du
   détail des objets liés.
+
+## 6.22 Domaines visibles dans les cartes (`pages/ConfigurationPage.tsx`/`pages/AffichagePage.tsx`, ajout 2026-12-03, `plan-mark5.md` action 2)
+
+Réutilise le `domain` existant d'`AttributeDefinition` (aucun nouveau champ
+sur les attributs) — nouveau champ optionnel `card_visible_domains?:
+string[]` sur `ClassDefinition`/`ClassInfo` (`types.ts`), même convention
+« présence = activé » que `layer_map`/`cascade`/`visible_if` (§6.10bis,
+§6.16). Absent ou vide = tous les domaines affichés en vue carte
+(comportement par défaut, pas de régression). Purement un filtre
+d'affichage de la **vue carte** de `AffichagePage.tsx` (§6.20) — jamais la
+vue tableau de cette page, jamais `NavigationPage.tsx`.
+
+- **`ConfigurationPage.tsx`** : dans l'éditeur de classe, bloc dédié (après
+  le sélecteur d'icône par défaut) listant les valeurs `domain` distinctes
+  des attributs de la classe (ordre d'apparition, dédoublonnées), une case
+  à cocher « visible dans les cartes » par domaine — cochée par défaut tant
+  que `card_visible_domains` est absent/vide. Au clic, recalcule la liste
+  des domaines cochés et appelle `updateClass`. À la sauvegarde, même
+  garde-fou que `layer_map` (§3.2sexies) : le tableau est filtré contre les
+  domaines réellement présents sur les attributs nettoyés de la classe (pas
+  de domaine fantôme après renommage/suppression d'attribut) ; le champ
+  n'est persisté que si la liste résultante est non vide **et** strictement
+  plus petite que l'ensemble complet des domaines de la classe — si tous
+  les domaines sont cochés, le champ est omis (convention « absent = tout
+  visible », évite un diff de config sans effet fonctionnel).
+- **`AffichagePage.tsx`** : dans la boucle de rendu de la vue carte,
+  second filtre appliqué après `isFieldVisible` (§6.16, §6.20) — si
+  `ClassDefinition.card_visible_domains` est défini et non vide et que
+  `attrDef.domain.trim()` n'y figure pas (comparaison trimmée des deux
+  côtés, cf. `computeMatchingClasses`), l'attribut est masqué en carte. Ne
+  touche pas au rendu `tableBlocks` (vue tableau).
+- **`model/schema.json`** : propriété `card_visible_domains` (array de
+  string) sur `classes[]`, documentée comme optionnelle, même esprit que
+  `layers`/`icon`.
+- **Fix backend imprévu** (correctif post-arbitrage, même défaut que celui
+  déjà documenté pour `layers` §6.4) : `backend/routes/routes_read.py` — les
+  3 routes de lecture de schéma (`list_classes`, `get_class_by_id`,
+  `get_classes_by_meta_class`) ne projetaient pas `card_visible_domains` du
+  JSONB stocké en base (déjà persisté en écriture par `routes_write.py`,
+  simple passthrough, mais invisible en lecture malgré sa présence en
+  base). Fix = `cls.get("card_visible_domains")` ajouté aux 3 dicts
+  construits manuellement, juste après `"icon"`.
+- **UX décocher le dernier domaine visible** (correctif post-arbitrage) :
+  décocher le dernier domaine encore visible produit `[]`, qui retombe au
+  rendu suivant sur la convention « absent/vide = tout visible » — la case
+  se recochait silencieusement sans explication. Fix = case correspondante
+  désactivée (`disabled`, curseur `not-allowed`, opacité réduite) quand elle
+  est la seule encore cochée (`visibleDomains.length === 1`), avec
+  `title="Au moins un domaine doit rester visible en carte"`. Comportement
+  de fond inchangé (toujours impossible de stocker « rien de visible »),
+  seul le manque de feedback est corrigé.

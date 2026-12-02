@@ -71,6 +71,9 @@ def list_classes():
                     # malgré sa présence en base.
                     "layers": cls.get("layers"),
                     "icon": cls.get("icon"),
+                    # Domaines visibles en carte (plan-mark5.md action 2) :
+                    # même passthrough que "layers"/"icon" ci-dessus.
+                    "card_visible_domains": cls.get("card_visible_domains"),
                     "attributes": cls["attributes"]
                 })
         return jsonify(classes)
@@ -109,6 +112,9 @@ def get_class_by_id(class_id):
                         # commentaire de list_classes ci-dessus.
                         "layers": cls.get("layers"),
                         "icon": cls.get("icon"),
+                        # Domaines visibles en carte (plan-mark5.md action 2),
+                        # cf. commentaire de list_classes ci-dessus.
+                        "card_visible_domains": cls.get("card_visible_domains"),
                         "attributes": cls["attributes"]
                     })
         abort(404, description="Classe non trouvée")
@@ -141,6 +147,9 @@ def get_classes_by_meta_class(meta_class):
                 # de la page malgré leur présence en base.
                 "layers": cls.get("layers"),
                 "icon": cls.get("icon"),
+                # Domaines visibles en carte (plan-mark5.md action 2),
+                # cf. commentaire de list_classes ci-dessus.
+                "card_visible_domains": cls.get("card_visible_domains"),
                 "attributes": cls["attributes"]
             })
         return jsonify({"meta_class": row["meta_class"], "classes": classes})

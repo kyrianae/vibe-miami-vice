@@ -424,6 +424,22 @@ chaque binding a son propre cycle de vie CRUD (`GET`/`POST`/`PUT`/`DELETE
   cohérence au modèle n'est vérifiée qu'à l'exécution (même philosophie que
   `definition.data`, non contraint par FK non plus, §3.4).
 
+## 3.2decies Extensions Mark 5 : champ `card_visible_domains` — domaines visibles dans les cartes (ajout 2026-12-03, action 2)
+
+**Nouveau champ optionnel `"card_visible_domains"`** (array de string) sur
+une classe — réutilise le `"domain"` déjà obligatoire sur chaque attribut
+(§3.2, pas de nouveau champ sur les attributs eux-mêmes). Liste des valeurs
+`domain` à **afficher** dans la vue carte de la page Affichage
+(`AffichagePage.tsx`, §6.20/§6.22 de [05-frontend.md](05-frontend.md)) —
+même convention « présence = activé » que `layer_map` (§3.2sexies)/
+`cascade` (§3.2septies)/`visible_if` (§3.2octies). Absent ou vide = tous
+les domaines de la classe affichés en carte (comportement par défaut).
+Purement un filtre d'affichage 100% frontend de la vue carte — n'affecte
+jamais la vue tableau de la page Affichage, ni le formulaire
+`NavigationPage.tsx`. Détail complet (éditeur `ConfigurationPage.tsx`,
+filtre `AffichagePage.tsx`, garde-fou de sauvegarde) : §6.22 de
+[05-frontend.md](05-frontend.md).
+
 ## 3.3 Fichiers de modèle fournis
 
 **`model/organisation.json`** — meta-classe `organisation` (action 17,

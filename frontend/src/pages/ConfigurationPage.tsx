@@ -824,6 +824,20 @@ export default function ConfigurationPage({ selectedMetaClass, authInfo, onSelec
         if (c.tenants && c.tenants.length > 0) def.tenants = c.tenants;
         if (c.layers && c.layers.length > 0) def.layers = c.layers;
         if (c.icon) def.icon = c.icon;
+        // card_visible_domains (plan-mark5.md action 2) : filtre contre les
+        // domaines réellement présents sur cleanAttrs au moment de la
+        // sauvegarde (même garde-fou que layer_map ci-dessus, évite un
+        // domaine fantôme après renommage/suppression d'attribut), puis
+        // n'assigne le champ que si la liste résultante est non vide ET
+        // strictement plus petite que l'ensemble complet des domaines de la
+        // classe (tous cochés = convention "absent = tout visible").
+        if (c.card_visible_domains) {
+          const allDomains = Array.from(new Set(cleanAttrs.map((a) => a.domain.trim()).filter(Boolean)));
+          const filteredDomains = c.card_visible_domains.filter((d) => allDomains.includes(d));
+          if (filteredDomains.length > 0 && filteredDomains.length < allDomains.length) {
+            def.card_visible_domains = filteredDomains;
+          }
+        }
         return def;
       });
 
@@ -1251,6 +1265,61 @@ export default function ConfigurationPage({ selectedMetaClass, authInfo, onSelec
                                   ))}
                                 </div>
                               </div>
+
+                              {/* Domaines visibles dans les cartes (plan-mark5.md action 2) :
+                                  réutilise AttributeDefinition.domain, purement un filtre
+                                  d'affichage de la vue carte de la page Affichage - n'affecte
+                                  jamais la vue tableau ni le formulaire NavigationPage.tsx. */}
+                              {(() => {
+                                const classDomains: string[] = [];
+                                for (const attr of cls.attributes) {
+                                  const d = attr.domain.trim();
+                                  if (d && !classDomains.includes(d)) classDomains.push(d);
+                                }
+                                if (classDomains.length === 0) return null;
+                                const visibleDomains = cls.card_visible_domains && cls.card_visible_domains.length > 0
+                                  ? cls.card_visible_domains
+                                  : classDomains;
+                                return (
+                                  <div className="form-group">
+                                    <label style={{ fontSize: 12 }}>
+                                      Domaines visibles dans les cartes <span style={{ color: 'var(--color-text-muted)' }}>(page Affichage, vue carte uniquement)</span>
+                                    </label>
+                                    <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+                                      {classDomains.map((domain) => {
+                                        const isChecked = visibleDomains.includes(domain);
+                                        const isLastVisible = isChecked && visibleDomains.length === 1;
+                                        return (
+                                          <label
+                                            key={domain}
+                                            style={{
+                                              display: 'flex', alignItems: 'center', gap: 4, fontSize: 12,
+                                              cursor: isLastVisible ? 'not-allowed' : 'pointer',
+                                              opacity: isLastVisible ? 0.5 : 1,
+                                            }}
+                                            title={isLastVisible ? "Au moins un domaine doit rester visible en carte" : undefined}
+                                          >
+                                            <input
+                                              type="checkbox"
+                                              checked={isChecked}
+                                              disabled={isLastVisible}
+                                              style={{ cursor: isLastVisible ? 'not-allowed' : 'pointer' }}
+                                              onChange={(e) => {
+                                                const nextVisible = e.target.checked
+                                                  ? [...visibleDomains, domain]
+                                                  : visibleDomains.filter((d) => d !== domain);
+                                                const orderedVisible = classDomains.filter((d) => nextVisible.includes(d));
+                                                updateClass(classIdx, { card_visible_domains: orderedVisible });
+                                              }}
+                                            />
+                                            {domain}
+                                          </label>
+                                        );
+                                      })}
+                                    </div>
+                                  </div>
+                                );
+                              })()}
 
                               {/* Attributes header */}
                               <div style={{ ...attrRowStyle, borderBottom: '2px solid var(--color-border)', fontWeight: 600, fontSize: 11, color: 'var(--color-text-muted)', textTransform: 'uppercase', letterSpacing: 0.5, padding: '4px 0' }}>

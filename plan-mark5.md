@@ -73,8 +73,10 @@
 - **Fichiers** : `frontend/src/types.ts`, `frontend/src/pages/
   ConfigurationPage.tsx`, `frontend/src/pages/AffichagePage.tsx`,
   `model/schema.json`.
-- **Statut** : 🔷 conçu, dépend de l'action 1 (même cycle d'implémentation
-  probable).
+- **Statut** : ✅ fait. Implémenté en 2 itérations : correctif backend
+  `routes_read.py` (projection manquante de `card_visible_domains` en
+  lecture, découverte en revue) et correctif UX (désactivation de la
+  dernière checkbox cochée au lieu d'un snap-back silencieux).
 
 ## 3. [Nouvelle fonctionnalité] Sidebar dynamique (scope : page Affichage uniquement)
 
