@@ -267,38 +267,64 @@
   - **Périmètre d'instrumentation (tranché)** : **backend ET frontend**
     — traces bout-en-bout, du clic frontend jusqu'à la requête SQL
     backend (pas seulement le backend).
-- **À affiner à l'implémentation** (pas encore tranché) :
-  - Backend : bibliothèque d'instrumentation (OpenTelemetry Python,
-    `opentelemetry-instrumentation-flask` + export OTLP vers Tempo) et
-    mécanisme d'acheminement des logs vers Loki (Promtail scrapant les
-    logs des conteneurs docker, vs un handler Python poussant
-    directement vers l'API Loki — à trancher selon simplicité
-    d'intégration docker-compose).
+- **Démarche interactive du 2026-12-03 — points tranchés** :
+  - **Acheminement des logs/traces (tranché, remplace l'hésitation
+    Promtail vs handler Python)** : réutilisation du **collector OTel
+    déjà déployé par l'action 18** (`monitoring-stack/otel-collector-
+    config.yml`, image `otel/opentelemetry-collector-contrib:0.113.0`
+    — déjà la variante `contrib`, inclut nativement l'exporter `loki` et
+    l'export OTLP vers Tempo, aucun changement d'image nécessaire). Pas
+    de Promtail ajouté. Ajout de deux pipelines au collector existant
+    (en plus du pipeline `metrics` déjà en place) :
+    - `traces` : receiver `otlp` (déjà présent) → exporter OTLP vers
+      Tempo.
+    - `logs` : receiver `otlp` (déjà présent) → exporter `loki`.
+    - Raison du choix : un seul pipe d'ingestion pour les 3 signaux,
+      corrélation automatique logs/traces via le contexte OTel partagé
+      (trace_id), contrairement à Promtail (scraping stdout docker,
+      aveugle aux traces, corrélation manuelle requise).
+  - **Frontend → collector (tranché)** : **proxy via le backend**, pas
+    d'appel direct du navigateur au collector. Nouvel endpoint backend
+    (ex. `POST /api/telemetry`) qui relaie vers le collector — cohérent
+    avec la convention déjà établie (action 7) que le frontend ne parle
+    qu'au backend Flask, jamais directement à un composant d'infra
+    monitoring. Le receiver `otlp` du collector reste donc gRPC-only
+    (pas besoin d'ajouter un receiver `otlphttp` exposé au navigateur) ;
+    c'est le backend qui parle gRPC au collector pour le compte du
+    frontend.
+  - **Rétention (tranché)** : **7 jours** pour Loki ET Tempo (volumétrie
+    minimale, cohérent avec un usage dev/démo sans contrainte compliance
+    connue sur ce dépôt).
+  - **Échantillonnage (tranché)** : **100%** des traces en dev (pas de
+    paramètre de sampling à construire pour l'instant, à documenter
+    comme tel).
+  - Backend : bibliothèque d'instrumentation OpenTelemetry Python
+    (`opentelemetry-instrumentation-flask` + export OTLP gRPC vers le
+    collector local, pas directement vers Tempo).
   - Frontend : OpenTelemetry JS (web SDK), propagation du contexte de
     trace (`traceparent`) à travers les appels API existants
     (`frontend/src/api.ts` ou équivalent) pour relier trace frontend et
-    trace backend.
-  - Échantillonnage des traces (100% en dev probablement, mais à
-    documenter), rétention logs/traces (durée de conservation Loki/
-    Tempo), volumétrie.
+    trace backend ; export des spans/logs frontend vers le nouvel
+    endpoint `/api/telemetry` (pas vers le collector directement).
   - Aucune métrique applicative (compteurs de requêtes, latence) n'a été
     demandée ici — seulement logs + tracing ; ne pas élargir à des
     métriques Prometheus applicatives sans que ce soit redemandé.
-- **Effort** : élevé — 2 nouveaux services d'infra, instrumentation
-  backend ET frontend, configuration Grafana (datasources + dashboards
-  éventuels).
-- **Fichiers** : `docker-compose.monitoring.yml` (services Loki + Tempo,
-  cf. action 17 — ou `docker-compose.yml` si l'action 17 n'est pas
-  encore faite au moment du dispatch, à vérifier),
+- **Effort** : élevé — nouveaux services Loki + Tempo, extension du
+  collector OTel existant (2 nouveaux pipelines), nouvel endpoint proxy
+  backend, instrumentation backend ET frontend, configuration Grafana
+  (datasources + dashboards éventuels).
+- **Fichiers** : `monitoring-stack/docker-compose.yml` (services Loki +
+  Tempo, cf. action 19 — chemin mis à jour suite à la consolidation),
+  `monitoring-stack/otel-collector-config.yml` (pipelines traces/logs),
   `grafana/provisioning/datasources/` (nouvelles datasources),
-  `backend/requirements.txt` + instrumentation Flask (fichiers à
-  déterminer), `frontend/package.json` + instrumentation React/fetch
-  (fichiers à déterminer), `specifications/` (nouvelle section
-  observabilité applicative, distincte du monitoring agents Claude déjà
+  `backend/requirements.txt` + instrumentation Flask + nouvelle route
+  `/api/telemetry` (fichiers à déterminer), `frontend/package.json` +
+  instrumentation React/fetch (fichiers à déterminer),
+  `specifications/` (nouvelle section observabilité applicative,
+  distincte du monitoring agents Claude déjà
   documenté).
-- **Statut** : 🔷 conçu dans ses grandes lignes (services + périmètre
-  tranchés), plusieurs détails d'intégration encore ouverts (voir
-  ci-dessus) — démarche interactive à reprendre avant dispatch.
+- **Statut** : ✅ conçu, prêt à implémenter — démarche interactive du
+  2026-12-03 conclue, plus de point ouvert.
 
 ## 6. [Dette technique / UX] ConfigurationPage.tsx : restructuration en onglets
 
