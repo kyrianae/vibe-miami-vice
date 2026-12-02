@@ -1,5 +1,7 @@
 version: "3.8"
 
+name: miami-vice
+
 services:
   db:
     image: postgres:16

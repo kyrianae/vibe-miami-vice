@@ -85,7 +85,12 @@ miami-vice/
 │   └── init.ldif                # Données d'amorçage LDAP (service désactivé)
 │
 ├── docker-compose.yml          # Services : db (Postgres), keycloak, backend, frontend, (ldap/lam commentés)
-├── docker-compose.monitoring.yml  # Stack d'observabilité optionnelle : prometheus, node-exporter, grafana, claude-agent-exporter (plan-mark5.md action 17)
+├── monitoring-stack/            # Stack d'observabilité optionnelle, autonome (plan-mark5.md actions 17/19)
+│   ├── docker-compose.yml      # prometheus, node-exporter, grafana, claude-agent-exporter, otel-collector
+│   ├── prometheus/prometheus.yml
+│   ├── grafana/dashboards/, grafana/provisioning/
+│   ├── claude-agent-exporter/exporter.sh
+│   └── otel-collector-config.yml
 ├── specifications.md           # Pointeur vers specifications/ (contenu déplacé le 2026-11-13)
 └── specifications/             # Spécifications splittées par thème (fonctionnel, architecture, technique, anomalies, roadmap)
 ```
@@ -163,26 +168,30 @@ Cette commande ne démarre **que** le stack applicatif (db, keycloak, backend, f
 
 ### Monitoring (optionnel - Prometheus, Grafana, node-exporter)
 
-Le monitoring (`prometheus`, `node-exporter`, `grafana`, `claude-agent-exporter`) est défini dans un fichier séparé, `docker-compose.monitoring.yml`, pour permettre de démarrer le stack applicatif seul, sans ces services.
+Le monitoring (`prometheus`, `node-exporter`, `grafana`, `claude-agent-exporter`, `otel-collector`) est consolidé dans un répertoire séparé et autonome, `monitoring-stack/` (plan-mark5.md action 19), pour permettre de démarrer le stack applicatif seul, sans ces services.
 
-Démarrage combiné (app + monitoring, un seul projet Compose, réseau partagé) :
-
-```bash
-docker compose -f docker-compose.yml -f docker-compose.monitoring.yml up -d
-```
-
-Démarrage du monitoring seul (sans l'app) :
+Les deux stacks sont **deux projets Compose** (même nom de projet `miami-vice`, `name:` explicite dans les deux fichiers, mais aucun réseau partagé) : démarrage via la commande combinée, lancée depuis la racine du dépôt.
 
 ```bash
-docker compose -f docker-compose.monitoring.yml up -d
+docker compose -f docker-compose.yml -f monitoring-stack/docker-compose.yml up -d
 ```
+
+Les chemins de volumes de `monitoring-stack/docker-compose.yml` sont écrits **relatifs à la racine du dépôt** (`./monitoring-stack/...`) et non au sous-dossier lui-même, précisément pour que cette commande combinée fonctionne nativement : Compose résout tous les chemins relatifs des fichiers `-f` combinés par rapport au répertoire du premier `-f` (ici la racine) - vérifié empiriquement avec `docker compose -f docker-compose.yml -f monitoring-stack/docker-compose.yml config`.
+
+Pour démarrer le monitoring **seul**, sans le stack applicatif, le flag `--project-directory .` est obligatoire (toujours depuis la racine) pour forcer la même résolution de chemins racine-relative :
+
+```bash
+docker compose -f monitoring-stack/docker-compose.yml --project-directory . up -d
+```
+
+⚠️ `docker compose -f monitoring-stack/docker-compose.yml up -d` **sans** `--project-directory .` casse les montages (chemins doublés `monitoring-stack/monitoring-stack/...`, vérifié empiriquement) - ne jamais lancer ce fichier seul sans le flag.
 
 - **Prometheus** - http://localhost:9090
 - **Grafana** - http://localhost:3002 (accès anonyme Viewer activé)
 
 #### Métriques natives Claude Code (OpenTelemetry)
 
-Le service `otel-collector` (`docker-compose.monitoring.yml`) reçoit les métriques OTLP natives émises par le process `claude` lui-même (CLI, tourne sur l'hôte) et les réexpose au format Prometheus - complémentaire à `claude-agent-exporter` (celui-ci reste nécessaire : aucun attribut natif Claude Code ne distingue un sous-agent worker/testeur/pessimiste/candide/orchestrateur/testeur-global, et aucune métrique native n'indique une activité instantanée en temps réel, uniquement des métriques cumulées).
+Le service `otel-collector` (`monitoring-stack/docker-compose.yml`) reçoit les métriques OTLP natives émises par le process `claude` lui-même (CLI, tourne sur l'hôte) et les réexpose au format Prometheus - complémentaire à `claude-agent-exporter` (celui-ci reste nécessaire : aucun attribut natif Claude Code ne distingue un sous-agent worker/testeur/pessimiste/candide/orchestrateur/testeur-global, et aucune métrique native n'indique une activité instantanée en temps réel, uniquement des métriques cumulées).
 
 Pour activer l'émission OTLP, positionner les variables d'environnement suivantes côté **hôte** (shell profile ou équivalent de l'utilisateur - **pas** dans un fichier du dépôt, c'est une config opérateur) :
 

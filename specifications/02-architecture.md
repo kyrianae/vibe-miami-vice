@@ -170,15 +170,40 @@ prochain démarrage) puis `docker-compose up -d`.
 
 > Ajouté 2026-11-25, `plan-mark4.md` actions 1 et 1b. Extrait dans un
 > fichier compose séparé par `plan-mark5.md` action 17 (2026-12-01).
+> Consolidé dans `monitoring-stack/` par `plan-mark5.md` action 19
+> (2026-12-03).
 
-Services définis dans `docker-compose.monitoring.yml`, séparé de
-`docker-compose.yml` (stack applicatif), sans lien avec le fonctionnel
-CMDB de l'application (`backend`/`frontend`/`db`) — de l'outillage pour
-l'équipe de développement elle-même. Démarrage combiné avec le stack
-applicatif (`docker compose -f docker-compose.yml -f
-docker-compose.monitoring.yml up -d`, un seul projet Compose, réseau
-partagé) ou indépendant (`docker compose -f docker-compose.monitoring.yml
-up -d` seul, ou l'inverse `docker-compose.yml` seul sans monitoring) :
+Services définis dans `monitoring-stack/docker-compose.yml`, répertoire
+autonome séparé de `docker-compose.yml` (stack applicatif), sans lien
+avec le fonctionnel CMDB de l'application (`backend`/`frontend`/`db`) —
+de l'outillage pour l'équipe de développement elle-même. Les deux
+fichiers partagent le même nom de projet Compose explicite (`name:
+miami-vice`, pas de réseau partagé pour autant) et se combinent dans une
+seule commande, lancée depuis la racine du dépôt :
+
+```bash
+docker compose -f docker-compose.yml -f monitoring-stack/docker-compose.yml up -d
+```
+
+Les chemins de volumes dans `monitoring-stack/docker-compose.yml` sont
+écrits **relatifs à la racine du dépôt** (`./monitoring-stack/...`), pas
+au sous-dossier lui-même : Compose résout tous les chemins relatifs des
+fichiers `-f` combinés par rapport au répertoire du premier `-f`
+seulement (pas par fichier) - vérifié empiriquement (`docker compose
+-f docker-compose.yml -f monitoring-stack/docker-compose.yml config`),
+c'est cette racine-relativité qui rend la commande combinée fonctionnelle
+nativement.
+
+Pour démarrer le monitoring seul (sans le stack applicatif), le flag
+`--project-directory .` est obligatoire pour forcer la même résolution
+racine-relative :
+
+```bash
+docker compose -f monitoring-stack/docker-compose.yml --project-directory . up -d
+```
+
+Sans ce flag, les chemins se doublent (`monitoring-stack/monitoring-stack/
+...`, vérifié empiriquement) et les montages sont cassés :
 
 - **`prometheus`** (`:9090`) + **`node-exporter`** — préparés à l'origine
   comme brique de test réelle pour le type d'attribut `datasource`
@@ -187,7 +212,7 @@ up -d` seul, ou l'inverse `docker-compose.yml` seul sans monitoring) :
   compose, pas sur l'hôte — accessible via Prometheus (`:9090`,
   interrogeable directement via son API, `/api/v1/query`).
 - **`claude-agent-exporter`** (pas de port exposé, interne uniquement) :
-  petit script POSIX sh autonome (`tools/claude-agent-exporter/
+  petit script POSIX sh autonome (`monitoring-stack/claude-agent-exporter/
   exporter.sh`, aucun appel LLM), qui scrute toutes les 15s les horodatages
   des fichiers transcript des sous-agents Claude Code
   (`~/.claude/projects/*/subagents/*.jsonl`, monté en lecture seule) comme
@@ -197,14 +222,15 @@ up -d` seul, ou l'inverse `docker-compose.yml` seul sans monitoring) :
   pessimiste|candide|orchestrateur|testeur-global"} 0|1`). `node-exporter`
   expose ce fichier via son collecteur textfile
   (`--collector.textfile.directory`), sans modification de
-  `prometheus/prometheus.yml` nécessaire (`node-exporter` déjà une cible
-  de scrape existante).
+  `monitoring-stack/prometheus/prometheus.yml` nécessaire
+  (`node-exporter` déjà une cible de scrape existante).
 - **`grafana`** (`:3002` côté hôte — `3000`/`3001` déjà pris par
   `frontend`/un autre processus de la machine ; accès anonyme en Viewer,
   cohérent avec Prometheus déjà sans authentification dans cette stack
   dev) : dashboard « Claude Agents Activity » provisionné automatiquement
-  au démarrage (`grafana/provisioning/`, `grafana/dashboards/
-  claude-agents.json`) — 2 panels **state-timeline** (rafraîchissement
+  au démarrage (`monitoring-stack/grafana/provisioning/`,
+  `monitoring-stack/grafana/dashboards/claude-agents.json`) — 2 panels
+  **state-timeline** (rafraîchissement
   10s) : un sur les 15 dernières minutes (vue temporelle, montre les
   rafales d'activité même quand la valeur instantanée est retombée à 0 —
   limite constatée et documentée d'une simple jauge instantanée), un en
@@ -227,8 +253,9 @@ d'activité de l'équipe d'agents sur ce projet.
   voir README.md, impossible à automatiser depuis le dépôt), et les
   réexpose au format Prometheus (exporter `prometheus`, port interne
   `8889`, scrapé par `prometheus` via un nouveau job
-  `prometheus/prometheus.yml`, pas de port hôte nécessaire). Config du
-  collector : `monitoring/otel-collector-config.yml` (receiver `otlp`
+  `monitoring-stack/prometheus/prometheus.yml`, pas de port hôte
+  nécessaire). Config du collector :
+  `monitoring-stack/otel-collector-config.yml` (receiver `otlp`
   grpc → exporter `prometheus`), monté en volume lecture seule.
   **Complémentaire, pas un remplacement** de `claude-agent-exporter`
   ci-dessus : aucun attribut natif Claude Code ne distingue un sous-agent

@@ -24,4 +24,4 @@
 | 16 | Sidebar : chips Layers indexées sur le switch meta-class/layer | ✅ fait |
 | 17 | Extraction stack monitoring (docker-compose.monitoring.yml) | ✅ fait |
 | 18 | OTel Collector + métriques natives Claude Code au dashboard | ✅ fait |
-| 19 | Consolider le compose monitoring dans monitoring-stack/ | 🔷 conçu, en attente (fin de l'action 18) |
+| 19 | Consolider le compose monitoring dans monitoring-stack/ | ✅ fait |

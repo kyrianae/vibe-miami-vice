@@ -1200,8 +1200,18 @@
   monitoring.yml` (supprimé, déplacé), `prometheus/` (supprimé, déplacé),
   `grafana/` (supprimé, déplacé), `tools/claude-agent-exporter/`
   (supprimé, déplacé), `README.md`, `specifications/02-architecture.md`.
-- **Statut** : 🔷 conçu, **en attente de la fin de l'action 18** (conflit
-  de fichiers direct, pas un simple chevauchement).
+- **Statut** : ✅ fait.
+- **Résumé** : déplacement effectué vers `monitoring-stack/` (`docker-
+  compose.yml`, `prometheus/`, `grafana/`, `claude-agent-exporter/`,
+  `otel-collector-config.yml`) ; nom de projet Compose épinglé `name:
+  miami-vice` dans les deux fichiers compose pour continuité avec les
+  conteneurs déjà en cours ; chemins rendus root-relative pour que la
+  commande combinée `-f docker-compose.yml -f monitoring-stack/
+  docker-compose.yml` fonctionne nativement ; `--project-directory .`
+  documenté pour le lancement solo du monitoring ; `README.md` et
+  `specifications/02-architecture.md` synchronisés ; validé en 2
+  itérations (1 correction après premier passage : nom de projet +
+  fidélité à la spec sur la commande combinée) et testeur-global.
 
 > **Tableau récapitulatif** : voir [`resume.md`](resume.md) à la racine
 > du dépôt — **désormais basculé sur Mark 5** (Mark 4 clos le
