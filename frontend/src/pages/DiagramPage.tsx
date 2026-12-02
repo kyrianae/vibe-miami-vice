@@ -2,6 +2,7 @@ import { useEffect, useState, useCallback, useRef, useMemo } from 'react';
 import * as echarts from 'echarts';
 import { apiReadObjects, apiReadObject, apiReadClasses, apiReadObjectFileBlob, apiClassIconUrl } from '../api';
 import { findClassIcon, classIconDataUri } from '../classIcons';
+import ObjectGraphExplorer from '../components/ObjectGraphExplorer';
 import type { ObjectSummary, ObjectDetail, ClassInfo, AttributeDefinition } from '../types';
 
 // Cache des blobs logo résolus (même pattern que fileBlobCache,
@@ -125,6 +126,12 @@ interface DiagramPageProps {
   // barre de filtre). Orthogonal à selectedMetaClass/selectedClass/
   // selectedLayers.
   hiddenClasses: Set<string>;
+  // Objet sélectionné pour le mini-graphe incrémental (plan-mark5.md action
+  // 4) : levé dans App.tsx, alimenté par un clic sur une ligne de
+  // NavigationPage.tsx (et, plus tard, AffichagePage.tsx). `null` tant
+  // qu'aucun objet n'a été sélectionné - message d'invite en vue
+  // incrémentale dans ce cas (voir JSX plus bas).
+  selectedObjectId: number | null;
 }
 
 // Classe visible pour le filtre layer actif (plan-mark3.md action 14,
@@ -166,7 +173,7 @@ function getObjectEffectiveLayers(
   return extra.length > 0 ? [...new Set([...base, ...extra])] : base;
 }
 
-export default function DiagramPage({ selectedMetaClass, selectedClass, readOnly, selectedLayers, hiddenClasses }: DiagramPageProps) {
+export default function DiagramPage({ selectedMetaClass, selectedClass, readOnly, selectedLayers, hiddenClasses, selectedObjectId }: DiagramPageProps) {
   const chartRef = useRef<HTMLDivElement>(null);
   const chartInstance = useRef<echarts.ECharts | null>(null);
 
@@ -174,6 +181,10 @@ export default function DiagramPage({ selectedMetaClass, selectedClass, readOnly
   const [details, setDetails] = useState<Record<number, ObjectDetail>>({});
   const [classes, setClasses] = useState<ClassInfo[]>([]);
   const [layout, setLayout] = useState<LayoutType>('force');
+  // Vue d'ensemble (existante, inchangée) vs vue incrémentale (action 4,
+  // ObjectGraphExplorer.tsx) : deux mécanismes de graphe entièrement
+  // distincts, ce switch ne fait que choisir laquelle des deux monter.
+  const [viewMode, setViewMode] = useState<'overview' | 'incremental'>('overview');
   const [loading, setLoading] = useState(true);
   // Logos d'objet résolus en object URL (bug 2, correction post-revue) :
   // pointeur + url pour détecter un pointeur devenu obsolète (nouvel
@@ -615,11 +626,12 @@ export default function DiagramPage({ selectedMetaClass, selectedClass, readOnly
 
   // Initialize and update chart
   useEffect(() => {
-    // Message bloquant (action 10) : le conteneur n'est pas monté dans ce cas
-    // (voir JSX plus bas, chartRef n'est attaché à aucun <div>) - l'ancienne
-    // instance ECharts, elle, reste vivante tant qu'on ne la dispose pas
-    // explicitement ici, détachée du DOM mais toujours en mémoire.
-    if (graphData.tooMany) {
+    // Message bloquant (action 10) ou vue incrémentale active (action 4) :
+    // le conteneur n'est pas monté dans ces deux cas (voir JSX plus bas,
+    // chartRef n'est attaché à aucun <div>) - l'ancienne instance ECharts,
+    // elle, reste vivante tant qu'on ne la dispose pas explicitement ici,
+    // détachée du DOM mais toujours en mémoire.
+    if (graphData.tooMany || viewMode !== 'overview') {
       if (chartInstance.current) {
         chartInstance.current.dispose();
         chartInstance.current = null;
@@ -837,7 +849,7 @@ export default function DiagramPage({ selectedMetaClass, selectedClass, readOnly
       window.removeEventListener('resize', handleResize);
       ro.disconnect();
     };
-  }, [graphData, layout, objects]);
+  }, [graphData, layout, objects, viewMode]);
 
   // Cleanup on unmount
   useEffect(() => {
@@ -860,46 +872,81 @@ export default function DiagramPage({ selectedMetaClass, selectedClass, readOnly
       {/* Toolbar */}
       <div className="diagram-toolbar">
         <div className="diagram-toolbar-left">
-          <span className="diagram-toolbar-label">Disposition :</span>
-          {(Object.keys(LAYOUT_LABELS) as LayoutType[]).map((l) => (
-            <button
-              key={l}
-              className={`diagram-layout-btn ${layout === l ? 'active' : ''}`}
-              onClick={() => setLayout(l)}
-            >
-              {LAYOUT_LABELS[l]}
-            </button>
-          ))}
+          {/* Switch vue d'ensemble / vue incrémentale (action 4) - à côté du
+              sélecteur de disposition, visible uniquement en vue d'ensemble
+              (la disposition "force/circulaire/organigramme" ne s'applique
+              pas au mini-graphe incrémental, ObjectGraphExplorer.tsx impose
+              son propre layout force simple). */}
+          <span className="diagram-toolbar-label">Vue :</span>
+          <button
+            className={`diagram-layout-btn ${viewMode === 'overview' ? 'active' : ''}`}
+            onClick={() => setViewMode('overview')}
+          >
+            Vue d'ensemble
+          </button>
+          <button
+            className={`diagram-layout-btn ${viewMode === 'incremental' ? 'active' : ''}`}
+            onClick={() => setViewMode('incremental')}
+          >
+            Vue incrémentale
+          </button>
+          {viewMode === 'overview' && (
+            <>
+              <span className="diagram-toolbar-label">Disposition :</span>
+              {(Object.keys(LAYOUT_LABELS) as LayoutType[]).map((l) => (
+                <button
+                  key={l}
+                  className={`diagram-layout-btn ${layout === l ? 'active' : ''}`}
+                  onClick={() => setLayout(l)}
+                >
+                  {LAYOUT_LABELS[l]}
+                </button>
+              ))}
+            </>
+          )}
         </div>
       </div>
 
-      {/* Message bloquant (action 10) : trop d'objets même après agrégation
-          des feuilles - pas de chart (illisible/lent), on invite à affiner la
-          sélection via la Sidebar plutôt que de rendre un graphe inexploitable. */}
-      {graphData.tooMany ? (
-        <div className="diagram-too-many">
-          <span>
-            Trop d'objets à afficher ({graphData.nodeCount} nœuds après
-            agrégation) — affinez votre sélection via la Sidebar.
-          </span>
-          {/* Sortie de cul-de-sac (correction post-revue) : un parent resté
-              "déplié" peut avoir fait disparaître le graphe (plus de nœud de
-              synthèse cliquable dans le DOM pour replier) - ce bouton vide
-              expandedAggregateParents sans passer par la Sidebar. */}
-          <button className="btn btn-secondary" onClick={() => setExpandedAggregateParents(new Set())}>
-            Réafficher le graphe agrégé
-          </button>
-        </div>
-      ) : (
-        <>
-          {/* Stats */}
-          <div className="diagram-stats">
-            {graphData.nodes.length} objets · {graphData.links.length} liens
+      {viewMode === 'incremental' ? (
+        selectedObjectId === null ? (
+          <div className="diagram-too-many">
+            <span>Sélectionnez un objet dans Navigation (ou Affichage) pour explorer son voisinage.</span>
           </div>
+        ) : (
+          // key force le remount à chaque changement d'objet racine : sans ça, une instance
+          // ECharts fantôme (laissée par un passage via rootResolutionFailed) reste attachée
+          // à un DOM détaché et le graphe suivant s'affiche vide (cleanup `[]` non redéclenché).
+          <ObjectGraphExplorer key={selectedObjectId} rootObjectId={selectedObjectId} classes={classes} />
+        )
+      ) : (
+        /* Message bloquant (action 10) : trop d'objets même après agrégation
+           des feuilles - pas de chart (illisible/lent), on invite à affiner la
+           sélection via la Sidebar plutôt que de rendre un graphe inexploitable. */
+        graphData.tooMany ? (
+          <div className="diagram-too-many">
+            <span>
+              Trop d'objets à afficher ({graphData.nodeCount} nœuds après
+              agrégation) — affinez votre sélection via la Sidebar.
+            </span>
+            {/* Sortie de cul-de-sac (correction post-revue) : un parent resté
+                "déplié" peut avoir fait disparaître le graphe (plus de nœud de
+                synthèse cliquable dans le DOM pour replier) - ce bouton vide
+                expandedAggregateParents sans passer par la Sidebar. */}
+            <button className="btn btn-secondary" onClick={() => setExpandedAggregateParents(new Set())}>
+              Réafficher le graphe agrégé
+            </button>
+          </div>
+        ) : (
+          <>
+            {/* Stats */}
+            <div className="diagram-stats">
+              {graphData.nodes.length} objets · {graphData.links.length} liens
+            </div>
 
-          {/* Chart */}
-          <div ref={chartRef} className="diagram-chart" />
-        </>
+            {/* Chart */}
+            <div ref={chartRef} className="diagram-chart" />
+          </>
+        )
       )}
     </div>
   );

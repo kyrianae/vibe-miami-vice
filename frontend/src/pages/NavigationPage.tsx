@@ -50,10 +50,11 @@ function fileExtensionOf(filename: string): string {
   return filename.includes('.') ? filename.split('.').pop()!.toLowerCase() : '';
 }
 
-function FileDownloadButton({ objectId, attribute, version, filename }: { objectId: number; attribute: string; version: number; filename: string }) {
+function FileDownloadButton({ objectId, attribute, version, filename, onSelect }: { objectId: number; attribute: string; version: number; filename: string; onSelect?: () => void }) {
   const [busy, setBusy] = useState(false);
   const handleDownload = async (e: MouseEvent) => {
     e.stopPropagation();
+    onSelect?.();
     setBusy(true);
     try {
       const { blob, filename: serverFilename } = await apiReadObjectFileBlob(objectId, attribute, version);
@@ -87,13 +88,14 @@ function FileDownloadButton({ objectId, attribute, version, filename }: { object
 // le bouton est simplement inerte (onClick no-op) si non autorisé.
 // Pas de callback addToast (même limite assumée que FileDownloadButton
 // ci-dessus) : un échec de révélation reste silencieux côté UI.
-function SecretRevealCell({ objectId, attribute, revealAllowed, placeholder }: { objectId: number; attribute: string; revealAllowed: boolean; placeholder: string }) {
+function SecretRevealCell({ objectId, attribute, revealAllowed, placeholder, onSelect }: { objectId: number; attribute: string; revealAllowed: boolean; placeholder: string; onSelect?: () => void }) {
   const [revealedValue, setRevealedValue] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [copied, setCopied] = useState(false);
 
   const handleReveal = async (e: MouseEvent) => {
     e.stopPropagation();
+    onSelect?.();
     if (!revealAllowed || loading || revealedValue !== null) return;
     setLoading(true);
     try {
@@ -108,6 +110,7 @@ function SecretRevealCell({ objectId, attribute, revealAllowed, placeholder }: {
 
   const handleCopy = async (e: MouseEvent) => {
     e.stopPropagation();
+    onSelect?.();
     if (revealedValue === null) return;
     try {
       await navigator.clipboard.writeText(revealedValue);
@@ -218,7 +221,7 @@ function CsvPreviewTable({ objectId, attribute, version, separator }: { objectId
   );
 }
 
-function FileAttributeValueDisplay({ objectId, attrDef, value }: { objectId: number; attrDef: AttributeDefinition; value: string }) {
+function FileAttributeValueDisplay({ objectId, attrDef, value, onSelect }: { objectId: number; attrDef: AttributeDefinition; value: string; onSelect?: () => void }) {
   const pointer = parseFilePointer(value);
   if (!pointer) return <span>{value}</span>;
   const { version, filename } = pointer;
@@ -228,7 +231,7 @@ function FileAttributeValueDisplay({ objectId, attrDef, value }: { objectId: num
     return (
       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
         <ImagePreview objectId={objectId} attribute={attrDef.name} version={version} />
-        <FileDownloadButton objectId={objectId} attribute={attrDef.name} version={version} filename={filename} />
+        <FileDownloadButton objectId={objectId} attribute={attrDef.name} version={version} filename={filename} onSelect={onSelect} />
       </div>
     );
   }
@@ -237,7 +240,7 @@ function FileAttributeValueDisplay({ objectId, attrDef, value }: { objectId: num
       <div>
         <CsvPreviewTable objectId={objectId} attribute={attrDef.name} version={version} separator={attrDef.separator || ','} />
         <div style={{ marginTop: 4 }}>
-          <FileDownloadButton objectId={objectId} attribute={attrDef.name} version={version} filename={filename} />
+          <FileDownloadButton objectId={objectId} attribute={attrDef.name} version={version} filename={filename} onSelect={onSelect} />
         </div>
       </div>
     );
@@ -247,7 +250,7 @@ function FileAttributeValueDisplay({ objectId, attrDef, value }: { objectId: num
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
       <span>{filename}</span>
-      <FileDownloadButton objectId={objectId} attribute={attrDef.name} version={version} filename={filename} />
+      <FileDownloadButton objectId={objectId} attribute={attrDef.name} version={version} filename={filename} onSelect={onSelect} />
     </div>
   );
 }
@@ -539,6 +542,12 @@ interface NavigationPageProps {
   // orthogonal au filtre meta_class/class ci-dessus. Vide = pas de filtre
   // actif (tout visible).
   selectedLayers: Set<string>;
+  // Objet sélectionné pour le mini-graphe incrémental (plan-mark5.md action
+  // 4, DiagramPage.tsx/ObjectGraphExplorer.tsx) : simple clic sur une ligne,
+  // actif même en readOnly (sélectionner pour afficher un graphe est une
+  // action de lecture, pas une édition).
+  selectedObjectId: number | null;
+  onSelectObject: (id: number) => void;
 }
 
 // Classe visible pour le filtre layer actif (plan-mark3.md action 14,
@@ -595,7 +604,7 @@ interface JointEdit {
   selected: number[];
 }
 
-export default function NavigationPage({ selectedMetaClass, selectedClass, readOnly, authInfo, selectedLayers }: NavigationPageProps) {
+export default function NavigationPage({ selectedMetaClass, selectedClass, readOnly, authInfo, selectedLayers, selectedObjectId, onSelectObject }: NavigationPageProps) {
   const [objects, setObjects] = useState<ObjectSummary[]>([]);
   const [detailCache, setDetailCache] = useState<Record<number, ObjectDetail>>({});
   const [loadingIds, setLoadingIds] = useState<Set<number>>(new Set());
@@ -2019,9 +2028,13 @@ export default function NavigationPage({ selectedMetaClass, selectedClass, readO
                       const rowValues = objectDetailToValues(detail);
                       return (
                         <tr key={obj.id}
+                          onClick={() => onSelectObject(obj.id)}
                           onDoubleClick={() => { if (!readOnly) handleEditObject(obj); }}
-                          style={{ cursor: readOnly ? 'default' : 'pointer' }}
-                          title={readOnly ? '' : 'Double-clic pour modifier l\'objet'}
+                          style={{
+                            cursor: readOnly ? 'default' : 'pointer',
+                            ...(obj.id === selectedObjectId ? { background: 'rgba(97, 175, 239, 0.12)' } : {}),
+                          }}
+                          title={readOnly ? 'Clic pour sélectionner (graphe incrémental)' : 'Clic pour sélectionner (graphe incrémental) · double-clic pour modifier l\'objet'}
                         >
                           <td style={{ color: 'var(--color-text-muted)', fontSize: 12 }}>
                             {obj.id}
@@ -2228,7 +2241,7 @@ export default function NavigationPage({ selectedMetaClass, selectedClass, readO
                             const isNonInlineEditable = isFileType || isSecretType;
                             return (
                               <td key={name}
-                                onClick={(e) => { if (!readOnly && !isNonInlineEditable) { e.stopPropagation(); handleCellClick(obj, name); } }}
+                                onClick={(e) => { onSelectObject(obj.id); if (!readOnly && !isNonInlineEditable) { e.stopPropagation(); handleCellClick(obj, name); } }}
                                 style={{ cursor: readOnly || isNonInlineEditable ? 'default' : 'pointer', transition: 'background 0.15s' }}
                                 onMouseEnter={(e) => { if (!readOnly && !isNonInlineEditable) e.currentTarget.style.background = 'rgba(255,255,255,0.05)'; }}
                                 onMouseLeave={(e) => { e.currentTarget.style.background = ''; }}
@@ -2237,7 +2250,7 @@ export default function NavigationPage({ selectedMetaClass, selectedClass, readO
                                 {isEmpty ? (
                                   <span style={{ color: 'var(--color-text-muted)' }}>—</span>
                                 ) : isFileType && attrDef ? (
-                                  <FileAttributeValueDisplay objectId={obj.id} attrDef={attrDef} value={String(attr!.values[0])} />
+                                  <FileAttributeValueDisplay objectId={obj.id} attrDef={attrDef} value={String(attr!.values[0])} onSelect={() => onSelectObject(obj.id)} />
                                 ) : isDatasource ? (
                                   // Stocké en value_string (un id, jamais la colonne
                                   // physique joint_id - plan-mark3.md action 9) :
@@ -2256,6 +2269,7 @@ export default function NavigationPage({ selectedMetaClass, selectedClass, readO
                                     attribute={name}
                                     revealAllowed={!!attr!.reveal_allowed}
                                     placeholder={String(attr!.values[0])}
+                                    onSelect={() => onSelectObject(obj.id)}
                                   />
                                 ) : isBoolean ? (
                                   // Rendu lecture (plan-mark3.md action 19) : case à

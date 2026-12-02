@@ -80,6 +80,23 @@ export const apiReadObjects = () =>
 export const apiReadObject = (id: number) =>
   fetchJson<ObjectDetail>(`${BASE}/read/object/${id}`);
 
+// Relations directes (1 niveau, les deux sens) d'un objet (plan-mark5.md
+// action 4) : support du mini-graphe incrémental d'ObjectGraphExplorer.tsx,
+// distinct de la vue d'ensemble (DiagramPage.tsx) qui charge tous les
+// objets/détails au montage. Ne résout pas le détail des objets liés - un
+// nouvel id découvert ici doit être rechargé via apiReadObject si besoin
+// d'affichage (nom/classe). Troncature backend à MAX_RELATED_PER_DIRECTION
+// par direction (itération 2 de corrections) : `outgoing_total`/
+// `incoming_total` portent le compte réel (non tronqué), pour que le
+// frontend puisse avertir qu'il existe davantage de relations non chargées.
+export const apiReadObjectRelated = (objectId: number) =>
+  fetchJson<{
+    outgoing: { attribute: string; target_id: number }[];
+    outgoing_total: number;
+    incoming: { attribute: string; source_id: number }[];
+    incoming_total: number;
+  }>(`${BASE}/read/object/${objectId}/related`);
+
 // Comptage d'objets groupé par (meta_class, class) (plan-mark5.md action 9) :
 // alimente les volumétries de Sidebar.tsx. Ouvert comme les autres routes de
 // lecture (RBAC tenant appliqué côté backend, cf. _tenant_read_filter).

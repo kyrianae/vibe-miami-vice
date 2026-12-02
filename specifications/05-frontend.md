@@ -10,7 +10,8 @@
   state manager externe, pas de routeur — la « page » active est une
   simple variable d'état, type `Page` élargi à `'navigation' |
   'configuration' | 'diagramme' | 'dashboard'` depuis l'action 10b,
-  §6.11) : page courante, repli de la sidebar, bascule lecture seule
+  §6.11, puis à `'affichage'` depuis `plan-mark5.md` action 1, §6.20) :
+  page courante, repli de la sidebar, bascule lecture seule
   (`readOnly`), thème (`'dark' | 'midnight' | 'light'`), meta-classe/
   classe sélectionnées (partagées entre Sidebar et la page affichée), et
   depuis l'action 14 `selectedLayers: Set<string>` (§6.12, seul état
@@ -19,17 +20,23 @@
   Set<string>` (noms de classe masqués, non persisté — masquage ponctuel
   de session) : remonté en `useState` dans `App.tsx` et passé en prop
   contrôlée à `Sidebar` (`hiddenClasses`/`onHiddenClassesChange`) et à
-  `DiagramPage` (`hiddenClasses`), voir §6.1/§6.4. Le thème est appliqué
+  `DiagramPage` (`hiddenClasses`), voir §6.1/§6.4. Depuis l'action 4 de
+  `plan-mark5.md`, `selectedObjectId: number | null` (non persisté) :
+  alimenté par `NavigationPage` (`onSelectObject`), consommé par
+  `DiagramPage` en vue incrémentale (§6.21) ; `AffichagePage` ne le câble
+  pas encore (différé, §6.21). Le thème est appliqué
   en posant l'attribut `data-theme` sur `<html>`.
   Thème/`readOnly`/sidebar ouverte restent non persistés : un rechargement
   de page les réinitialise toujours à `dark`, lecture-écriture, sidebar
   ouverte.
-- `components/Navbar.tsx` : titre, **5** boutons de changement de page —
-  ordre depuis l'action 15 (§6.13), complété par l'action 21 (§6.14) :
-  Configuration, Navigation, Diagramme, Dashboard, Recherche (Configuration
-  passée en tête ; Dashboard ajouté par l'action 10b, §6.11 ; Recherche
-  ajouté par l'action 21, §6.14, sans gating RBAC particulier) —, sélecteur
-  de thème, interrupteur RO/RW.
+- `components/Navbar.tsx` : titre, **6** boutons de changement de page —
+  ordre depuis l'action 15 (§6.13), complété par l'action 21 (§6.14) puis
+  par `plan-mark5.md` action 1 (§6.20) : Configuration, Navigation,
+  Diagramme, Dashboard, Affichage, Recherche (Configuration passée en tête ;
+  Dashboard ajouté par l'action 10b, §6.11 ; Recherche ajouté par
+  l'action 21, §6.14 ; Affichage ajouté par `plan-mark5.md` action 1, entre
+  Dashboard et Recherche, sans gating RBAC particulier) —, sélecteur de
+  thème, interrupteur RO/RW.
 - `components/Sidebar.tsx` : charge `apiReadClasses()` au montage et à
   chaque changement de page, ainsi que `apiCountObjects()` au montage (une
   seule fois, indépendant de `page` — le volume ne dépend pas de la page
@@ -105,11 +112,13 @@
 
   Le choix dans les arbres/chips alimente les pages via les props
   `selectedMetaClass`/`selectedClass`/`selectedLayers` de `App.tsx` ; sur
-  les pages Dashboard et Recherche (cette dernière depuis l'action 21,
-  §6.14), `<Sidebar>` n'est plus montée du tout (retrait conditionnel,
-  `page !== 'dashboard' && page !== 'recherche'`, plus un simple affichage
-  non filtrant) — la recherche porte sur toutes les classes/meta-classes,
-  un filtre Sidebar par classe n'a pas de sens ici.
+  les pages Dashboard, Recherche (depuis l'action 21, §6.14) et Affichage
+  (depuis `plan-mark5.md` action 1, §6.20), `<Sidebar>` n'est plus montée du
+  tout (retrait conditionnel, `page !== 'dashboard' && page !== 'recherche'
+  && page !== 'affichage'`, plus un simple affichage non filtrant) — la
+  recherche porte sur toutes les classes/meta-classes (pas de filtre
+  pertinent) ; Affichage a son propre panneau de filtre intégré
+  (`DynamicSidebar.tsx`, §6.20), jamais la Sidebar existante.
 
 ## 6.2 Page Navigation (`pages/NavigationPage.tsx`)
 
@@ -220,6 +229,20 @@ dépliables par groupe.
   (reste la source pour un tenant-admin, comportement inchangé pour ce
   rôle). Scope limité à la création dans les deux cas — pas d'extension à
   l'édition d'un objet existant.
+- **Sélection de ligne pour le mini-graphe incrémental (ajout 2026-12-01,
+  `plan-mark5.md` action 4, détail §6.21 ; correctif 2026-12-02)** : simple
+  clic sur une ligne du corps de tableau appelle `onSelectObject(obj.id)`
+  (nouvelle prop, `selectedObjectId`/`onSelectObject` levés dans `App.tsx`) —
+  **actif même en `readOnly`**, orthogonal au double-clic d'édition
+  (coexistent sans conflit) ; la ligne correspondant à `selectedObjectId`
+  est surlignée. Le bouton « suppr. » continue de stopper la propagation
+  (pas de sélection déclenchée par erreur en cliquant dessus). Les cellules
+  standards (`onClick` posé sur la `<td>`, édition inline) et les cellules
+  file/secret (boutons « télécharger »/« révéler »/« copier », chacun avec
+  son propre `stopPropagation`) appellent elles aussi `onSelectObject(obj.id)`
+  en plus de leur comportement propre — la sélection se déclenche donc
+  quelle que soit la cellule cliquée dans la ligne, y compris en mode
+  édition normal, pas seulement sur la colonne ID ou une zone vide.
 
 ## 6.3 Page Configuration (`pages/ConfigurationPage.tsx`)
 
@@ -462,6 +485,7 @@ Wrapper `fetch` minimal (`fetchJson`), pas d'Axios, erreurs levées comme
 | `apiReadMetaClass(metaClass)` | `GET /api/read/:metaClass` |
 | `apiReadObjects()` | `GET /api/read/objects` |
 | `apiReadObject(id)` | `GET /api/read/object/:id` |
+| `apiReadObjectRelated(id)` | `GET /api/read/object/:id/related` (relations directes, 1 niveau, les deux sens, sans résolution du détail — `plan-mark5.md` action 4, §6.21) |
 | `apiWriteMetaClass(data)` | `POST /api/write/metaclass` |
 | `apiWriteClass(metaClass, cls)` | `POST /api/write/class` |
 | `apiWriteObject(data)` | `POST /api/write/object` |
@@ -1393,3 +1417,271 @@ dans la page.
   en lecture seule une fois le token créé) ni pour choisir explicitement la
   génération de la paire de clés (systématique côté backend, quels que
   soient les rôles choisis, §4.14).
+
+## 6.20 Page Affichage + sidebar dynamique (`pages/AffichagePage.tsx`, `components/DynamicSidebar.tsx`, ajout 2026-12-01, `plan-mark5.md` actions 1+3)
+
+Nouvelle page Navbar « Affichage » (bouton entre Dashboard et Recherche,
+§6.1), vue tableau/carte d'un ensemble de classes/objets sélectionné via un
+nouveau panneau de filtre multi-dimension — **distinct** de `Sidebar.tsx`
+(Navigation/Configuration/Diagramme, mono-sélection, **inchangée**, aucune
+modification apportée par cette action).
+
+### DynamicSidebar.tsx (action 3)
+
+Composant séparé (`components/DynamicSidebar.tsx`), scopé à la seule page
+Affichage, monté **dans le layout de cette page** (pas dans `App.tsx` comme
+`Sidebar.tsx` — Affichage exclut `<Sidebar>`/le bouton toggle au même titre
+que Dashboard/Recherche, §6.1). Props contrôlées : `criteria:
+AffichageCriterion[]` / `onCriteriaChange` (état tenu par `AffichagePage`,
+non persisté — contrairement à la vue/au nombre de cartes par ligne
+ci-dessous).
+
+- **Sélecteur de dimension** (`dimension: AffichageDimension`, `'layer' |
+  'domain' | 'meta_class'`, défaut `'meta_class'`) : un `<select>`, bascule
+  la liste de valeurs proposée.
+- **Liste des valeurs** de la dimension active (`availableValues`,
+  `useMemo`) :
+  - `meta_class` → `apiReadMetaClasses()`, noms dédupliqués et triés.
+  - `layer` → union des `ClassInfo.layers` (trim, non vides) de
+    `apiReadClasses()`.
+  - `domain` → union des `AttributeDefinition.domain` de **tous les
+    attributs de toutes les classes** (`apiReadClasses()` →
+    `classes.flatMap(c => c.attributes.map(a => a.domain.trim()))`, trim
+    systématique — `domain` est un champ texte libre non normalisé en
+    écriture côté backend, cf. `AffichagePage.tsx` ci-dessous qui trim
+    aussi côté comparaison pour rester cohérent).
+- **Filtre texte** (`filterText`) : sous-chaîne insensible à la casse sur
+  les valeurs de la dimension active uniquement (pas sur les critères déjà
+  confirmés). Réinitialisé (comme `workingSelection`, voir ci-dessous) à
+  chaque changement de dimension — le domaine de valeurs change
+  entièrement, un filtre/une sélection de travail de la dimension
+  précédente n'a plus de sens.
+- **Sélection de travail** (`workingSelection: Set<string>`) : togglable
+  valeur par valeur (clic sur une ligne de la liste), plus deux boutons de
+  sélection en masse — « Ajouter toutes » (toutes les `availableValues`)
+  et « Ajouter les valeurs filtrées » (uniquement `filteredValues`, le
+  sous-ensemble actuellement affiché par le filtre texte).
+- **Bouton OK** (`confirmSelection`) : **ajoute** `workingSelection` aux
+  critères déjà confirmés (`criteria`, prop) — ne remplace jamais,
+  dédoublonné contre les critères déjà présents pour cette même
+  `(dimension, value)`. Vide `workingSelection` après confirmation.
+- **Liste des sélections confirmées** (chips, sous le bouton OK) : une
+  chip par `AffichageCriterion`, libellé `"<Dimension>: <valeur>"` (ex.
+  « Layer: prod »), retirable individuellement (`removeCriterion`) — c'est
+  **cette liste**, pas la sélection de travail du dessus, qui pilote
+  réellement `AffichagePage`.
+
+Types ajoutés (`types.ts`) :
+
+```ts
+export type AffichageDimension = 'meta_class' | 'layer' | 'domain';
+export interface AffichageCriterion {
+  dimension: AffichageDimension;
+  value: string;
+}
+```
+
+### AffichagePage.tsx (action 1)
+
+- **Bascule vue tableau / vue carte** (`view: 'table' | 'card'`) + en vue
+  carte, sous-choix du nombre de cartes par ligne (`cardsPerRow: 2 | 3 | 4 |
+  6`). Les deux persistés en `localStorage` (clés
+  `miami-vice-affichage-view` / `miami-vice-affichage-cards-per-row`, même
+  pattern que `theme`/`selectedLayers` dans `App.tsx`). Les critères
+  confirmés (`criteria`), eux, ne sont **pas** persistés (état de session
+  uniquement).
+- **État vide explicite** : tant que `criteria.length === 0`, aucun appel à
+  `apiReadObjects()` n'est fait — pas de chargement par défaut de toutes
+  les classes/objets. Message d'invite affiché à la place.
+- **Combinaison ET/OU** (`computeMatchingClasses`, pure fonction locale) :
+  **ET entre dimensions différentes** actives (des meta-classes confirmées
+  ET des layers confirmés ET des domaines confirmés → intersection des
+  trois) ; **OU au sein d'une même dimension** (2 meta-classes confirmées
+  → union des deux). Une dimension sans critère confirmé n'intervient pas
+  dans le filtre (pas de restriction, jamais interprété comme « exclure
+  tout »). Interprétation du critère « Domaine » : une classe matche si
+  elle possède **au moins un** attribut dont le `domain.trim()` est dans
+  les domaines confirmés (comparaison sur `ClassInfo.attributes[].domain`
+  trimmé, pas de notion de domaine au niveau classe elle-même — le trim
+  est nécessaire des deux côtés : `domain` n'est pas normalisé en écriture
+  côté backend, une valeur stockée avec des espaces parasites ne
+  matcherait jamais la valeur trimmée affichée/choisie dans
+  `DynamicSidebar.tsx` sinon, correctif post-revue).
+- **Chargement** : `apiReadClasses()` (définitions, pour `computeMatching
+  Classes` et pour résoudre le type de chaque attribut à l'affichage) +
+  `apiReadObjects()` (résumés, uniquement si au moins un critère est
+  confirmé) → filtrage par `matchingClassKeys` (dérivé des classes
+  retenues) → chargement paresseux des détails des objets filtrés
+  (`apiReadObject(id)`, même pattern `Promise.allSettled` que
+  `NavigationPage.tsx`, voir §6.2).
+- **Garde-fou de volume** (même esprit que `plan-mark5.md` action 10 sur
+  `DiagramPage.tsx`, §6.4, mais mécanisme plus simple : un seuil + bannière
+  plutôt qu'une agrégation de graphe — pas de notion de nœuds/liens ici) :
+  `MAX_OBJECTS = 300`. Au-delà, les objets correspondant à la sélection
+  confirmée sont **tronqués** à ce nombre avant chargement/affichage, avec
+  une bannière explicite (« Affichage limité à 300 objets sur N… — affinez
+  vos critères »). Seuil choisi plus généreux que les 150 nœuds de
+  `DiagramPage.tsx` (pas de coût de layout de graphe ici, juste des blocs
+  tableau/cartes à rendre), mais borné pour éviter une rafale de centaines
+  d'appels `apiReadObject()` en une seule passe.
+  **Répartition équitable par classe (correctif post-revue)** :
+  `apiReadObjects()` est trié par id croissant — un simple `slice(0,
+  MAX_OBJECTS)` global coupe donc dans cet ordre, pas équitablement par
+  classe (une classe ancienne à ids bas avec beaucoup d'objets pouvait
+  évincer entièrement une classe récemment sélectionnée à ids hauts, sans
+  aucun signal — bloc tableau/carte absent, l'utilisateur croyant à tort
+  que la classe n'a aucun objet). `distributeFairly` (fonction pure
+  locale) répartit désormais le plafond en **round-robin par classe
+  représentée** (groupe les résumés matchés par `(meta_class, class)`,
+  prend un objet de plus par groupe à chaque tour jusqu'à `MAX_OBJECTS`) :
+  garantit qu'aucune classe représentée n'est évincée tant que leur nombre
+  ne dépasse pas `MAX_OBJECTS` lui-même. Dans le cas limite résiduel où ce
+  n'est pas suffisant (nombre de classes représentées lui-même > 300), les
+  classes qui se retrouvent malgré tout à zéro objet affiché sont listées
+  explicitement dans la bannière (« Classes non affichées faute de place :
+  … », libellés `"<meta_class> / <class>"`), pour ne jamais laisser croire
+  silencieusement qu'une classe n'a aucun objet.
+- **Vue tableau** : **un bloc `<div className="card">` par classe
+  représentée** (`tableBlocks`, groupé par `(meta_class, class)`, trié
+  alphabétiquement), chacun avec son propre `<table>` (colonnes =
+  `ClassDefinition.attributes` de cette classe, `isFieldVisible`/
+  `objectDetailToValues` appliqués comme dans les tableaux existants,
+  `visible_if` masque donc une cellule en vue tableau) — **pas un tableau
+  unique à colonnes hétérogènes** (une sélection multi-classes produirait
+  des colonnes sans rapport les unes aux autres). Choix aligné sur le
+  pattern déjà en place pour les tabs de `DashboardPage.tsx` (§6.11, un
+  bloc de rendu par cible), pas une nouvelle convention.
+- **Vue carte** : une carte (`.affichage-card`) par objet, grille CSS
+  `display: grid` à `cardsPerRow` colonnes (classes utilitaires
+  `.affichage-cards-grid-{2,3,4,6}`). Affiche les attributs de l'objet
+  tels que retournés par `apiReadObject` (`ObjectDetail.attributes`,
+  name/value), **`isFieldVisible`/`objectDetailToValues` appliqués comme
+  en vue tableau** (correctif post-revue : la vue carte itérait `o.
+  attributes` brut sans ce filtre, incohérent avec la convention §6.16 —
+  `visible_if` doit masquer un attribut partout où les attributs d'un
+  objet sont itérés pour affichage, pas seulement en formulaire/tableau ;
+  si `attrDef` n'est pas résolu via la `ClassDefinition` — cas où elle est
+  inconnue — l'attribut reste affiché sans filtrage, faute de définition
+  pour évaluer la condition) — rendu volontairement plat par ailleurs,
+  **n'anticipe pas** les groupements par `domain` de l'action 2 (non
+  encore faite au moment de cette livraison). Type d'attribut résolu via
+  la `ClassDefinition` correspondante pour formater correctement
+  file/image/csv/secret (mêmes placeholders textuels que
+  `DashboardPage.tsx`, §6.11).
+- **Pas de changement backend** : tout est dérivable des endpoints de
+  lecture existants (`apiReadClasses`, `apiReadMetaClasses`,
+  `apiReadObjects`, `apiReadObject`) — RBAC/tenant déjà filtré côté
+  backend sur ces routes, rien de spécifique à gérer ici.
+
+## 6.21 Mini-graphe incrémental par objet (`components/ObjectGraphExplorer.tsx`, ajout 2026-12-01, `plan-mark5.md` action 4)
+
+Deuxième mécanisme de graphe, **entièrement distinct** de la vue d'ensemble
+de `DiagramPage.tsx` (§6.4, logique `graphData`/agrégation des feuilles
+inchangée) — un nœud de départ, étendu manuellement nœud par nœud, jamais
+un chargement global.
+
+- **Sélection de l'objet de départ** : nouvel état `selectedObjectId:
+  number | null` levé dans `App.tsx` (groupé avec `selectedMetaClass`/
+  `selectedClass`), alimenté par un **clic simple** (nouveau) sur une ligne
+  du corps de tableau de `NavigationPage.tsx` (§6.2) — actif **même en
+  `readOnly`** (sélectionner un objet pour le graphe est une action de
+  lecture, orthogonale au mode lecture seule) ; ligne sélectionnée
+  surlignée. N'interfère pas avec le double-clic existant (édition) ni avec
+  le bouton « suppr. » (qui stoppe déjà la propagation). `AffichagePage.tsx`
+  (§6.20) ne câble pas encore `onSelectObject` — différé, cette page
+  n'exposait pas de sélection d'objet au moment de cette livraison.
+- **`DiagramPage.tsx`** : nouveau switch dans la toolbar, à côté du
+  sélecteur « Disposition : » — `viewMode: 'overview' | 'incremental'`.
+  En `'overview'`, JSX/logique strictement inchangée (y compris le
+  sélecteur de disposition, masqué en mode incrémental car sans effet sur
+  `ObjectGraphExplorer.tsx`, qui impose son propre layout force). En
+  `'incremental'`, `selectedObjectId === null` → message d'invite (« Sélectionnez
+  un objet dans Navigation (ou Affichage) pour explorer son voisinage. ») ;
+  sinon monte `<ObjectGraphExplorer rootObjectId={selectedObjectId}
+  classes={classes} />`. L'instance ECharts de la vue d'ensemble est
+  explicitement disposée en quittant `'overview'` (même garde-fou que le
+  mode `tooMany` de l'action 10, §6.4 — sans ça, une instance resterait
+  vivante en mémoire, détachée du DOM).
+- **`apiReadObjectRelated(objectId)`** (`src/api.ts`, §6.6) : nouvelle
+  fonction, `GET /api/read/object/<id>/related` — renvoie `{outgoing:
+  {attribute, target_id}[], outgoing_total: number, incoming: {attribute,
+  source_id}[], incoming_total: number}`, un seul niveau, ne résout pas le
+  détail des objets liés (le frontend rappelle `apiReadObject` pour chaque
+  id nouveau si besoin d'affichage). `outgoing`/`incoming` sont tronqués à
+  `MAX_RELATED_PER_DIRECTION` (50) côté backend ; `*_total` porte le
+  compte réel (non tronqué), pour détecter une troncature (itération 2 de
+  corrections, 2026-12-01).
+- **`ObjectGraphExplorer.tsx`** : état local propre (`nodeIds: Set<number>`,
+  `edges`, `details: Record<number, ObjectDetail>`), réinitialisé entièrement
+  si `rootObjectId` change. Types `GraphNode`/`GraphLink`/instance ECharts
+  (`useRef`/`echarts.init`/dispose au démontage) **redéfinis localement**,
+  jamais importés de `DiagramPage.tsx` — aucun couplage voulu entre les deux
+  mécanismes.
+  - **Clic droit** sur un nœud (`chart.on('contextmenu', ...)`, premier
+    menu contextuel de l'app) : empêche le menu du navigateur
+    (`preventDefault` sur l'événement natif), appelle
+    `apiReadObjectRelated`, résout nom/classe des candidats pas encore
+    connus via `apiReadObject`, ouvre un `<div>` positionné en
+    `position: fixed` aux coordonnées du clic (pas de bibliothèque)
+    listant chaque objet lié dans les deux sens (`→ attribut : Classe
+    #id — nom` pour sortant, `← attribut : Classe #id — nom` pour
+    entrant). Sélection par checkbox individuelle, bouton « Tout
+    sélectionner » (coche tout) et bouton « Ajouter la sélection »
+    (fusionne les objets/arêtes cochés dans l'état local, puis ferme le
+    menu). Fermeture aussi au clic en dehors du menu (listener
+    `mousedown` document).
+  - **Choix retenu** (marge de jugement laissée par la conception) : un
+    objet déjà présent dans le graphe local est **absent du menu**
+    (plutôt qu'affiché grisé/non cochable) — évite le doublon sans
+    encombrer le menu d'entrées non actionnables. **Mais** (itération 2 de
+    corrections, 2026-12-01) si la relation entre deux nœuds déjà présents
+    n'avait jamais été ajoutée au graphe, l'arête correspondante est
+    **fusionnée automatiquement** dans l'état `edges` dès la réponse de
+    `apiReadObjectRelated` (même dédoublonnage par clé `source:attribute:
+    target` que l'ajout manuel), sans passer par le menu ni action
+    utilisateur — asymétrie volontaire : ajout de **nœud** toujours
+    manuel (étendre le graphe est un choix explicite), fusion d'**arête**
+    entre deux nœuds déjà choisis automatique et silencieuse (ne change
+    rien à l'ensemble affiché, évite seulement de masquer une relation
+    réelle entre deux objets déjà visibles).
+  - Ajout au graphe local = merge dans l'état (`nodeIds`/`edges`), jamais
+    de rechargement complet du graphe existant.
+  - **Préservation de la position des nœuds existants** (correctif
+    2026-12-02) : `chart.setOption(..., true)` (`notMerge: true`) est
+    nécessaire à chaque extension (nouveaux nœuds/arêtes dans
+    `graphData`), mais recalculerait sinon la position de **tous** les
+    nœuds via le force-layout, y compris ceux déjà déplacés manuellement
+    (`draggable: true`) — effet de bord à chaque usage normal (étendre le
+    graphe), pas un cas limite. Juste avant chaque `setOption`, les
+    positions courantes sont lues sur l'option active du chart
+    (`chart.getOption().series[0].data[*].{id,x,y}`, maintenues par
+    ECharts y compris après un drag manuel) ; les nœuds déjà connus à ce
+    moment reçoivent `x`/`y`/`fixed: true` dans les données passées au
+    nouveau `setOption` (un nœud `fixed` reste draggable, il est juste
+    exempté de la simulation physique) — seuls les nœuds nouvellement
+    ajoutés sont laissés au force-layout pour se placer.
+  - **Garde-fou volumétrique** (itération 2 de corrections, 2026-12-01) :
+    si `outgoing_total > outgoing.length` ou `incoming_total >
+    incoming.length` (relations tronquées côté backend), le menu affiche
+    un avertissement « +N objets supplémentaires non affichés, non
+    chargés » — pas de pagination, la troncature backend reste la seule
+    limite.
+  - **Résolution du nœud racine en échec** (itération 2 de corrections,
+    2026-12-01) : si `apiReadObject(rootObjectId)` échoue (objet
+    supprimé/hors tenant entre-temps), le composant affiche « Objet
+    introuvable ou supprimé - sélectionnez un autre objet. » à la place
+    du graphe, plutôt qu'un graphe réduit à `#<id>` sans relation
+    (trompeur).
+- **Backend** : `GET /api/read/object/<int:object_id>/related`
+  (`routes_read.py`) — 404 objet inexistant/supprimé/hors périmètre tenant
+  de l'appelant (`_tenant_read_filter()`, même garde que
+  `GET /api/read/object/<id>`, §6.6). `outgoing` = jointures actives de cet
+  objet vers une cible non supprimée/dans le périmètre tenant ; `incoming`
+  = jointures actives d'un autre objet pointant vers cet objet, même
+  filtre. Dédoublonné par `(attribut, id)`, puis tronqué à
+  `MAX_RELATED_PER_DIRECTION` (50, constante arbitraire — même esprit que
+  `MAX_NODES_AFTER_AGGREGATION` de `DiagramPage.tsx`, §6.4) par direction ;
+  `outgoing_total`/`incoming_total` portent le compte réel avant
+  troncature. Volontairement distinct de `?deref=1` (résolution récursive
+  en profondeur) : un seul niveau, les deux sens, aucune résolution du
+  détail des objets liés.

@@ -344,3 +344,22 @@ export interface ServiceTokenRotateResponse {
   // avec succès mais rotation de la clé de chiffrement échouée ensuite.
   key_rotation_error?: string;
 }
+
+// Sidebar dynamique de la page Affichage (plan-mark5.md action 3), scopée à
+// cette seule page - n'affecte pas Sidebar.tsx (Navigation/Configuration/
+// Diagramme, mono-sélection, inchangée). Trois dimensions possibles :
+// - 'meta_class' : valeurs = noms de meta-classe (apiReadMetaClasses(),
+//   dédupliqués).
+// - 'layer' : valeurs = union des ClassInfo.layers de toutes les classes.
+// - 'domain' : valeurs = union des AttributeDefinition.domain de tous les
+//   attributs de toutes les classes - une classe matche si elle possède AU
+//   MOINS UN attribut dont le domain est dans les domaines confirmés.
+export type AffichageDimension = 'meta_class' | 'layer' | 'domain';
+
+// Un critère confirmé (liste de chips de DynamicSidebar.tsx). Combinaison :
+// ET entre dimensions différentes actives, OU au sein d'une même dimension -
+// voir computeMatchingClasses dans AffichagePage.tsx.
+export interface AffichageCriterion {
+  dimension: AffichageDimension;
+  value: string;
+}

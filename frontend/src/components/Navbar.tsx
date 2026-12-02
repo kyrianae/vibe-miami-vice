@@ -11,8 +11,8 @@ const THEME_LABELS: Record<Theme, string> = {
 };
 
 interface NavbarProps {
-  page: 'configuration' | 'navigation' | 'diagramme' | 'dashboard' | 'recherche';
-  onPageChange: (page: 'configuration' | 'navigation' | 'diagramme' | 'dashboard' | 'recherche') => void;
+  page: 'configuration' | 'navigation' | 'diagramme' | 'dashboard' | 'affichage' | 'recherche';
+  onPageChange: (page: 'configuration' | 'navigation' | 'diagramme' | 'dashboard' | 'affichage' | 'recherche') => void;
   readOnly: boolean;
   onToggleReadOnly: (v: boolean) => void;
   theme: Theme;
@@ -94,6 +94,15 @@ export default function Navbar({ page, onPageChange, readOnly, onToggleReadOnly,
         onClick={() => onPageChange('dashboard')}
       >
         Dashboard
+      </button>
+      {/* Affichage (plan-mark5.md action 1) : vue tableau/carte alimentée par
+          la sidebar dynamique (action 3), pas de restriction RBAC
+          particulière - même niveau que Diagramme/Dashboard/Recherche. */}
+      <button
+        className={page === 'affichage' ? 'active' : ''}
+        onClick={() => onPageChange('affichage')}
+      >
+        Affichage
       </button>
       {/* Recherche globale (plan-mark3.md action 21) : même niveau que
           Diagramme/Dashboard, pas de restriction RBAC particulière. */}

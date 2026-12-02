@@ -43,8 +43,7 @@
 - **Fichiers** : `frontend/src/pages/AffichagePage.tsx` (nouveau),
   `frontend/src/components/Navbar.tsx`, `frontend/src/App.tsx`,
   `frontend/src/types.ts` (type `Page` élargi).
-- **Statut** : 🔷 conçu (points structurants tranchés), détails de rendu
-  multi-classes à finaliser à l'implémentation.
+- **Statut** : ✅ fait.
 
 ## 2. [Nouvelle fonctionnalité] Configuration : groupements (domain) visibles dans les cartes
 
@@ -124,7 +123,7 @@
 - **Fichiers** : nouveau composant (ex. `frontend/src/components/
   DynamicSidebar.tsx` ou intégré directement dans
   `AffichagePage.tsx`), `frontend/src/types.ts`.
-- **Statut** : ✅ conçu, prêt à implémenter — plus de point ouvert.
+- **Statut** : ✅ fait.
 
 ## 4. [Nouvelle fonctionnalité] Mini-graphe incrémental par objet (clic droit pour étendre)
 
@@ -229,8 +228,14 @@
   d'ensemble inchangée), `frontend/src/App.tsx` (`selectedObjectId`),
   `frontend/src/pages/NavigationPage.tsx` (clic de sélection sur une
   ligne, actif même readOnly).
-- **Statut** : 🔄 en cours — implémentation faite (backend + frontend),
-  en attente de revue/testeur-global.
+- **Statut** : ✅ fait — revue effectuée (testeur/pessimiste/candide), 2
+  correctifs ciblés appliqués suite à l'arbitrage : (a) préservation des
+  positions de nœuds ECharts lors de l'extension du graphe
+  (`ObjectGraphExplorer.tsx`, via capture `chart.getOption()`/
+  `fixed:true`), (b) sélection de ligne (`onSelectObject`) désormais
+  active sur toutes les cellules de `NavigationPage.tsx` en mode
+  édition, pas seulement la colonne ID. Revalidation + testeur-global
+  OK (330 tests backend, `tsc -b` + `vite build`).
 
 ## 5. [Nouvelle fonctionnalité] Observabilité applicative : logs centralisés (Loki) + tracing distribué (Tempo)
 

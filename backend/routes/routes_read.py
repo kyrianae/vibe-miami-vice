@@ -17,6 +17,21 @@ _SUGGEST_LIMIT = 10
 
 MAX_DEPTH = 5
 
+# Plafond du nombre de relations renvoyées PAR DIRECTION par
+# /api/read/object/<id>/related (plan-mark5.md action 4, itération 2 de
+# corrections) : un nœud à fort fan-in/fan-out (hub CMDB plausible) peut
+# produire des centaines de lignes d'un coup, exactement le déplacement
+# vers le voisinage d'un seul nœud du problème que la récupération
+# incrémentale visait à éviter sur le graphe entier. 50 est un choix
+# arbitraire faute de jeu de test réel représentatif du pire cas, même
+# esprit que MAX_NODES_AFTER_AGGREGATION (frontend/src/pages/
+# DiagramPage.tsx) - ajustable plus tard si des retours terrain montrent
+# qu'il est trop bas/haut. Le total réel par direction est renvoyé à côté
+# de la liste tronquée (`outgoing_total`/`incoming_total`) pour que le
+# frontend sache qu'il y a plus que ce qui est affiché, sans pagination à
+# ce stade (juste un avertissement, voir ObjectGraphExplorer.tsx).
+MAX_RELATED_PER_DIRECTION = 50
+
 # Placeholder fixe (plan-mark3.md action 8, specifications/07-roadmap.md
 # §10.10) : renvoyé par la lecture générique à la place d'un attribut
 # `secret` défini - jamais le texte chiffré brut, jamais la valeur
@@ -464,6 +479,127 @@ def get_object_by_id(object_id):
 
     resolve_attributes(obj, depth)
     return jsonify(obj)
+
+
+@read_bp.route("/api/read/object/<int:object_id>/related", methods=["GET"])
+def get_object_related(object_id):
+    """Relations directes (1 niveau, les deux sens) d'un objet - support du
+    mini-graphe incrémental (action 4, plan-mark5.md,
+    ObjectGraphExplorer.tsx) : clic droit sur un nœud du graphe local pour
+    découvrir/étendre son voisinage, sans jamais charger tout le graphe
+    comme le fait la vue d'ensemble (DiagramPage.tsx, `/api/read/objects` +
+    `/api/read/object/<id>` en boucle sur TOUS les objets).
+
+    Volontairement distinct de `get_object_by_id`/`resolve_attributes`
+    (résolution récursive en profondeur via `?deref=1&depth=N`) : cette
+    route ne renvoie qu'un seul niveau, dans les deux sens, et ne résout
+    PAS le détail des objets liés (pas de nom affiché/classe) - le
+    frontend rappelle `GET /api/read/object/<id>` pour chaque id nouveau
+    s'il a besoin de l'afficher.
+
+    404 : objet inexistant/supprimé/hors du périmètre tenant de l'appelant
+    (`_tenant_read_filter`, même garde que `get_object_by_id`).
+
+    - "outgoing" : jointures actives (`attribute_value.valid_to IS NULL`)
+      de CET objet vers une cible, cible exclue si supprimée ou hors
+      périmètre tenant de l'appelant.
+    - "incoming" : jointures actives d'un AUTRE objet pointant vers CET
+      objet, source exclue si supprimée ou hors périmètre tenant (même
+      filtre tenant que "outgoing", cohérence de lecture).
+
+    Dédoublonné par (attribut, id) - défensif, ne devrait normalement pas
+    produire de doublon.
+
+    Tronqué à MAX_RELATED_PER_DIRECTION lignes par direction (itération 2
+    de corrections, revue croisée) - le total réel avant troncature est
+    renvoyé via "outgoing_total"/"incoming_total", pour que le frontend
+    puisse avertir qu'il existe davantage de relations non affichées.
+    """
+    conn = app.get_db()
+    tenant_filter = _tenant_read_filter()
+
+    with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+        if tenant_filter is None:
+            cur.execute("SELECT id FROM object WHERE id = %s AND deleted_at IS NULL", (object_id,))
+        else:
+            cur.execute(
+                """SELECT id FROM object
+                   WHERE id = %s AND deleted_at IS NULL
+                     AND (tenants IS NULL OR tenants = '' OR string_to_array(tenants, ',') && %s::text[])""",
+                (object_id, tenant_filter)
+            )
+        if not cur.fetchone():
+            abort(404, description=f"Objet {object_id} non trouvé")
+
+        if tenant_filter is None:
+            cur.execute(
+                """SELECT a.name AS attribute, av.joint_id AS target_id
+                   FROM attribute a
+                   JOIN attribute_value av ON av.attribute_id = a.id AND av.valid_to IS NULL
+                   JOIN object t ON t.id = av.joint_id AND t.deleted_at IS NULL
+                   WHERE a.object_id = %s AND av.joint_id IS NOT NULL""",
+                (object_id,)
+            )
+        else:
+            cur.execute(
+                """SELECT a.name AS attribute, av.joint_id AS target_id
+                   FROM attribute a
+                   JOIN attribute_value av ON av.attribute_id = a.id AND av.valid_to IS NULL
+                   JOIN object t ON t.id = av.joint_id AND t.deleted_at IS NULL
+                     AND (t.tenants IS NULL OR t.tenants = '' OR string_to_array(t.tenants, ',') && %s::text[])
+                   WHERE a.object_id = %s AND av.joint_id IS NOT NULL""",
+                (tenant_filter, object_id)
+            )
+        outgoing_rows = cur.fetchall()
+
+        if tenant_filter is None:
+            cur.execute(
+                """SELECT a.name AS attribute, o.id AS source_id
+                   FROM attribute_value av
+                   JOIN attribute a ON a.id = av.attribute_id
+                   JOIN object o ON o.id = a.object_id AND o.deleted_at IS NULL
+                   WHERE av.joint_id = %s AND av.valid_to IS NULL""",
+                (object_id,)
+            )
+        else:
+            cur.execute(
+                """SELECT a.name AS attribute, o.id AS source_id
+                   FROM attribute_value av
+                   JOIN attribute a ON a.id = av.attribute_id
+                   JOIN object o ON o.id = a.object_id AND o.deleted_at IS NULL
+                     AND (o.tenants IS NULL OR o.tenants = '' OR string_to_array(o.tenants, ',') && %s::text[])
+                   WHERE av.joint_id = %s AND av.valid_to IS NULL""",
+                (tenant_filter, object_id)
+            )
+        incoming_rows = cur.fetchall()
+
+    outgoing_seen = set()
+    outgoing = []
+    for row in outgoing_rows:
+        key = (row["attribute"], row["target_id"])
+        if key in outgoing_seen:
+            continue
+        outgoing_seen.add(key)
+        outgoing.append({"attribute": row["attribute"], "target_id": row["target_id"]})
+
+    incoming_seen = set()
+    incoming = []
+    for row in incoming_rows:
+        key = (row["attribute"], row["source_id"])
+        if key in incoming_seen:
+            continue
+        incoming_seen.add(key)
+        incoming.append({"attribute": row["attribute"], "source_id": row["source_id"]})
+
+    outgoing_total = len(outgoing)
+    incoming_total = len(incoming)
+
+    return jsonify({
+        "outgoing": outgoing[:MAX_RELATED_PER_DIRECTION],
+        "outgoing_total": outgoing_total,
+        "incoming": incoming[:MAX_RELATED_PER_DIRECTION],
+        "incoming_total": incoming_total,
+    })
 
 
 @read_bp.route("/api/read/object/<int:object_id>/secret/<string:attribute>", methods=["GET"])
