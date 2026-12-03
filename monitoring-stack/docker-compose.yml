@@ -10,6 +10,20 @@ services:
   # pour pouvoir tester ce type d'attribut plus tard.
   prometheus:
     image: prom/prometheus:v2.55.1
+    # Rétention 30 jours (plan-mark5.md action 7, démarche interactive du
+    # 2026-12-03) : reprend explicitement les 4 args par défaut de l'image
+    # `prom/prometheus:v2.55.1` (vérifiés via `docker inspect
+    # prom/prometheus:v2.55.1 --format '{{json .Config.Cmd}}'` - les chemins
+    # console_libraries/console_templates sont `/usr/share/prometheus/...`,
+    # PAS `/etc/prometheus/...`) + `--storage.tsdb.retention.time=30d` -
+    # sans ça, un `command:` qui ne listerait que le flag de rétention
+    # écraserait le CMD par défaut de l'image et casserait `--config.file`.
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+      - "--web.console.libraries=/usr/share/prometheus/console_libraries"
+      - "--web.console.templates=/usr/share/prometheus/consoles"
+      - "--storage.tsdb.retention.time=30d"
     ports:
       - "9090:9090"
     volumes:

@@ -214,7 +214,13 @@ Sans ce flag, les chemins se doublent (`monitoring-stack/monitoring-stack/
   (`plan-mark3.md` action 9, `model/datasource.json`). `node-exporter`
   n'expose son port (`9100`) qu'à l'intérieur du réseau Docker du
   compose, pas sur l'hôte — accessible via Prometheus (`:9090`,
-  interrogeable directement via son API, `/api/v1/query`).
+  interrogeable directement via son API, `/api/v1/query`). `prometheus`
+  déclare désormais un `command:` explicite (`plan-mark5.md` action 7,
+  2026-12-03) : reprend les 4 args par défaut de l'image
+  `prom/prometheus:v2.55.1` (vérifiés via `docker inspect`, chemins
+  `console_libraries`/`console_templates` sous `/usr/share/prometheus/`,
+  pas `/etc/prometheus/`) + `--storage.tsdb.retention.time=30d` (défaut
+  image 15 jours).
 - **`claude-agent-exporter`** (pas de port exposé, interne uniquement) :
   petit script POSIX sh autonome (`monitoring-stack/claude-agent-exporter/
   exporter.sh`, aucun appel LLM), qui scrute toutes les 15s les horodatages
@@ -289,9 +295,11 @@ d'activité de l'équipe d'agents sur ce projet.
 > couvre l'observabilité de **l'application miami-vice elle-même**
 > (backend Flask + frontend React) - logs structurés centralisés et
 > tracing distribué bout-en-bout, du clic frontend jusqu'à la requête SQL
-> backend. Aucune métrique applicative Prometheus n'a été ajoutée (hors
-> scope explicite de cette action - pas de compteur de requêtes, pas de
-> latence custom).
+> backend. Aucune métrique applicative Prometheus n'a été ajoutée par
+> cette action (hors scope explicite à l'époque - pas de compteur de
+> requêtes, pas de latence custom) ; une première métrique gauge
+> applicative (comptage d'objets CMDB) est ajoutée par `plan-mark5.md`
+> action 7, voir §6ter ci-dessous.
 
 Deux nouveaux services dans `monitoring-stack/docker-compose.yml` (même
 fichier, même nom de projet Compose `name: miami-vice` que les services de
@@ -436,6 +444,150 @@ la bascule générale vers `api@1.10.x`/`3.x`, validé par une installation
 `backend/requirements.txt`, `frontend/src/telemetry.ts`,
 `frontend/src/main.tsx`, `frontend/package.json`,
 `backend/tests/test_telemetry_action_5.py`.
+
+## 6ter. Page « Overview » et métriques applicatives (proxy Prometheus/Loki/Tempo)
+
+> Ajouté 2026-12-03, `plan-mark5.md` action 7 (démarche interactive conclue
+> le même jour). Nouvelle page Navbar **« Overview »** (`frontend/src/
+> pages/OverviewPage.tsx`), ouverte à tous (pas de gating RBAC au niveau de
+> la page elle-même, même traitement que Dashboard/Diagramme/Affichage/
+> Recherche) — remplace le placeholder onglet « Monitoring » de
+> `ConfigurationPage.tsx` (§6.13, action 6 : **retiré** par cette action,
+> `tabs` repasse à 4 entrées Général/Modèle/Rôle/Token/Ingestion). Type
+> `Page` élargi à `'overview'` (`App.tsx`), 7e bouton Navbar (libellé
+> **« Overview »**, non francisé). `components/Sidebar.tsx` n'est jamais
+> monté pour cette page (même traitement que Dashboard/Recherche/Affichage,
+> page de lecture seule sans notion de meta_class/class/layers
+> sélectionnée). Correction post-arbitrage : `OverviewPage` reçoit
+> désormais `authInfo` en prop depuis `App.tsx` (même circuit que
+> `ConfigurationPage`) — la sous-section « Tendance historique » du
+> sous-onglet Stats objets est gatée sur `authInfo.isGlobalAdmin` (voir
+> plus bas), seul gating RBAC de cette page.
+
+**3 sous-onglets** (composant générique `Tabs.tsx`, §6.13) :
+- **Santé** : vue rapide, pas de drill-down — état up/down des services
+  (`GET /api/overview/services`), taux d'erreur récent/latence globale/
+  volume de logs d'erreur (`GET /api/overview/health`, fenêtre fixe
+  15 min).
+- **Debug** : exploration avec drill-down — recherche LogQL libre contre
+  Loki (`GET /api/overview/logs`), liste de traces récentes TraceQL avec
+  clic -> détail des spans (`GET /api/overview/traces` +
+  `GET /api/overview/traces/<trace_id>`), latence par endpoint
+  (`GET /api/overview/latency`, bar chart ECharts avg/p95).
+- **Stats objets** : comptages instantanés par meta-classe/layer/domaine
+  (réutilise `apiCountObjects()`/`apiReadClasses()` déjà existants, même
+  logique d'agrégation que `Sidebar.tsx` pour meta_class/layer et
+  `AffichagePage.tsx` pour domain — **aucun nouvel appel backend** pour
+  cette partie, visible à tous) + tendance historique (nouveau, range
+  query Prometheus sur le gauge `miami_vice_object_count`, line chart
+  ECharts, `GET /api/overview/object_counts/trend`) — **réservée
+  global-admin strict** (correction post-arbitrage) : section masquée
+  (message « Réservé aux administrateurs globaux ») et aucun appel réseau
+  déclenché si `authInfo.isGlobalAdmin` est faux, cf. détail RBAC
+  ci-dessous.
+
+**Backend proxy, nouveau Blueprint `backend/routes/routes_overview.py`**
+(`overview_bp`, importé/enregistré dans `app.py` même bloc que les autres
+Blueprints) : le frontend ne parle jamais directement à Prometheus/Loki/
+Tempo (même convention que `routes_telemetry.py`, §6bis). `PROMETHEUS_URL`/
+`LOKI_URL`/`TEMPO_URL` lues via `os.environ.get(...)` dans le corps de
+chaque fonction qui en a besoin (jamais de constante de module), défauts
+`http://prometheus:9090` / `http://loki:3100` / `http://tempo:3200` (port
+HTTP Tempo = `server.http_listen_port` de `monitoring-stack/tempo/
+tempo-config.yml`). La plupart des routes sont ouvertes sans
+authentification (absentes de `_PROTECTED_PREFIXES`/
+`_PROTECTED_EXACT_PATHS`) — exception `GET /api/overview/object_counts/
+trend` (correction post-arbitrage) : ajoutée à `_PROTECTED_EXACT_PATHS`
+(`401` sans Bearer token valide) + check explicite `ctx.is_global_admin`
+dans le handler (`403` sinon, même pattern que `GET /api/config/
+known_tenants`/`permission_rules`) — cette route réexpose en JSON un
+agrégat GLOBAL tous tenants confondus des volumes d'objets, contrairement
+aux autres routes de ce blueprint (observabilité d'infra pure).
+
+Choix de requêtes documentés en commentaire dans `routes_overview.py` :
+- Services up/down : PromQL instantané `up{job="node-exporter"}`/
+  `up{job="otel-collector"}` (jobs déjà scrapés, `monitoring-stack/
+  prometheus/prometheus.yml`) + check HTTP direct `/-/healthy`
+  (Prometheus lui-même) / `/ready` (Loki, Tempo — pas de métrique `up`
+  applicative pour ces deux, convention standard des composants Grafana).
+- Taux d'erreur + latence globale (Santé) : pas de métrique Prometheus de
+  latence déjà exposée (aucun spanmetrics connector configuré côté
+  otel-collector) — dérivés de traces Tempo récentes (TraceQL,
+  `{resource.service.name=~"miami-vice-.*"}` vs `&& status=error`,
+  comptage/`durationMs` moyen PAR TRACE, approximation assumée pour une
+  vue rapide).
+- Logs d'erreur récents (Santé) : LogQL `count_over_time({exporter=
+  "OTLP"} |~ \`(?i)error\` [15m])` — pas de label `severity`/
+  `service_name` exploitable côté Loki (l'exporter `loki` de
+  l'otel-collector ne pose que le label `exporter="OTLP"` par défaut,
+  confirmé empiriquement §6bis), filtre texte sur le corps du log.
+- Logs (Debug) : LogQL libre, proxy direct de `query_range`, défaut
+  `{exporter="OTLP"}`.
+- Traces (Debug) : TraceQL, proxy de `GET /api/search` Tempo (filtre
+  optionnel `service`, sinon `{resource.service.name=~"miami-vice-.*"}`) ;
+  drill-down `GET /api/traces/<id>` (JSON), aplati en liste de spans
+  côté backend.
+- Latence par endpoint (Debug) : même raison que ci-dessus (pas de
+  spanmetrics), agrégation count/avg/max/p95 calculée côté backend à
+  partir de `durationMs` (traces racine Tempo) groupées par
+  `rootTraceName`.
+- Tendance historique (Stats objets) : PromQL range query sur
+  `miami_vice_object_count{dimension="<meta_class|layer|domain>"}`, une
+  série par valeur du label `key`.
+
+**Nouvelle métrique OTel, gauge `miami_vice_object_count`** (labels
+`dimension` ∈ `meta_class|layer|domain`, `key` = valeur) : `backend/
+telemetry.py` configure désormais, en plus du tracing (§6bis), un
+`MeterProvider` + `PeriodicExportingMetricReader` + `OTLPMetricExporter`
+vers le même `OTEL_COLLECTOR_ENDPOINT` (pipeline `metrics` déjà en place,
+§6 — aucune modification de `monitoring-stack/otel-collector-config.yml`
+nécessaire). `ObservableGauge` (callback relisant un dict in-memory,
+`set_object_counts()`) plutôt qu'un gauge synchrone — découple le
+cadencement d'export OTel (indépendant, ~60s) du cadencement de calcul.
+
+**Nouveau job planifié `backend/scheduler.py`** (APScheduler,
+`BackgroundScheduler`, 1re dépendance de ce type dans le projet,
+`apscheduler` ajouté à `backend/requirements.txt`) : toutes les heures
+(`IntervalTrigger(hours=1)`, premier calcul déclenché immédiatement au
+démarrage, pas de backfill historique), recalcule les comptages d'objets
+par meta-classe/layer/domaine (même requête SQL de base que
+`count_objects()`, `routes_read.py` §4, étendue au layer/domaine via le
+schéma JSON de `definition`) — **sans filtre tenant** (volontaire,
+différent de `count_objects()` : métrique Prometheus d'observabilité
+globale pour l'exploitant de la stack, Prometheus/Grafana n'ayant pas de
+RBAC dans cette stack dev). Ce n'est PAS en soi une absence de fuite :
+c'est précisément pour ça que l'endpoint applicatif qui la réexpose
+(`GET /api/overview/object_counts/trend`) est réservé global-admin strict
+(correction post-arbitrage, voir ci-dessus) — sans ce gating, cet agrégat
+global fuiterait vers un utilisateur applicatif non-admin via ce proxy.
+`_compute_object_counts()` pousse le résultat vers
+`telemetry.set_object_counts()`. Initialisé depuis `app.py`
+(`init_scheduler()`, même emplacement et même garde idempotente
+`_initialized` que `init_telemetry(app)` juste au-dessus) : gunicorn
+tourne avec 1 seul worker par défaut (`backend/Dockerfile`, pas de flag
+`--workers`, re-confirmé) donc pas de double déclenchement concurrent côté
+process ; `_initialized` reste une défense en profondeur à coût nul contre
+un double appel de `init_scheduler()` quel qu'en soit le déclencheur exact
+(pas une garantie liée à un mécanisme précis de `--reload` gunicorn, qui
+tue et respawn le worker process plutôt que de réimporter ce module dans
+le même process).
+
+**Rétention Prometheus : 30 jours** — voir §6 ci-dessus
+(`--storage.tsdb.retention.time=30d`, défaut image 15 jours), nécessaire
+puisque la tendance historique de Stats objets dépend du stockage
+Prometheus lui-même (pas de table de snapshot applicative dédiée).
+
+**Fichiers** : `backend/routes/routes_overview.py` (nouveau),
+`backend/telemetry.py` (metrics OTel), `backend/scheduler.py` (nouveau),
+`backend/requirements.txt` (`apscheduler`), `backend/app.py`
+(import/registration + `init_scheduler()`),
+`monitoring-stack/docker-compose.yml` (`command:` du service
+`prometheus`), `frontend/src/pages/OverviewPage.tsx` (nouveau),
+`frontend/src/components/Navbar.tsx`, `frontend/src/App.tsx`,
+`frontend/src/components/Sidebar.tsx` (type `page` élargi),
+`frontend/src/pages/ConfigurationPage.tsx` (retrait onglet Monitoring),
+`frontend/src/api.ts`/`frontend/src/types.ts` (fonctions/types
+`apiOverview*`/`Overview*`).
 
 ## 7. LDAP (désactivé)
 

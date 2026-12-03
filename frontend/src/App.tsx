@@ -7,9 +7,10 @@ import DiagramPage from './pages/DiagramPage';
 import DashboardPage from './pages/DashboardPage';
 import RecherchePage from './pages/RecherchePage';
 import AffichagePage from './pages/AffichagePage';
+import OverviewPage from './pages/OverviewPage';
 import { getAuthInfo, type AuthInfo } from './auth';
 
-type Page = 'configuration' | 'navigation' | 'diagramme' | 'dashboard' | 'affichage' | 'recherche';
+type Page = 'configuration' | 'navigation' | 'diagramme' | 'dashboard' | 'affichage' | 'recherche' | 'overview';
 type Theme = 'dark' | 'midnight' | 'light';
 
 // Filtre layers (plan-mark3.md action 14, point 2) : multi-sélection,
@@ -89,8 +90,10 @@ export default function App() {
             sur toutes les classes/meta-classes, un filtre Sidebar par
             classe n'a pas de sens ici. Affichage (plan-mark5.md action 1) :
             même traitement - panneau de filtre propre et intégré
-            (DynamicSidebar, action 3), jamais la Sidebar existante. */}
-        {page !== 'dashboard' && page !== 'recherche' && page !== 'affichage' && (
+            (DynamicSidebar, action 3), jamais la Sidebar existante. Overview
+            (plan-mark5.md action 7) : même traitement, page de lecture seule
+            sans notion de meta_class/class/layers sélectionnée. */}
+        {page !== 'dashboard' && page !== 'recherche' && page !== 'affichage' && page !== 'overview' && (
           <button
             className={`sidebar-toggle ${sidebarOpen ? 'shifted' : ''}`}
             onClick={() => setSidebarOpen(!sidebarOpen)}
@@ -98,7 +101,7 @@ export default function App() {
             {sidebarOpen ? '◀' : '▶'}
           </button>
         )}
-        {page !== 'dashboard' && page !== 'recherche' && page !== 'affichage' && (
+        {page !== 'dashboard' && page !== 'recherche' && page !== 'affichage' && page !== 'overview' && (
           <Sidebar
             open={sidebarOpen}
             page={page}
@@ -135,6 +138,8 @@ export default function App() {
             <AffichagePage />
           ) : page === 'recherche' ? (
             <RecherchePage />
+          ) : page === 'overview' ? (
+            <OverviewPage authInfo={authInfo} />
           ) : (
             <NavigationPage
               selectedMetaClass={selectedMetaClass}

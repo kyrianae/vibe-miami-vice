@@ -1251,3 +1251,100 @@ ouverte comme les autres `/api/read/*`/`/api/count/*` (pas de `401` sans
 token, cf. `_PROTECTED_PREFIXES`/`_PROTECTED_REGEXES`,
 `backend/auth/auth.py`) — le Bearer token, quand présent, reste attaché
 côté frontend (`fetchJson`) pour permettre le filtrage tenant.
+
+## 4.16 Proxy Overview : Prometheus/Loki/Tempo (ajout 2026-12-03, `plan-mark5.md` action 7)
+
+> Backend pour la page Navbar « Overview » (`frontend/src/pages/
+> OverviewPage.tsx`, §6.23 de [05-frontend.md](05-frontend.md)). Détail
+> du pipeline métriques (gauge `miami_vice_object_count`, job APScheduler
+> `backend/scheduler.py`) dans `specifications/02-architecture.md` §6ter.
+
+Nouveau Blueprint `backend/routes/routes_overview.py` (`overview_bp`).
+La plupart des routes sont ouvertes sans authentification (absentes de
+`_PROTECTED_PREFIXES`/`_PROTECTED_EXACT_PATHS`/`_PROTECTED_REGEXES`,
+`backend/auth/auth.py`) — même traitement que `/api/read/*` et
+`/api/telemetry/*` (§6bis de [02-architecture.md](02-architecture.md)) :
+le frontend ne parle jamais directement à Prometheus/Loki/Tempo, toujours
+via ce proxy. **Exception, `GET /api/overview/object_counts/trend`**
+(correction post-arbitrage, `plan-mark5.md` action 7) : réservée strictement
+global-admin — `401` sans Bearer token valide (ajoutée à
+`_PROTECTED_EXACT_PATHS`), puis `403` dans le handler si le token valide
+n'est pas global-admin (`app.get_auth_context()`, même pattern que
+`GET /api/config/known_tenants`/`permission_rules`, §4.x) — cette route
+réexpose en JSON un agrégat GLOBAL tous tenants confondus des volumes
+d'objets (dérivé de la table `object`), contrairement aux autres routes de
+ce blueprint qui ne portent que de l'observabilité d'infra. Les autres
+routes ci-dessous (services/health/logs/traces/latency) restent ouvertes
+à tous, aucun gating RBAC. `PROMETHEUS_URL`/`LOKI_URL`/`TEMPO_URL` lues via
+`os.environ.get(...)` dans le corps de chaque fonction (jamais de
+constante de module à l'import), défauts `http://prometheus:9090`/
+`http://loki:3100`/`http://tempo:3200`. Timeout court (5s,
+`_HTTP_TIMEOUT_SECONDS`) sur tout appel sortant — même raison que
+`_GRPC_TIMEOUT_SECONDS` de `routes_telemetry.py` : gunicorn tourne avec un
+seul worker synchrone (`backend/Dockerfile`).
+
+- **`GET /api/overview/services`** — état up/down des services monitorés.
+  Réponse `200` : `[{"name": str, "status": "up"|"down"|"unknown"}, ...]`
+  pour `node-exporter`/`otel-collector` (PromQL instantané `up{job="..."}`
+  contre Prometheus), `prometheus` (check direct `/-/healthy`), `loki`/
+  `tempo` (check direct `/ready`).
+- **`GET /api/overview/health`** — widget Santé : taux d'erreur récent,
+  latence globale, volume de logs d'erreur, fenêtre fixe 15 min
+  (`_HEALTH_WINDOW_MINUTES`). Réponse `200` :
+  `{"window_minutes": int, "total_traces": int, "error_traces": int,
+  "error_rate": float|null, "avg_latency_ms": float|null,
+  "log_error_count": int|null, "errors": {"traces": str|null, "logs":
+  str|null}}`. `error_rate`/`avg_latency_ms` dérivés d'une recherche
+  TraceQL Tempo (`{resource.service.name=~"miami-vice-.*"}` vs `&&
+  status=error`, agrégation PAR TRACE côté backend) ; `log_error_count`
+  dérivé d'une requête LogQL instantanée Loki (`count_over_time({exporter=
+  "OTLP"} |~ \`(?i)error\` [15m])`). `errors.traces`/`errors.logs` portent
+  le message d'erreur si Tempo/Loki est injoignable (jamais de `502` sur
+  cette route — champs `null` + message, pour que le widget reste
+  partiellement affichable).
+- **`GET /api/overview/logs?query=&minutes=&limit=`** — proxy direct de
+  `GET /loki/api/v1/query_range` côté Loki (LogQL libre, `query` défaut
+  `{exporter="OTLP"}`, `minutes` défaut 60 plafonné 7 jours, `limit`
+  défaut 200 plafonné 1000). Réponse `200` : `{"query": str, "entries":
+  [{"timestamp": str, "line": str, "labels": {...}}, ...]}` (triées par
+  `timestamp` décroissant). `502` si Loki injoignable/en erreur.
+- **`GET /api/overview/traces?service=&minutes=&limit=`** — proxy de
+  `GET /api/search` côté Tempo (TraceQL), `service` optionnel (filtre
+  exact `resource.service.name`, sinon `{resource.service.name=~
+  "miami-vice-.*"}`), `minutes` défaut 60 plafonné 7 jours, `limit` défaut
+  50 plafonné 200. Réponse `200` : `{"query": str, "traces": [{"trace_id":
+  str, "root_service": str|null, "root_name": str|null, "duration_ms":
+  int|null, "start_time_unix_nano": str|null}, ...]}` (triées par
+  `start_time_unix_nano` décroissant). `502` si Tempo injoignable/en
+  erreur.
+- **`GET /api/overview/traces/<trace_id>`** — drill-down d'une trace,
+  proxy de `GET /api/traces/<id>` côté Tempo (JSON), aplati côté backend
+  en liste de spans triée par heure de début (plus exploitable côté IHM
+  que `resourceSpans`/`scopeSpans` bruts). Réponse `200` : `{"trace_id":
+  str, "spans": [{"span_id": str, "parent_span_id": str|null, "name": str,
+  "service": str|null, "start_time_unix_nano": int, "duration_ms":
+  float|null, "status": int|null}, ...]}`. `404` si trace introuvable
+  (expirée ou id invalide), `502` si Tempo injoignable/en erreur.
+- **`GET /api/overview/latency?service=&minutes=`** — latence par
+  endpoint, dérivée des durées de traces Tempo (pas de métrique
+  Prometheus de latence déjà exposée — aucun spanmetrics connector
+  configuré côté otel-collector) : agrégation count/avg/max/p95 calculée
+  côté backend sur `durationMs` des traces récentes (`GET /api/search`
+  Tempo), groupées par `rootTraceName`. `service` défaut
+  `miami-vice-backend`, `minutes` défaut 60 plafonné 7 jours. Réponse
+  `200` : `{"service": str, "minutes": int, "endpoints": [{"endpoint":
+  str, "count": int, "avg_ms": float, "max_ms": float, "p95_ms": float},
+  ...]}` (triées par `avg_ms` décroissant). `502` si Tempo injoignable/en
+  erreur.
+- **`GET /api/overview/object_counts/trend?dimension=&hours=`** —
+  **réservée global-admin strict** (voir en tête de section) : `401` sans
+  token, `403` si le token valide n'est pas global-admin. Tendance
+  historique Stats objets, range query PromQL sur le gauge
+  `miami_vice_object_count{dimension="<meta_class|layer|domain>"}`
+  (émis toutes les heures par `backend/scheduler.py`, voir
+  `02-architecture.md` §6ter). `dimension` requis (`400` si hors
+  `meta_class|layer|domain`), `hours` défaut 24 plafonné 720 (30 jours).
+  Pas borné à 720 points max côté `step`. Réponse `200` : `{"dimension":
+  str, "hours": int, "series": [{"key": str, "points": [{"t": int,
+  "v": float}, ...]}, ...]}` (une série par valeur du label `key`, triées
+  par `key`). `502` si Prometheus injoignable/en erreur.

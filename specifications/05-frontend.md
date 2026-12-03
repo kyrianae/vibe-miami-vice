@@ -10,7 +10,8 @@
   state manager externe, pas de routeur — la « page » active est une
   simple variable d'état, type `Page` élargi à `'navigation' |
   'configuration' | 'diagramme' | 'dashboard'` depuis l'action 10b,
-  §6.11, puis à `'affichage'` depuis `plan-mark5.md` action 1, §6.20) :
+  §6.11, puis à `'affichage'` depuis `plan-mark5.md` action 1, §6.20,
+  puis à `'overview'` depuis `plan-mark5.md` action 7, §6.23) :
   page courante, repli de la sidebar, bascule lecture seule
   (`readOnly`), thème (`'dark' | 'midnight' | 'light'`), meta-classe/
   classe sélectionnées (partagées entre Sidebar et la page affichée), et
@@ -29,14 +30,16 @@
   Thème/`readOnly`/sidebar ouverte restent non persistés : un rechargement
   de page les réinitialise toujours à `dark`, lecture-écriture, sidebar
   ouverte.
-- `components/Navbar.tsx` : titre, **6** boutons de changement de page —
+- `components/Navbar.tsx` : titre, **7** boutons de changement de page —
   ordre depuis l'action 15 (§6.13), complété par l'action 21 (§6.14) puis
-  par `plan-mark5.md` action 1 (§6.20) : Configuration, Navigation,
-  Diagramme, Dashboard, Affichage, Recherche (Configuration passée en tête ;
-  Dashboard ajouté par l'action 10b, §6.11 ; Recherche ajouté par
-  l'action 21, §6.14 ; Affichage ajouté par `plan-mark5.md` action 1, entre
-  Dashboard et Recherche, sans gating RBAC particulier) —, sélecteur de
-  thème, interrupteur RO/RW.
+  par `plan-mark5.md` actions 1 et 7 (§6.20/§6.23) : Configuration,
+  Navigation, Diagramme, Dashboard, Affichage, Recherche, Overview
+  (Configuration passée en tête ; Dashboard ajouté par l'action 10b, §6.11 ;
+  Recherche ajouté par l'action 21, §6.14 ; Affichage ajouté par
+  `plan-mark5.md` action 1, entre Dashboard et Recherche, sans gating RBAC
+  particulier ; Overview ajouté par `plan-mark5.md` action 7, en dernière
+  position avant le sélecteur de thème, libellé non francisé, même absence
+  de gating RBAC) —, sélecteur de thème, interrupteur RO/RW.
 - `components/Sidebar.tsx` : charge `apiReadClasses()` au montage et à
   chaque changement de page, ainsi que `apiCountObjects()` au montage (une
   seule fois, indépendant de `page` — le volume ne dépend pas de la page
@@ -274,15 +277,20 @@ onglet si l'`id` actif disparaît de la liste) :
 - **Rôle** : section « Règles de permission » (§6.18).
 - **Token** : section « Tokens de service » (§6.19).
 - **Ingestion** : section « Ingestion » (§6.17).
-- **Monitoring** : placeholder (« Monitoring applicatif — à venir ») en
-  attendant `plan-mark5.md` action 7.
+
+L'onglet **Monitoring** (placeholder « Monitoring applicatif — à venir »)
+a été **retiré** par `plan-mark5.md` action 7 (2026-12-03, démarche
+interactive) : le monitoring applicatif est finalement remonté en page
+Navbar dédiée « Overview » (§6.23), pas un onglet de Configuration — « le
+titre dans configuration ne veut plus rien dire » (décision utilisateur).
+`tabs` repasse donc à 5 entrées.
 
 Les onglets Rôle et Token n'apparaissent dans la liste (et donc dans la
 rangée de boutons) que si `authInfo.isGlobalAdmin` — même condition de
 visibilité qu'avant la restructuration, désormais appliquée au niveau du
-tab plutôt qu'au niveau de chaque bloc. Général/Modèle/Ingestion/Monitoring
-sont toujours présents (le bloc purge/layers de l'onglet Général reste,
-lui, individuellement gardé par `authInfo.isGlobalAdmin`).
+tab plutôt qu'au niveau de chaque bloc. Général/Modèle/Ingestion sont
+toujours présents (le bloc purge/layers de l'onglet Général reste, lui,
+individuellement gardé par `authInfo.isGlobalAdmin`).
 
 Éditeur du schéma (CRUD des meta-classes/classes/attributs) :
 - Si une meta-classe est sélectionnée dans la sidebar : charge sa
@@ -1743,3 +1751,86 @@ vue tableau de cette page, jamais `NavigationPage.tsx`.
   `title="Au moins un domaine doit rester visible en carte"`. Comportement
   de fond inchangé (toujours impossible de stocker « rien de visible »),
   seul le manque de feedback est corrigé.
+
+## 6.23 Page Overview (`pages/OverviewPage.tsx`, ajout 2026-12-03, `plan-mark5.md` action 7)
+
+> Démarche interactive conclue le 2026-12-03 — remplace toute référence
+> précédente à un onglet « Monitoring » de `ConfigurationPage.tsx` (§6.13,
+> retiré). Détail backend complet : `specifications/02-architecture.md`
+> §6ter.
+
+Nouvelle page Navbar « Overview » (7e bouton, §6.1), ouverte à tous (pas de
+gating RBAC au niveau de la page). `App.tsx` : `page === 'overview'` exclut
+`Sidebar`/le bouton toggle (même traitement que Dashboard/Recherche/
+Affichage, §6.1) et rend `<OverviewPage authInfo={authInfo} />` (correction
+post-arbitrage : `authInfo` désormais transmis, même circuit que
+`ConfigurationPage` — nécessaire pour gater la section « Tendance
+historique » du sous-onglet Stats objets, voir plus bas). `components/
+Sidebar.tsx` : `'overview'` ajouté à l'union de type `page` (jamais monté
+en pratique pour cette valeur, même convention que `'dashboard'`/
+`'recherche'`/`'affichage'`).
+
+**3 sous-onglets** via `components/Tabs.tsx` (même composant que
+`ConfigurationPage.tsx`, §6.3) :
+
+- **Santé** : `apiOverviewServices()` (puces colorées up/vert, down/rouge,
+  unknown/gris) + `apiOverviewHealth()` (3 chiffres clés : taux d'erreur,
+  latence globale, volume de logs d'erreur — fenêtre fixe 15 min affichée
+  en sous-titre). Pas de drill-down, chargement une seule fois au montage.
+- **Debug** : 3 blocs indépendants —
+  1. recherche de logs (`apiOverviewLogs(query, minutes, limit)`), champ
+     texte LogQL libre (défaut `{exporter="OTLP"}`) + fenêtre en minutes,
+     bouton « Rechercher », liste scrollable triée par horodatage
+     décroissant (police monospace) ;
+  2. liste de traces récentes (`apiOverviewTraces(service, minutes,
+     limit)`), filtre `service` (tous/`miami-vice-backend`/
+     `miami-vice-frontend`), tableau cliquable — clic sur une ligne charge
+     le détail (`apiOverviewTraceDetail(traceId)`) et affiche la liste des
+     spans (nom, service, durée, indentation si span enfant) ;
+  3. latence par endpoint (`apiOverviewLatency(service, minutes)`), bar
+     chart ECharts (séries `avg`/`p95` par `endpoint`), rechargé au
+     changement de `service`.
+- **Stats objets** : bloc comptages instantanés (3 tableaux triés par
+  volume décroissant - meta-classe/layer/domaine), **réutilise**
+  `apiReadClasses()`/`apiCountObjects()` déjà existants (aucun nouvel
+  appel backend) avec la même logique d'agrégation que `Sidebar.tsx`
+  (`countByClass` Map, `metaCountMap`/`layerCountMap`) pour meta_class/
+  layer, et la même logique que `AffichagePage.tsx`
+  (`computeMatchingClasses`) pour domain (union des `domain` de tous les
+  attributs d'une classe, dédupliqués par classe via `Set` avant
+  agrégation - pas de double comptage). Bloc tendance historique
+  (`apiOverviewObjectCountsTrend(dimension, hours)`), sélecteurs dimension
+  (meta_class/layer/domain) et fenêtre (24h/7j/30j), line chart ECharts
+  (une série par valeur de `key`, axe X temporel) — message explicite si
+  aucun point (le job `backend/scheduler.py` n'a pas encore tourné).
+  **Réservé global-admin strict** (correction post-arbitrage) : gaté sur
+  `authInfo.isGlobalAdmin`, même convention que la section `knownTenants`
+  de `ConfigurationPage.tsx` (§6.13) — si faux, la section est remplacée
+  par un message « Réservé aux administrateurs globaux » et
+  `apiOverviewObjectCountsTrend` n'est jamais appelée (pas d'appel réseau
+  inutile vers un endpoint qui renverrait de toute façon `403`).
+
+**Wrapper ECharts local** (`EChart`, composant interne à ce fichier, non
+exporté/partagé) : même convention d'init/dispose/resize que
+`components/ObjectGraphExplorer.tsx`/`pages/DiagramPage.tsx` (§6.4, §6.21),
+réduite au strict nécessaire (pas de force-layout/drag — juste des graphes
+bar/line standards). `echarts` déjà une dépendance frontend (`package.json`,
+utilisée depuis `plan-mark3.md`), aucune lib ajoutée.
+
+**Client API** (`api.ts`) : `apiOverviewServices`, `apiOverviewHealth`,
+`apiOverviewLogs`, `apiOverviewTraces`, `apiOverviewTraceDetail`,
+`apiOverviewLatency`, `apiOverviewObjectCountsTrend` — toutes en lecture
+seule (`fetchJson`, pas `fetchJsonAuth`), proxy exclusif vers
+`backend/routes/routes_overview.py` (jamais d'appel direct Prometheus/Loki/
+Tempo depuis le frontend). Nouveaux types `types.ts` :
+`OverviewServiceStatus`, `OverviewHealthSummary`, `OverviewLogEntry`/
+`OverviewLogsResponse`, `OverviewTraceSummary`/`OverviewTracesResponse`,
+`OverviewSpan`/`OverviewTraceDetail`, `OverviewLatencyEndpoint`/
+`OverviewLatencyResponse`, `OverviewTrendDimension`/`OverviewTrendPoint`/
+`OverviewTrendSeries`/`OverviewTrendResponse`.
+
+**Fichiers** : `frontend/src/pages/OverviewPage.tsx` (nouveau),
+`frontend/src/components/Navbar.tsx`, `frontend/src/App.tsx`,
+`frontend/src/components/Sidebar.tsx`, `frontend/src/api.ts`,
+`frontend/src/types.ts`, `frontend/src/pages/ConfigurationPage.tsx`
+(retrait de l'onglet Monitoring, §6.13).

@@ -373,3 +373,96 @@ export interface AffichageCriterion {
   dimension: AffichageDimension;
   value: string;
 }
+
+// Page « Overview » (plan-mark5.md action 7) : types des réponses du proxy
+// backend `backend/routes/routes_overview.py` (jamais d'appel direct
+// Prometheus/Loki/Tempo depuis le frontend), consommés par
+// `frontend/src/pages/OverviewPage.tsx`.
+
+export interface OverviewServiceStatus {
+  name: string;
+  status: 'up' | 'down' | 'unknown';
+}
+
+export interface OverviewHealthSummary {
+  window_minutes: number;
+  total_traces: number;
+  error_traces: number;
+  error_rate: number | null;
+  avg_latency_ms: number | null;
+  log_error_count: number | null;
+  errors: { traces: string | null; logs: string | null };
+}
+
+export interface OverviewLogEntry {
+  // Timestamp Loki brut (nanosecondes epoch, stringifié) - converti côté
+  // IHM (new Date(Number(timestamp) / 1e6)) seulement à l'affichage.
+  timestamp: string;
+  line: string;
+  labels: Record<string, string>;
+}
+
+export interface OverviewLogsResponse {
+  query: string;
+  entries: OverviewLogEntry[];
+}
+
+export interface OverviewTraceSummary {
+  trace_id: string;
+  root_service: string | null;
+  root_name: string | null;
+  duration_ms: number | null;
+  start_time_unix_nano: string | null;
+}
+
+export interface OverviewTracesResponse {
+  query: string;
+  traces: OverviewTraceSummary[];
+}
+
+export interface OverviewSpan {
+  span_id: string;
+  parent_span_id: string | null;
+  name: string;
+  service: string | null;
+  start_time_unix_nano: number;
+  duration_ms: number | null;
+  status: number | null;
+}
+
+export interface OverviewTraceDetail {
+  trace_id: string;
+  spans: OverviewSpan[];
+}
+
+export interface OverviewLatencyEndpoint {
+  endpoint: string;
+  count: number;
+  avg_ms: number;
+  max_ms: number;
+  p95_ms: number;
+}
+
+export interface OverviewLatencyResponse {
+  service: string;
+  minutes: number;
+  endpoints: OverviewLatencyEndpoint[];
+}
+
+export type OverviewTrendDimension = 'meta_class' | 'layer' | 'domain';
+
+export interface OverviewTrendPoint {
+  t: number;
+  v: number;
+}
+
+export interface OverviewTrendSeries {
+  key: string;
+  points: OverviewTrendPoint[];
+}
+
+export interface OverviewTrendResponse {
+  dimension: OverviewTrendDimension;
+  hours: number;
+  series: OverviewTrendSeries[];
+}

@@ -11,8 +11,8 @@ const THEME_LABELS: Record<Theme, string> = {
 };
 
 interface NavbarProps {
-  page: 'configuration' | 'navigation' | 'diagramme' | 'dashboard' | 'affichage' | 'recherche';
-  onPageChange: (page: 'configuration' | 'navigation' | 'diagramme' | 'dashboard' | 'affichage' | 'recherche') => void;
+  page: 'configuration' | 'navigation' | 'diagramme' | 'dashboard' | 'affichage' | 'recherche' | 'overview';
+  onPageChange: (page: 'configuration' | 'navigation' | 'diagramme' | 'dashboard' | 'affichage' | 'recherche' | 'overview') => void;
   readOnly: boolean;
   onToggleReadOnly: (v: boolean) => void;
   theme: Theme;
@@ -111,6 +111,16 @@ export default function Navbar({ page, onPageChange, readOnly, onToggleReadOnly,
         onClick={() => onPageChange('recherche')}
       >
         Recherche
+      </button>
+      {/* Overview (plan-mark5.md action 7) : même niveau que Diagramme/
+          Dashboard/Affichage/Recherche, pas de restriction RBAC
+          particulière. Libellé non francisé (tranché en démarche
+          interactive du 2026-12-03). */}
+      <button
+        className={page === 'overview' ? 'active' : ''}
+        onClick={() => onPageChange('overview')}
+      >
+        Overview
       </button>
       <div className="navbar-spacer" />
       <select

@@ -6,6 +6,7 @@ from data.db import get_db, close_db, load_schema  # noqa: F401 (ré-export, cf.
 from auth.rbac import AuthContext, get_auth_context, _existing_class_out_of_tenant_scope  # noqa: F401
 from auth.auth import require_auth
 from telemetry import init_telemetry
+from scheduler import init_scheduler
 
 app = Flask(__name__)
 
@@ -15,6 +16,12 @@ app = Flask(__name__)
 # création de `app` mais avant l'enregistrement des Blueprints (ordre
 # indifférent pour FlaskInstrumentor, qui patche l'objet WSGI lui-même).
 init_telemetry(app)
+
+# Job planifié APScheduler (plan-mark5.md action 7) : comptage d'objets CMDB
+# toutes les heures, émis comme métriques OTel (gauges), voir scheduler.py/
+# telemetry.py pour le détail. Même emplacement et même garde idempotente
+# (`_initialized` propre à ce module) que init_telemetry ci-dessus.
+init_scheduler()
 
 # Limite de taille d'upload (plan-mark3.md action 3, point 5) : une API avec
 # authentification mais sans limite de taille de corps reste un vecteur de
@@ -44,6 +51,7 @@ from routes import routes_search
 from routes import routes_ingestion
 from routes import routes_service_tokens
 from routes import routes_telemetry
+from routes import routes_overview
 
 # Hook d'authentification et fermeture de la connexion DB : enregistrement
 # explicite (plutôt que décorateur) puisque require_auth/close_db sont
@@ -63,6 +71,7 @@ app.register_blueprint(routes_search.search_bp)
 app.register_blueprint(routes_ingestion.ingestion_bp)
 app.register_blueprint(routes_service_tokens.service_tokens_bp)
 app.register_blueprint(routes_telemetry.telemetry_bp)
+app.register_blueprint(routes_overview.overview_bp)
 
 
 if __name__ == "__main__":

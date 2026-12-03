@@ -88,11 +88,22 @@ def get_jwk_client():
 # tenants connus, même traitement que /api/config/permission_rules -
 # réservé global-admin strict y compris en lecture, 401 systématique sans
 # token même pour le GET.
+#
+# /api/overview/object_counts/trend (plan-mark5.md action 7, correction
+# post-arbitrage) : réexpose en JSON la métrique Prometheus
+# `miami_vice_object_count` (`backend/scheduler.py`), elle-même un agrégat
+# GLOBAL tous tenants confondus des volumes d'objets par meta-classe/layer/
+# domaine - données métier dérivées de la table `object`, pas une métrique
+# d'infra. Même traitement que /api/config/known_tenants ci-dessus - 401
+# systématique sans token, PUIS check is_global_admin explicite dans le
+# handler (routes_overview.py). Les AUTRES routes de ce blueprint
+# (services/health/logs/traces/latency) restent volontairement absentes de
+# cette liste (observabilité d'infra, pas de business data tenant-scopée).
 _PROTECTED_PREFIXES = ("/api/write/", "/api/delete/", "/api/ingestion/", "/api/service_tokens")
 _PROTECTED_EXACT_PATHS = (
     "/api/init", "/api/purge",
     "/api/config/purge_grace_period_days", "/api/config/permission_rules",
-    "/api/config/known_tenants",
+    "/api/config/known_tenants", "/api/overview/object_counts/trend",
 )
 
 # Route de lecture ciblée réservée global-admin strict (plan-mark3.md

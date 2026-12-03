@@ -13,6 +13,14 @@ import type {
   ServiceTokenCreateResponse,
   ServiceTokenRotateResponse,
   ObjectCountEntry,
+  OverviewServiceStatus,
+  OverviewHealthSummary,
+  OverviewLogsResponse,
+  OverviewTracesResponse,
+  OverviewTraceDetail,
+  OverviewLatencyResponse,
+  OverviewTrendDimension,
+  OverviewTrendResponse,
 } from './types';
 
 const BASE = '/api';
@@ -482,3 +490,38 @@ export async function apiLogin(username: string, password: string): Promise<stri
   setAuthToken(data.access_token);
   return data.access_token;
 }
+
+// Page Overview (plan-mark5.md action 7) : proxy backend exclusif vers
+// Prometheus/Loki/Tempo (`backend/routes/routes_overview.py`) - jamais
+// d'appel direct depuis ce fichier vers ces datasources. Ouvertes comme les
+// autres routes de lecture (pas de Bearer requis, fetchJson l'attache quand
+// même si présent, cf. commentaire de fetchJson plus haut).
+export const apiOverviewServices = () =>
+  fetchJson<OverviewServiceStatus[]>(`${BASE}/overview/services`);
+
+export const apiOverviewHealth = () =>
+  fetchJson<OverviewHealthSummary>(`${BASE}/overview/health`);
+
+export const apiOverviewLogs = (query: string, minutes: number, limit: number) => {
+  const params = new URLSearchParams({ query, minutes: String(minutes), limit: String(limit) });
+  return fetchJson<OverviewLogsResponse>(`${BASE}/overview/logs?${params.toString()}`);
+};
+
+export const apiOverviewTraces = (service: string, minutes: number, limit: number) => {
+  const params = new URLSearchParams({ minutes: String(minutes), limit: String(limit) });
+  if (service) params.set('service', service);
+  return fetchJson<OverviewTracesResponse>(`${BASE}/overview/traces?${params.toString()}`);
+};
+
+export const apiOverviewTraceDetail = (traceId: string) =>
+  fetchJson<OverviewTraceDetail>(`${BASE}/overview/traces/${traceId}`);
+
+export const apiOverviewLatency = (service: string, minutes: number) => {
+  const params = new URLSearchParams({ service, minutes: String(minutes) });
+  return fetchJson<OverviewLatencyResponse>(`${BASE}/overview/latency?${params.toString()}`);
+};
+
+export const apiOverviewObjectCountsTrend = (dimension: OverviewTrendDimension, hours: number) => {
+  const params = new URLSearchParams({ dimension, hours: String(hours) });
+  return fetchJson<OverviewTrendResponse>(`${BASE}/overview/object_counts/trend?${params.toString()}`);
+};

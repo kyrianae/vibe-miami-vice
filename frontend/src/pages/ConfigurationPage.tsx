@@ -1987,15 +1987,6 @@ export default function ConfigurationPage({ selectedMetaClass, authInfo, onSelec
         </>
       ),
     },
-    {
-      id: 'monitoring',
-      label: 'Monitoring',
-      content: (
-        <div className="card">
-          <p>Monitoring applicatif — à venir</p>
-        </div>
-      ),
-    },
   ];
 
   return (

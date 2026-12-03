@@ -484,8 +484,16 @@
   `frontend/src/pages/ConfigurationPage.tsx` (retrait du placeholder
   onglet Monitoring, action 6), nouveau(x) composant(s) widget frontend
   par sous-onglet.
-- **Statut** : 🔄 en cours — dispatché 2026-12-03, implémentation en
-  cours (cycle orchestrateur/worker en arrière-plan).
+- **Statut** : ✅ fait. Implémentation en 2 itérations worker (1er
+  passage : page Navbar + 3 sous-onglets + backend proxy
+  `routes_overview.py` + scheduler APScheduler/gauges OTel + rétention
+  Prometheus 30j + retrait placeholder Monitoring ; 2e passage, suite à
+  l'arbitrage orchestrateur sur retour pessimiste : gating
+  global-admin de l'endpoint `/api/overview/object_counts/trend` [fuite
+  cross-tenant corrigée] + fix commentaire scheduler + ajout tests
+  `backend/tests/test_overview_action_7.py`). Validé par testeur ciblé
+  + pessimiste + candide (2 passages) + testeur-global, 344 tests
+  backend passants (336+8), build frontend OK.
 
 ## 8. [Dette technique / bug potentiel] Investiguer l'auto-expand de `NavigationPage.tsx` sur une meta-classe à fort volume
 

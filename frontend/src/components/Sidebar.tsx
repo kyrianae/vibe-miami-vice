@@ -4,12 +4,13 @@ import type { ClassInfo, ObjectCountEntry } from '../types';
 
 interface SidebarProps {
   open: boolean;
-  // 'dashboard'/'recherche'/'affichage' gardés dans le type uniquement pour
-  // matcher le type Page de App.tsx - en pratique Sidebar n'est jamais monté
-  // pour ces 3 pages (plan-mark3.md action 15, point 2 ; action 21 ;
-  // plan-mark5.md action 1 : retrait conditionnel dans App.tsx, chacune a
-  // son propre traitement - Affichage utilise DynamicSidebar.tsx à la place).
-  page: 'configuration' | 'navigation' | 'diagramme' | 'dashboard' | 'affichage' | 'recherche';
+  // 'dashboard'/'recherche'/'affichage'/'overview' gardés dans le type
+  // uniquement pour matcher le type Page de App.tsx - en pratique Sidebar
+  // n'est jamais monté pour ces 4 pages (plan-mark3.md action 15, point 2 ;
+  // action 21 ; plan-mark5.md action 1 : retrait conditionnel dans
+  // App.tsx, chacune a son propre traitement - Affichage utilise
+  // DynamicSidebar.tsx à la place, Overview n'a pas de filtre de classe).
+  page: 'configuration' | 'navigation' | 'diagramme' | 'dashboard' | 'affichage' | 'recherche' | 'overview';
   selectedMetaClass: string | null;
   selectedClass: string | null;
   onSelectMetaClass: (mc: string | null) => void;
