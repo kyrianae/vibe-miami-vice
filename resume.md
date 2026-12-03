@@ -13,7 +13,7 @@
 | 4 | Mini-graphe incrémental par objet (switch dans Diagramme) | ✅ fait |
 | 5 | Observabilité applicative : logs (Loki) + tracing (Tempo) | ✅ fait |
 | 6 | ConfigurationPage.tsx : restructuration en onglets | ✅ fait (retrait du placeholder Monitoring à prévoir avec l'action 7) |
-| 7 | Monitoring applicatif (page Navbar dédiée, widgets custom) | 🔷 conçu, dépend de l'action 5, contenu widgets encore ouvert — révisé : page Navbar, plus un onglet Configuration |
+| 7 | Page « Overview » (Navbar, 3 sous-onglets Santé/Debug/Stats objets) | ✅ conçu, prêt à implémenter — démarche interactive conclue (2026-12-03) |
 | 8 | Retrait de l'auto-expand NavigationPage.tsx (groupes repliés par défaut) | ✅ fait |
 | 9 | Sidebar actuelle : layers en haut, comptages d'objets, unification | ✅ fait |
 | 10 | Diagramme : agrégation des feuilles puis message si trop d'objets | ✅ fait |

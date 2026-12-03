@@ -393,34 +393,69 @@
     régression à corriger maintenant isolément, à faire dans le même
     mouvement que l'action 7.
 
-## 7. [Nouvelle fonctionnalité] Monitoring applicatif (page Navbar dédiée, widgets custom)
+## 7. [Nouvelle fonctionnalité] Page « Overview » (Navbar, 3 sous-onglets : Santé / Debug / Stats objets)
 
-> Demande utilisateur (2026-12-01, révisée le même jour). **Dépend de
-> l'action 5** (Loki + Tempo) pour avoir des données logs/traces à
-> afficher — Prometheus seul existe déjà aujourd'hui. **Révision** :
-> initialement conçu comme un onglet de `ConfigurationPage.tsx` (action
-> 6) — l'utilisateur revient dessus : « remonter le monitoring sur la
-> navbar au lieu de configuration, le titre dans configuration ne veut
-> plus rien dire ». Monitoring devient une **page Navbar à part
-> entière**, même pattern que Dashboard/Recherche/Affichage (action 1) :
-> nouveau bouton Navbar, nouvelle valeur du type `Page`, branche de
-> rendu dans `App.tsx` — plus un onglet de Configuration.
-> **Conséquence sur l'action 6** : le placeholder « Monitoring » déjà
-> ajouté aux onglets de `ConfigurationPage.tsx` (action 6, fait) doit
-> être retiré au moment où cette action est implémentée (repasse à 4
-> onglets : Modèle / Rôle / Token / Ingestion).
+> Demande utilisateur (2026-12-01, révisée le même jour ; portée élargie
+> le 2026-12-03). **Dépend de l'action 5** (Loki + Tempo, fait) pour les
+> données logs/traces. **Révision du 2026-12-01** : initialement conçu
+> comme un onglet de `ConfigurationPage.tsx` (action 6) — l'utilisateur
+> revient dessus : « remonter le monitoring sur la navbar au lieu de
+> configuration, le titre dans configuration ne veut plus rien dire ».
+> **Révision du 2026-12-03 (démarche interactive, remplace toute
+> référence précédente à une page « Monitoring »)** : la page devient
+> **« Overview »**, structurée en **3 sous-onglets** (pas juste des
+> widgets de monitoring) — Santé, Debug, et **Stats objets** (nouveau
+> périmètre, statistiques sur les objets CMDB eux-mêmes, pas
+> l'infra/observabilité). Nouveau bouton Navbar, nouvelle valeur du type
+> `Page`, branche de rendu dans `App.tsx` — plus un onglet de
+> Configuration. **Conséquence sur l'action 6** : le placeholder
+> « Monitoring » déjà ajouté aux onglets de `ConfigurationPage.tsx`
+> (action 6, fait) doit être retiré au moment où cette action est
+> implémentée (repasse à 4 onglets : Modèle / Rôle / Token / Ingestion).
 
 - **Problème** : aucune visibilité sur l'état applicatif (métriques/
-  logs/traces) directement dans l'app — il faut sortir vers Grafana.
+  logs/traces) ni sur les objets CMDB eux-mêmes (comptages, tendances)
+  directement dans l'app — il faut sortir vers Grafana ou recompter à
+  la main.
 - **Correctif (tranché)** :
-  - **Nouvelle page Navbar « Monitoring »** (pas un onglet Configuration)
-    — bouton dédié, probablement réservé global-admin (à l'instar des
-    onglets Rôle/Token/Ingestion retirés de la vue d'un non-admin), à
-    confirmer à l'implémentation si un gating RBAC est nécessaire ou si
-    la page reste ouverte comme Dashboard/Diagramme.
-  - **Widgets custom** (pas d'iframe Grafana, pas de simple lien sortant)
-    — interroge Prometheus/Loki/Tempo directement et construit des
-    widgets propres à l'app.
+  - **Nouvelle page Navbar « Overview »** (bouton exact : « Overview »,
+    pas francisé) — **ouverte à tous**, aucun gating RBAC (même
+    traitement que Dashboard/Diagramme, pas restreint au global-admin).
+  - **3 sous-onglets**, construits avec le composant générique
+    `Tabs.tsx` déjà existant (action 6, même composant que
+    `ConfigurationPage.tsx`) :
+    1. **Santé** : vue d'ensemble rapide — état des services (up/down),
+       taux d'erreur récent, latence globale, volume de logs d'erreur
+       récents. Pas fait pour investiguer en profondeur.
+    2. **Debug** : exploration — recherche/filtre de logs (LogQL),
+       liste de traces récentes avec drill-down, graphes de latence par
+       endpoint (TraceQL/PromQL).
+    3. **Stats objets** : comptages d'objets **ET** tendance dans le
+       temps (les deux, tranché) :
+       - Comptages instantanés par meta-classe/layer/domaine (réutilise
+         la logique de comptage déjà existante côté Sidebar, action 9).
+       - **Tendance historique (mécanisme nouveau, tranché le
+         2026-12-03)** : pas de nouvelle table de snapshot en base —
+         réutilisation du pipeline OTel déjà en place (action 5/18).
+         Un job **APScheduler** in-process dans le backend Flask
+         (gunicorn tourne avec son nombre de workers par défaut, **1**
+         — `backend/Dockerfile`, pas de flag `--workers` — donc pas de
+         double déclenchement à craindre, pas de verrou distribué
+         nécessaire) calcule, **toutes les heures**, les comptages
+         d'objets par meta-classe/layer/domaine et les **émet comme
+         métriques OTel (gauges)** via le SDK Python déjà ajouté pour
+         le tracing applicatif (action 5) — flux vers le collector
+         existant (pipeline `metrics` déjà en place, action 18) →
+         exporter `prometheus` → scrapé → stocké par Prometheus
+         lui-même (pas de stockage applicatif dédié).
+       - **Rétention : 30 jours.** Prometheus n'a aujourd'hui aucun flag
+         de rétention explicite (`monitoring-stack/docker-compose.yml`
+         — défaut 15 jours) : ajouter
+         `--storage.tsdb.retention.time=30d` à la commande du service
+         `prometheus`.
+  - **Widgets custom** (pas d'iframe Grafana, pas de simple lien
+    sortant) — interroge Prometheus/Loki/Tempo directement et construit
+    des widgets propres à l'app, pour les 3 sous-onglets.
   - **Datasources via variables d'environnement** (préparation migration
     Kubernetes — pas d'URL en dur de type `prometheus:9090` assumant
     docker-compose) : même pattern déjà en place pour `KEYCLOAK_ISSUER`/
@@ -429,30 +464,28 @@
     constante de module à l'import). Nouvelles variables (ex.
     `PROMETHEUS_URL`/`LOKI_URL`/`TEMPO_URL`), mêmes conventions.
   - **Backend proxy** : nouveau module (ex. `backend/routes/
-    routes_monitoring.py`) qui interroge ces datasources et expose des
+    routes_overview.py`) qui interroge ces datasources et expose des
     endpoints internes à l'app — le frontend ne parle jamais directement
     à Prometheus/Loki/Tempo (cohérent avec l'architecture actuelle, le
     frontend ne parle qu'au backend Flask).
-- **À affiner à l'implémentation** (pas encore précisé) : contenu exact
-  des widgets (quelles métriques/logs/traces afficher, pour quel usage —
-  santé applicative ? debug ? les deux ?) ; gating RBAC de la nouvelle
-  page (voir ci-dessus).
-- **Effort** : moyen à élevé selon le contenu exact des widgets — élevé
-  si beaucoup de requêtes PromQL/LogQL/TraceQL custom, moyen si quelques
-  widgets simples (santé des services, taux d'erreur récent).
-- **Fichiers** : `backend/routes/routes_monitoring.py` (nouveau),
-  `backend/auth/` ou équivalent pour la lecture des env vars,
-  `docker-compose.yml` (variables d'environnement du service backend),
-  `frontend/src/pages/MonitoringPage.tsx` (nouveau),
-  `frontend/src/components/Navbar.tsx`, `frontend/src/App.tsx`,
-  `frontend/src/types.ts` (type `Page` élargi),
+- **Effort** : élevé — 3 sous-onglets avec contenu propre chacun, requêtes
+  PromQL/LogQL/TraceQL custom, nouveau job planifié APScheduler (premier
+  du genre dans ce projet) + nouvelles métriques OTel émises côté
+  backend, ajustement rétention Prometheus.
+- **Fichiers** : `backend/routes/routes_overview.py` (nouveau),
+  `backend/telemetry.py` (nouvelles métriques gauges object-count,
+  réutilise le SDK OTel déjà configuré action 5), nouveau module
+  scheduler APScheduler (fichier à déterminer, ex.
+  `backend/scheduler.py`), `backend/requirements.txt` (`apscheduler`),
+  `monitoring-stack/docker-compose.yml` (flag rétention Prometheus),
+  `frontend/src/pages/OverviewPage.tsx` (nouveau, 3 sous-onglets via
+  `Tabs.tsx`), `frontend/src/components/Navbar.tsx`, `frontend/src/
+  App.tsx`, `frontend/src/types.ts` (type `Page` élargi),
   `frontend/src/pages/ConfigurationPage.tsx` (retrait du placeholder
-  onglet Monitoring, action 6), nouveau(x) composant(s) widget frontend.
-- **Statut** : 🔷 conçu dans ses grandes lignes (approche + datasources
-  + emplacement Navbar tranchés), contenu exact des widgets encore
-  ouvert — **dépend de l'action 5** (Loki/Tempo) avant de pouvoir
-  afficher logs/traces (les widgets Prometheus seuls pourraient démarrer
-  indépendamment).
+  onglet Monitoring, action 6), nouveau(x) composant(s) widget frontend
+  par sous-onglet.
+- **Statut** : ✅ conçu, prêt à implémenter — démarche interactive du
+  2026-12-03 conclue, plus de point ouvert.
 
 ## 8. [Dette technique / bug potentiel] Investiguer l'auto-expand de `NavigationPage.tsx` sur une meta-classe à fort volume
 
