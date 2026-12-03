@@ -121,22 +121,40 @@
   pour servir de configuration à l'application elle-même. Exemple donné
   par l'utilisateur : une classe `datasource` pourrait servir aux deux
   usages à la fois (`both`).
-- **Questions ouvertes identifiées, à trancher avec l'utilisateur avant
-  conception** (voir discussion en conversation du 2026-12-03) :
-  1. Granularité : le tag est-il réellement au niveau de la CLASSE
-     entière (toutes ses instances partagent le même statut), ou
-     `both` signifie-t-il que certaines instances d'une même classe
-     sont `config` et d'autres `business` (nécessiterait un flag par
-     instance, pas par classe) ?
-  2. Si une classe est `config`, où ses instances sont-elles
-     gérées/éditées dans l'IHM, si ce n'est plus via Navigation
-     (généreique) ? Nouvel onglet Configuration dédié (même
-     traitement que Token/Ingestion aujourd'hui) ?
-  3. Rapport avec la décision déjà prise en action 7 de Mark 5
-     (datasources Prometheus/Loki/Tempo d'Overview via variables
-     d'environnement) : ce nouveau mécanisme remplacerait-il à terme les
-     env vars pour CES datasources précises, ou s'agit-il d'un
-     mécanisme général orthogonal, destiné à d'autres cas d'usage futurs
-     (idée #1 de `tocheck.md`, ML/ingestion) ?
-- **Statut** : 💬 en réflexion, discussion ouverte — pas d'implémentation
-  tant que non tranché.
+- **Granularité (tranché, démarche interactive du 2026-12-03)** : le
+  flag est au niveau **INSTANCE**, pas classe — une classe `both`
+  autorise que certaines de ses instances soient `config` et d'autres
+  `business` (nouveau champ sur `object`, pas seulement sur
+  `ClassDefinition`). Plus flexible, mais touche la logique de
+  filtrage par instance partout (Navigation/Diagramme/Affichage/
+  comptages Sidebar), pas juste par classe — à concevoir en
+  conséquence le moment venu.
+- **Rapport avec Overview (tranché, démarche interactive du
+  2026-12-03)** : **mécanisme séparé, pas de migration d'Overview**.
+  Les datasources Prometheus/Loki/Tempo d'Overview (action 7, Mark 5)
+  **restent sur variables d'environnement**, inchangées. Confirmé par 3
+  critères factuels donnés par l'utilisateur, tous alignés dans le même
+  sens :
+  1. Résilience panne DB jugée importante — si l'URL Prometheus était
+     stockée dans un objet CMDB (en base), une panne de la base
+     empêcherait de savoir où chercher Prometheus au moment précis où
+     on en a le plus besoin (diagnostiquer la panne via Overview).
+  2. Un seul stack de monitoring global pour toute l'app, jamais de
+     variation par tenant — pas d'avantage à un stockage tenant-aware
+     (objet CMDB) pour cet usage précis.
+  3. Seul ops/déploiement édite ces URLs, rarement — changer un env var
+     + redéployer est un geste normal pour ce profil, pas besoin
+     d'exposer ça dans l'IHM à un admin applicatif.
+  - Le tag config/business/both reste développé comme mécanisme
+    général, pensé pour de futurs cas d'usage où ces 3 critères
+    s'inversent (ex. idée #1 de `tocheck.md`, datasource ML/ingestion,
+    potentiellement multi-tenant et éditable par un admin applicatif
+    sans redéploiement).
+- **Question encore ouverte** : si une classe/instance est `config`, où
+  est-elle gérée/éditée dans l'IHM, si ce n'est plus via Navigation
+  (générique) ? Nouvel onglet Configuration dédié (même traitement que
+  Token/Ingestion aujourd'hui) ? — à trancher avant dispatch.
+- **Statut** : 🔷 conçu partiellement (granularité + rapport à Overview
+  tranchés), une question d'IHM encore ouverte avant dispatch — pas
+  urgent, mécanisme général sans cas d'usage concret immédiat qui le
+  consomme.
