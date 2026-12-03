@@ -288,5 +288,47 @@
   ci-dessus) une fois construit, sans travail supplémentaire (même
   mécanisme d'instrumentation générique, pas de câblage spécifique par
   cible).
-- **Statut** : ✅ conçu, prêt à dispatcher — **après la fin de l'action 7
-  de Mark 5** (dépendance directe, mêmes fichiers backend en jeu).
+- **Statut** : ✅ conçu, prêt à dispatcher — dépendance levée, l'action 7
+  de Mark 5 est livrée (commit `ea4aa0a`, 2026-12-03).
+
+## 7. [UX] Sélecteur de classes cibles (joint-1-1/joint-1-n/datasource) : modale à double liste
+
+> Demande utilisateur (2026-12-03). Vérifié directement dans le code
+> avant d'écrire cette action : `ConfigurationPage.tsx` lignes
+> ~1358-1376, bloc « Classes cibles » d'un attribut joint-1-1/joint-1-n/
+> datasource.
+
+- **Problème (confirmé par lecture du code)** : le bloc « Classes
+  cibles » affiche aujourd'hui **toutes** les classes du modèle comme
+  boutons-pills en ligne (`allClassNames.map(...)`), toujours visibles
+  en intégralité, sélectionnées ou non — aucun filtre textuel, aucune
+  vue compacte de ce qui est réellement choisi. Devient un mur de
+  boutons ingérable à mesure que le nombre de classes grandit.
+- **Correctif (tranché)** :
+  - Dans la ligne d'attribut elle-même : n'afficher **que** les classes
+    déjà sélectionnées (chips compacts), plus un bouton pour ouvrir
+    l'éditeur.
+  - Au clic : fenêtre **modale** (même convention CSS que les modales
+    existantes — `modal-overlay`/`modal`/`modal-header`/`modal-footer`,
+    actions 14/15 de Mark 5), structurée en **double liste** (pattern
+    classique type « appartenance à groupe », aucun précédent dans ce
+    code — nouveau composant) :
+    - **Gauche** : toutes les classes disponibles, avec un filtre
+      textuel au-dessus.
+    - **Milieu** : boutons flèche gauche/droite pour ajouter/retirer
+      une classe de la sélection.
+    - **Droite** : la liste des classes actuellement choisies.
+    - Boutons Valider/Annuler en pied de modale (cohérent avec les
+      modales existantes — pas d'application à chaud à chaque clic de
+      flèche).
+  - **Aucun changement de schéma** : `attr.classes` (déjà existant,
+    `types.ts` ligne ~10) reste le champ de stockage, inchangé — seule
+    l'IHM de sélection change.
+- **Effort** : moyen — nouveau composant modal générique (double liste),
+  pas de nouveau champ de données, pas de changement backend.
+- **Fichiers** : `frontend/src/pages/ConfigurationPage.tsx` (remplacement
+  du bloc « Classes cibles » existant), nouveau composant partagé (ex.
+  `frontend/src/components/DualListModal.tsx`) — composant générique,
+  réutilisable plus tard pour d'autres sélections multiples (non
+  sur-conçu pour ça maintenant, juste gardé en tête).
+- **Statut** : ✅ conçu, prêt à implémenter — aucun point ouvert.
