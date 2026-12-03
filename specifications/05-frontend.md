@@ -249,12 +249,15 @@ dépliables par groupe.
 
 ## 6.3 Page Configuration (`pages/ConfigurationPage.tsx`)
 
-Navigation par onglets (ajout 2026-12-01, `plan-mark5.md` action 6) : le
-header (titre seul, cf. ci-dessous action 11) et la pile de toasts
-restent hors onglets ; le reste de la page est réparti en onglets via
-le composant générique `components/Tabs.tsx` (`{ tabs: { id, label,
-content }[] }`, state local `activeTab`, repli automatique sur le premier
-onglet si l'`id` actif disparaît de la liste) :
+Navigation par onglets (ajout 2026-12-01, `plan-mark5.md` action 6) : la
+pile de toasts reste hors onglets ; le reste de la page est réparti en
+onglets via le composant générique `components/Tabs.tsx` (`{ tabs: { id,
+label, content }[] }`, state local `activeTab`, repli automatique sur le
+premier onglet si l'`id` actif disparaît de la liste). Le bloc header
+titre « Configuration des définitions » a été retiré (`plan-mark6.md`
+action 2, 2026-12-03) — redondant avec le bouton Navbar « Configuration »
+et les libellés d'onglet ; les onglets commencent directement en haut de
+la page :
 - **Général** (ajout `plan-mark5.md` action 11, 1er onglet) : regroupe les
   3 réglages globaux auparavant dispersés ailleurs dans la page — bloc
   « Période de grâce avant purge physique » et bloc « Layers par défaut »

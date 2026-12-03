@@ -1991,11 +1991,6 @@ export default function ConfigurationPage({ selectedMetaClass, authInfo, onSelec
 
   return (
     <div>
-      {/* Header */}
-      <div className="card">
-        <h2 style={{ margin: 0 }}>Configuration des définitions</h2>
-      </div>
-
       <Tabs tabs={tabs} />
 
       {/* Toast stack */}

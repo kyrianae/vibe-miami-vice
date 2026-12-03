@@ -13,7 +13,7 @@
 | # | Action | Statut |
 |---|--------|--------|
 | 1 | Dashboard Grafana reprenant le contenu d'Overview | 🔷 conçu, en attente de la fin de l'action 7 de `plan-mark5.md` — dépendance levée (`ea4aa0a`), prêt à dispatcher |
-| 2 | ConfigurationPage.tsx : retrait du titre de page redondant | ✅ conçu, prêt à implémenter |
+| 2 | ConfigurationPage.tsx : retrait du titre de page redondant | ✅ fait |
 | 3 | Résorption de la dette documentaire | 🔷 conçu (investigation à mener), prêt à dispatcher |
 | 4 | Tag config/business/both sur les définitions de classe | 🔷 conçu partiellement — granularité instance + séparation d'Overview tranchées, question d'IHM encore ouverte, pas urgent |
 | 5 | Container « requester » — centralisation des requêtes datasources + buffering | 🔷 conçu dans ses grandes lignes — protocole interne et politiques de cache/lissage encore à préciser |

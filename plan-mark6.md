@@ -68,9 +68,11 @@
 - **Effort** : faible — suppression de quelques lignes JSX, pas de
   logique touchée.
 - **Fichiers** : `frontend/src/pages/ConfigurationPage.tsx`.
-- **Statut** : ✅ conçu, prêt à implémenter — aucun point ouvert
-  (changement mineur, pas de cycle complet orchestrateur nécessaire,
-  peut être fait directement).
+- **Statut** : ✅ fait (2026-12-03) — bloc header `<h2>Configuration des
+  définitions</h2>` retiré de ConfigurationPage.tsx, onglets démarrent
+  directement en haut de page. Cycle allégé : worker → testeur ciblé OK
+  → analyse combinée pessimiste/candide OK (aucun point bloquant) →
+  testeur-global OK. specifications/05-frontend.md §6.3 synchronisé.
 
 ## 3. [Dette technique] Résorption de la dette documentaire
 
