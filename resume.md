@@ -2,7 +2,8 @@
 
 > Vue rapide, juste le tableau récapitulatif. Détail complet de chaque
 > action (Problème/Correctif/Effort/Fichiers/Statut) : `plan-mark5.md`.
-> Mark 4 est clos (`plan-mark4.md`, section "## Clôture de Mark 4").
+> Mark 4 est clos (`finished plan/plan-mark4.md`, section "## Clôture
+> de Mark 4").
 
 | # | Action | Statut |
 |---|--------|--------|
