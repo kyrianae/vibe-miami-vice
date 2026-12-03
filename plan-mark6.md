@@ -229,3 +229,64 @@
   buffering cache+lissage + position architecture tranchés via
   démarche interactive 2026-12-03), protocole interne et politiques de
   cache/lissage encore à préciser avant dispatch.
+
+## 6. [Dette technique / observabilité] Tracing bout-en-bout élargi : appels internes + identité par client frontend
+
+> Demande utilisateur (2026-12-03) : « ajouter le tracing des appels
+> internes » + « ajouter de l'insight et tracing jusqu'au frontend,
+> chaque client web pourrait devenir un service, utiliser la gw du
+> backend opentelemetry ». Vérifié directement dans le code avant
+> d'écrire cette action (pas deviné) : gap réel confirmé dans
+> `backend/telemetry.py`.
+
+- **Problème (confirmé par lecture du code)** :
+  - `backend/telemetry.py` (action 5 de Mark 5) instrumente
+    **uniquement** les requêtes Flask **entrantes**
+    (`FlaskInstrumentor().instrument_app(app)`) — aucune instrumentation
+    des appels **sortants** que le backend fait lui-même (vers
+    Prometheus/Loki/Tempo une fois l'action 7 de Mark 5 livrée ; vers le
+    futur `requester`, action 5 ci-dessus). Une trace s'arrête donc
+    aujourd'hui à la frontière « le backend a reçu la requête », sans
+    visibilité sur ce qu'il fait ensuite (quelle datasource interrogée,
+    combien de temps) — contraire à l'esprit bout-en-bout déjà visé par
+    l'action 5 de Mark 5.
+  - Le frontend est déjà distingué du backend comme service OTel à part
+    (`service.name=miami-vice-frontend` vs `miami-vice-backend`, action
+    5 de Mark 5, confirmé dans `frontend/src/telemetry.ts`/
+    `backend/telemetry.py`) — mais TOUS les clients web partagent ce
+    même identifiant générique : impossible de distinguer les traces
+    d'un client/session précis dans Tempo/Grafana aujourd'hui.
+- **Correctif (tranché)** :
+  - Instrumenter les appels HTTP **sortants** du backend (instrumentation
+    OTel correspondant au client HTTP réellement utilisé par
+    `routes_overview.py`/le futur `requester` — `RequestsInstrumentor`
+    si `requests`, `URLLib3Instrumentor` sinon) pour que ces appels
+    apparaissent comme spans enfants de la requête Flask entrante —
+    chaîne complète frontend → backend → datasource/requester visible
+    dans une seule trace.
+  - Ajouter **`service.instance.id`** (attribut de ressource OTel
+    standard, pas un nouveau mécanisme) côté frontend
+    (`frontend/src/telemetry.ts`) : une valeur générée par session de
+    navigateur (ex. UUID en mémoire au chargement, pas persisté en
+    `localStorage`) — chaque client web devient une **instance** de
+    service distincte et traçable individuellement, sans changer
+    `service.name` (reste `miami-vice-frontend` au niveau logique).
+  - Toujours via le gateway déjà en place (`/api/telemetry`, action 5 de
+    Mark 5) — **aucun nouveau mécanisme d'ingestion**, cohérent avec
+    l'existant.
+- **Effort** : faible à moyen — ajout d'instrumentations OTel
+  existantes (pas de code de tracing à écrire à la main), génération
+  d'un identifiant de session côté frontend.
+- **Fichiers** : `backend/telemetry.py` (nouvelle instrumentation
+  sortante), `backend/requirements.txt` (dépendance instrumentation
+  HTTP si pas déjà présente), `frontend/src/telemetry.ts`
+  (`service.instance.id`).
+- **Séquencement** : la partie « appels sortants backend » ne peut être
+  validée concrètement qu'une fois l'action 7 de Mark 5 livrée (premiers
+  appels sortants réels, vers Prometheus/Loki/Tempo) — **dispatcher
+  après**. S'étendra naturellement aussi au futur `requester` (action 5
+  ci-dessus) une fois construit, sans travail supplémentaire (même
+  mécanisme d'instrumentation générique, pas de câblage spécifique par
+  cible).
+- **Statut** : ✅ conçu, prêt à dispatcher — **après la fin de l'action 7
+  de Mark 5** (dépendance directe, mêmes fichiers backend en jeu).
