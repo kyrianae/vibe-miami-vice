@@ -1,0 +1,142 @@
+# Plan d'action — Mark 6 — suite des corrections et évolutions de miami-vice
+
+> Démarré en avance (2026-12-03) pendant que `plan-mark5.md` termine sa
+> dernière action (7, page Overview) — la clôture formelle de Mark 5
+> (section "## Clôture de Mark 5" + déplacement vers `finished plan/`)
+> viendra s'ajouter ici le moment venu, selon le pattern déjà établi
+> Mark1→Mark2→...→Mark5 (voir mémoire `feedback_plan_md_maintenance`).
+> Utilisateur a explicitement reporté la clôture de Mark 5 ("on fermera
+> mark 5" — pas maintenant).
+
+## 1. [Nouvelle fonctionnalité] Dashboard Grafana reprenant le contenu d'Overview
+
+> Demande utilisateur (2026-12-03). **Dépend de l'action 7 de
+> `plan-mark5.md`** (page Overview, en cours d'implémentation en
+> arrière-plan au moment de l'écriture de cette action) — ne pas
+> dispatcher avant que cette dernière soit committée (mêmes métriques/
+> données nécessaires, évite un conflit direct de cycle comme vu sur les
+> actions 2/19 de Mark 5).
+
+- **Problème** : la page Overview (Mark 5 action 7) construit des
+  widgets custom (Santé/Debug/Stats objets) directement dans l'app, mais
+  rien d'équivalent n'existe dans Grafana — un opérateur consultant
+  Grafana pour l'infra générale (déjà le réflexe existant pour le
+  monitoring agents Claude, action 1b de Mark 4) n'a pas la même vue que
+  dans l'app.
+- **Correctif (tranché dans son principe, détail à préciser à
+  l'implémentation)** : nouveau dashboard Grafana provisionné (même
+  pattern que `monitoring-stack/grafana/dashboards/claude-agents-
+  perso.json`), reprenant les mêmes données que les 3 sous-onglets
+  d'Overview :
+  - Santé : état des services, taux d'erreur, latence globale (panels
+    Prometheus).
+  - Debug : logs récents (panel Loki) et traces récentes (panel Tempo),
+    mêmes datasources que celles déjà provisionnées pour l'app (action
+    5 de Mark 5).
+  - Stats objets : comptages par meta-classe/layer/domaine ET tendance
+    (panels Prometheus sur les métriques gauges émises par le job
+    APScheduler d'Overview, action 7 de Mark 5 — à réutiliser telles
+    quelles, pas de nouvelle métrique à créer).
+- **À affiner à l'implémentation** : disposition exacte des panels, si
+  un seul dashboard ou un dashboard par sous-onglet (3), nom exact des
+  métriques réellement émises par l'action 7 (à vérifier une fois
+  committée plutôt qu'à deviner).
+- **Effort** : moyen — pas de nouvelle donnée à produire, uniquement du
+  provisioning Grafana (JSON dashboard + éventuel ajustement datasources
+  déjà en place).
+- **Fichiers** : `monitoring-stack/grafana/dashboards/` (nouveau fichier
+  JSON), `monitoring-stack/grafana/provisioning/` (si ajustement
+  nécessaire), `specifications/` (section observabilité à compléter).
+- **Statut** : 🔷 conçu dans ses grandes lignes, **en attente de la fin
+  de l'action 7 de `plan-mark5.md`** avant dispatch (conflit de données
+  direct sinon).
+
+## 2. [UX / Dette technique] ConfigurationPage.tsx : retrait du titre de page redondant
+
+> Demande utilisateur (2026-12-03) : « configuration, le titre n'est
+> plus nécessaire ».
+
+- **Problème** : `ConfigurationPage.tsx` affiche un bloc titre
+  « Configuration des définitions » (`<h2>`, ligne ~2005) au-dessus des
+  onglets (Modèle/Rôle/Token/Ingestion/Général, bientôt sans le
+  placeholder Monitoring retiré par l'action 7 de Mark 5) — redondant
+  avec le bouton Navbar déjà intitulé « Configuration » et avec le
+  libellé de chaque onglet, qui porte déjà son propre contexte.
+- **Correctif (tranché)** : retrait pur et simple du bloc `<div
+  className="card"><h2>Configuration des définitions</h2></div>` —
+  les onglets commencent directement en haut de la page.
+- **Effort** : faible — suppression de quelques lignes JSX, pas de
+  logique touchée.
+- **Fichiers** : `frontend/src/pages/ConfigurationPage.tsx`.
+- **Statut** : ✅ conçu, prêt à implémenter — aucun point ouvert
+  (changement mineur, pas de cycle complet orchestrateur nécessaire,
+  peut être fait directement).
+
+## 3. [Dette technique] Résorption de la dette documentaire
+
+> Demande utilisateur (2026-12-03) : « ajouter corriger dette
+> documentaire au plan ». Portée volontairement ouverte — pas encore
+> d'inventaire précis des écarts, à établir par investigation avant
+> correctif (même pattern que l'action 8 de Mark 4/5 — investiguer
+> d'abord, ne pas deviner le correctif).
+
+- **Problème** : le rythme de livraison récent (Mark 4/5, une dizaine
+  d'actions substantielles en quelques jours) crée un risque réel de
+  dérive entre `specifications/*.md` et l'état réel du code — certaines
+  sections ont déjà été repérées comme nécessitant une correction en
+  cours de cycle (ex. action 5 de Mark 5 : contradiction factuelle
+  "pas de réseau partagé" devenue fausse, corrigée à la volée) ; rien ne
+  garantit qu'il n'en reste pas d'autres non détectées faute d'audit
+  dédié.
+- **Correctif** : à déterminer après investigation. Premier passage
+  attendu : comparer systématiquement chaque section de
+  `specifications/01-fonctionnelle.md` à `07-roadmap.md` (fonctionnalités
+  déclarées `✅ fait` dans `resume.md` mais non répercutées, stubs
+  "à venir" obsolètes, chemins de fichiers caducs après les
+  renommages/déplacements récents — ex. `monitoring-stack/` action 19,
+  `finished plan/plan-mark4.md`), puis vérifier la cohérence des
+  références croisées entre fichiers `specifications/02` à `06`.
+- **Effort** : faible pour l'investigation (lecture croisée), variable
+  pour le correctif selon le volume d'écarts réellement trouvés.
+- **Fichiers** : `specifications/*.md` (tous, portée à confirmer après
+  investigation), pas de code applicatif attendu.
+- **Statut** : 🔷 conçu (investigation à mener, pas de correctif à
+  deviner avant), prêt à dispatcher.
+
+## 4. [Réflexion / conception] Tag config/business/both sur les définitions de classe
+
+> Demande utilisateur (2026-12-03), explicitement en réflexion
+> (« réfléchir ») — **pas tranché**, discussion à mener avec
+> l'utilisateur avant toute conception détaillée ou dispatch (cf.
+> mémoire `feedback_demarche_interactive`). Lié à l'idée #1 déjà notée
+> dans `tocheck.md` (type d'attribut "datasource" via définition JSON +
+> meta-class, Prometheus/PostgreSQL) et à la décision déjà prise en
+> action 7 de `plan-mark5.md` (datasources Overview via variables
+> d'environnement) — tension/complémentarité à clarifier.
+
+- **Idée telle qu'exprimée** : ajouter un tag sur les `ClassDefinition`
+  — `config` / `business` / `both` — une classe taguée `config` ne
+  serait PAS incluse dans les vues d'objets génériques (Navigation,
+  Diagramme, Affichage, comptages Sidebar) mais existerait uniquement
+  pour servir de configuration à l'application elle-même. Exemple donné
+  par l'utilisateur : une classe `datasource` pourrait servir aux deux
+  usages à la fois (`both`).
+- **Questions ouvertes identifiées, à trancher avec l'utilisateur avant
+  conception** (voir discussion en conversation du 2026-12-03) :
+  1. Granularité : le tag est-il réellement au niveau de la CLASSE
+     entière (toutes ses instances partagent le même statut), ou
+     `both` signifie-t-il que certaines instances d'une même classe
+     sont `config` et d'autres `business` (nécessiterait un flag par
+     instance, pas par classe) ?
+  2. Si une classe est `config`, où ses instances sont-elles
+     gérées/éditées dans l'IHM, si ce n'est plus via Navigation
+     (généreique) ? Nouvel onglet Configuration dédié (même
+     traitement que Token/Ingestion aujourd'hui) ?
+  3. Rapport avec la décision déjà prise en action 7 de Mark 5
+     (datasources Prometheus/Loki/Tempo d'Overview via variables
+     d'environnement) : ce nouveau mécanisme remplacerait-il à terme les
+     env vars pour CES datasources précises, ou s'agit-il d'un
+     mécanisme général orthogonal, destiné à d'autres cas d'usage futurs
+     (idée #1 de `tocheck.md`, ML/ingestion) ?
+- **Statut** : 💬 en réflexion, discussion ouverte — pas d'implémentation
+  tant que non tranché.
