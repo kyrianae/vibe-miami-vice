@@ -5,8 +5,16 @@ from flask import Flask
 from data.db import get_db, close_db, load_schema  # noqa: F401 (ré-export, cf. plan-mark3.md action 1)
 from auth.rbac import AuthContext, get_auth_context, _existing_class_out_of_tenant_scope  # noqa: F401
 from auth.auth import require_auth
+from telemetry import init_telemetry
 
 app = Flask(__name__)
+
+# Instrumentation OpenTelemetry (plan-mark5.md action 5) : export OTLP gRPC
+# des traces de CE backend vers otel-collector:4317, voir telemetry.py pour
+# le détail (resource service.name, sampling 100%). Appelé ici, après la
+# création de `app` mais avant l'enregistrement des Blueprints (ordre
+# indifférent pour FlaskInstrumentor, qui patche l'objet WSGI lui-même).
+init_telemetry(app)
 
 # Limite de taille d'upload (plan-mark3.md action 3, point 5) : une API avec
 # authentification mais sans limite de taille de corps reste un vecteur de
@@ -35,6 +43,7 @@ from routes import routes_files
 from routes import routes_search
 from routes import routes_ingestion
 from routes import routes_service_tokens
+from routes import routes_telemetry
 
 # Hook d'authentification et fermeture de la connexion DB : enregistrement
 # explicite (plutôt que décorateur) puisque require_auth/close_db sont
@@ -53,6 +62,7 @@ app.register_blueprint(routes_files.files_bp)
 app.register_blueprint(routes_search.search_bp)
 app.register_blueprint(routes_ingestion.ingestion_bp)
 app.register_blueprint(routes_service_tokens.service_tokens_bp)
+app.register_blueprint(routes_telemetry.telemetry_bp)
 
 
 if __name__ == "__main__":

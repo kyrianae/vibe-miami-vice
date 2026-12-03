@@ -178,8 +178,12 @@ autonome séparé de `docker-compose.yml` (stack applicatif), sans lien
 avec le fonctionnel CMDB de l'application (`backend`/`frontend`/`db`) —
 de l'outillage pour l'équipe de développement elle-même. Les deux
 fichiers partagent le même nom de projet Compose explicite (`name:
-miami-vice`, pas de réseau partagé pour autant) et se combinent dans une
-seule commande, lancée depuis la racine du dépôt :
+miami-vice`), ce qui fait que Docker Compose les attache au **même réseau
+par défaut** - pas un réseau déclaré explicitement dans l'un des deux
+fichiers, mais un partage réel, désormais structurellement nécessaire
+depuis l'action 5 (ci-dessous, §6bis) pour que le backend résolve
+`otel-collector:4317` par DNS. Ils se combinent dans une seule commande,
+lancée depuis la racine du dépôt :
 
 ```bash
 docker compose -f docker-compose.yml -f monitoring-stack/docker-compose.yml up -d
@@ -276,6 +280,162 @@ d'activité de l'équipe d'agents sur ce projet.
   `claude_code_session_count_total`, à ajuster si l'exposition réelle
   diffère une fois le collector en place et des métriques réellement
   reçues).
+
+## 6bis. Observabilité applicative : logs (Loki) et tracing (Tempo)
+
+> Ajouté 2026-12-03, `plan-mark5.md` action 5 (démarche interactive conclue
+> le même jour). **Distinct** de la section 6 ci-dessus : celle-ci couvre
+> l'activité des **agents Claude** (sessions, tokens, coût) ; celle-ci
+> couvre l'observabilité de **l'application miami-vice elle-même**
+> (backend Flask + frontend React) - logs structurés centralisés et
+> tracing distribué bout-en-bout, du clic frontend jusqu'à la requête SQL
+> backend. Aucune métrique applicative Prometheus n'a été ajoutée (hors
+> scope explicite de cette action - pas de compteur de requêtes, pas de
+> latence custom).
+
+Deux nouveaux services dans `monitoring-stack/docker-compose.yml` (même
+fichier, même nom de projet Compose `name: miami-vice` que les services de
+la section 6 - voir cette section pour la commande combinée avec le
+`docker-compose.yml` racine), aucun port hôte exposé (ni l'un ni l'autre
+n'ont besoin d'être interrogés depuis l'hôte - Grafana, dans le réseau
+docker, suffit) :
+
+- **`loki`** (`grafana/loki:2.9.9`) : agrégation de logs, stockage
+  filesystem (`monitoring-stack/loki/loki-config.yml`, mode single-binary,
+  index `boltdb-shipper`). Rétention **7 jours** (`compactor.
+  retention_enabled: true` + `limits_config.retention_period: 168h`).
+- **`tempo`** (`grafana/tempo:2.6.1`) : tracing distribué, stockage local
+  filesystem (`monitoring-stack/tempo/tempo-config.yml`, receiver OTLP
+  gRPC propre à Tempo sur son port `4317` interne - distinct de celui de
+  l'otel-collector, conteneurs différents, pas de conflit). Rétention
+  **7 jours** (`compactor.compaction.block_retention: 168h`).
+- `grafana` déclare désormais `depends_on: prometheus, loki, tempo` (deux
+  nouvelles datasources provisionnées, `monitoring-stack/grafana/
+  provisioning/datasources/loki.yml` et `.../tempo.yml`, même pattern que
+  `prometheus.yml` - uid, `access: proxy`, URL interne au réseau docker,
+  pas de `isDefault`). Corrélation Grafana logs/traces câblée explicitement
+  (pattern LGTM standard, pas automatique par défaut) : `loki.yml` déclare
+  un `derivedFields` qui extrait le `trace_id` de chaque ligne de log
+  (regex `"traceid":"(\w+)"`, format JSON réellement émis par l'exporter
+  `loki` de l'otel-collector - vérifié empiriquement) et pointe vers la
+  datasource Tempo (par `uid`) ; `tempo.yml` déclare symétriquement
+  `tracesToLogsV2` (`datasourceUid: loki`, requête `{exporter="OTLP"} |=
+  "<traceId>"` - `exporter="OTLP"` est le label Loki constant posé par
+  l'otel-collector sur tous les logs qu'il exporte, backend et frontend
+  confondus).
+
+**Collector OTel réutilisé, pas de nouveau composant d'ingestion** :
+l'`otel-collector` de la section 6 (`monitoring-stack/otel-collector-
+config.yml`, image `otel/opentelemetry-collector-contrib:0.113.0`, déjà
+`contrib` - aucun changement d'image) gagne deux pipelines, en plus du
+pipeline `metrics` existant (inchangé) :
+- `traces` : receiver `otlp` (déjà présent, grpc `4317`, réutilisé) ->
+  exporter `otlp/tempo` (endpoint `tempo:4317`, `tls.insecure: true` -
+  réseau interne docker, pas de TLS configuré côté Tempo).
+- `logs` : receiver `otlp` (même receiver) -> exporter `loki` (endpoint
+  `http://loki:3100/loki/api/v1/push`, natif de la variante `contrib`).
+
+Un seul point d'entrée gRPC pour les 3 signaux (métriques du process
+`claude` local, traces et logs applicatifs) - corrélation automatique
+logs/traces via le contexte OTel partagé (trace_id), pas de Promtail
+ajouté (choix tranché en démarche interactive : scraping stdout docker
+aveugle aux traces, corrélation manuelle requise, rejeté).
+
+**Frontend -> collector : proxy backend obligatoire** (raison : cohérent
+avec la convention déjà établie - §5 ci-dessus, le proxy Vite - que le
+frontend ne parle jamais directement à un composant d'infra, uniquement au
+backend Flask). Le receiver `otlp` du collector reste **gRPC-only** (pas de
+receiver `otlphttp` exposé au navigateur). Nouveau Blueprint
+`backend/routes/routes_telemetry.py` (`telemetry_bp`), deux routes :
+- `POST /api/telemetry/v1/traces`
+- `POST /api/telemetry/v1/logs`
+
+Chacune reçoit le corps protobuf OTLP brut émis par le SDK web
+(`Content-Type: application/x-protobuf`), le parse avec les messages
+protobuf fournis par `opentelemetry-proto` (dépendance transitive de
+`opentelemetry-exporter-otlp-proto-grpc`, `ExportTraceServiceRequest`/
+`ExportLogsServiceRequest`), et le réexporte via un canal gRPC unique,
+réutilisé entre requêtes (`grpc.insecure_channel`), vers
+`otel-collector:4317` (`TraceServiceStub`/`LogsServiceStub`) - la réponse
+protobuf du collector est renvoyée telle quelle au frontend. Un otel-
+collector injoignable ou en erreur gRPC donne un `502` (pas de blocage
+indéfini - timeout de 10s sur l'appel gRPC). Ces deux routes sont
+volontairement **absentes** de `_PROTECTED_PREFIXES`/
+`_PROTECTED_EXACT_PATHS` (`backend/auth/auth.py`) : la télémétrie doit
+fonctionner même pour un visiteur anonyme non authentifié, même principe
+que `/api/read/*` ouvert par défaut.
+
+**Instrumentation bout-en-bout** (clic frontend -> requête SQL backend) :
+- **Backend** : `backend/telemetry.py` (`init_telemetry(app)`, appelé
+  depuis `app.py` juste après la création de `app`) -
+  `opentelemetry-instrumentation-flask` instrumente l'application Flask
+  elle-même ; export OTLP gRPC vers `otel-collector:4317` (**jamais**
+  directement vers Tempo - c'est le collector qui réexporte via son
+  pipeline `traces`). Resource `service.name=miami-vice-backend`.
+- **Frontend** : `frontend/src/telemetry.ts`, importé en tout premier dans
+  `frontend/src/main.tsx` (avant le rendu de `App`) - OpenTelemetry JS web
+  SDK (`@opentelemetry/sdk-trace-web` + `instrumentation-fetch` +
+  `context-zone` pour la propagation de contexte async, `@opentelemetry/
+  sdk-logs` pour les logs). `FetchInstrumentation` patche `window.fetch`
+  globalement et propage automatiquement l'en-tête `traceparent` sur les
+  requêtes same-origin : `frontend/src/api.ts` (déjà en `fetch` natif sur
+  des URLs relatives `/api/...`) n'a **pas été modifié** - aucune
+  propagation manuelle à construire. `ignoreUrls` exclut `/api/telemetry/`
+  de l'instrumentation fetch (évite que les exporters OTLP ne s'auto-
+  tracent). Export des spans vers `/api/telemetry/v1/traces`, des logs vers
+  `/api/telemetry/v1/logs` (**jamais** vers le collector directement).
+  Resource `service.name=miami-vice-frontend`. Capture minimale des logs
+  applicatifs (pas d'auto-instrumentation générique possible côté
+  navigateur, contrairement aux traces) : `window.onerror`/
+  `unhandledrejection` émis comme logs `ERROR` via `@opentelemetry/
+  api-logs`.
+- **Échantillonnage 100%** des deux côtés (`AlwaysOnSampler`/
+  `ALWAYS_ON`, comportement par défaut documenté explicitement en
+  commentaire plutôt que de compter sur un défaut implicite) - tranché en
+  démarche interactive du 2026-12-03, assumé pour un usage dev/démo, pas
+  un oubli de configuration de sampling ratio.
+
+**Versions pinnées** (ni core ni contrib OTel JS n'étaient alignés au
+moment de l'implémentation - core stable encore en 2.x pour le tracing,
+déjà en 3.x pour `sdk-logs`/`resources`/`context-zone`, contrib encore en
+0.223.x avant le saut à 0.300.x aligné sur le 3.x - vérifié empiriquement
+via `npm view`/installation réelle) : `@opentelemetry/api@1.9.0`,
+`sdk-trace-web@2.12.1`, `sdk-trace-base@2.12.1`, `resources@2.12.1`,
+`context-zone@2.12.1` (tous `<1.10.0` de l'API), `sdk-logs@0.223.2`,
+`exporter-trace-otlp-proto@0.223.2`, `exporter-logs-otlp-proto@0.223.2`,
+`instrumentation@0.223.2`, `instrumentation-fetch@0.223.2`,
+`api-logs@0.223.2` - dernier jeu de versions mutuellement compatible avant
+la bascule générale vers `api@1.10.x`/`3.x`, validé par une installation
+`npm install` réelle sans conflit de peerDependencies.
+
+**Limitations assumées (contexte dev/démo)** :
+- Les routes `/api/telemetry/*` sont ouvertes sans authentification (voir
+  ci-dessus) et font un appel gRPC bloquant (jusqu'à 10s) dans le thread de
+  la requête Flask, alors que `backend/Dockerfile` lance gunicorn sans
+  `--workers` (un seul worker synchrone) : un visiteur anonyme peut donc,
+  en les appelant en boucle, saturer cet unique worker et rendre toute
+  l'API indisponible si l'otel-collector est lent ou injoignable - voir le
+  commentaire en tête de `backend/routes/routes_telemetry.py`
+  (`_GRPC_TIMEOUT_SECONDS`). Pas de rate-limiting ni de multi-worker ajouté
+  (hors scope) ; jamais à exposer tel quel sans authentification et/ou
+  rate-limiting en dehors de ce contexte dev/démo.
+- Si le backend tourne sans `monitoring-stack/docker-compose.yml` démarré
+  (otel-collector injoignable), le `BatchSpanProcessor`/équivalent logs
+  retente en tâche de fond et produit en boucle, sur stdout, des erreurs du
+  type `Transient error StatusCode.UNAVAILABLE ... DNS server returned
+  general failure` pour `otel-collector:4317` - bruit attendu, comportement
+  async normal (ne bloque aucune requête applicative), vérifié
+  empiriquement.
+
+**Fichiers** : `monitoring-stack/docker-compose.yml` (services `loki`/
+`tempo`), `monitoring-stack/loki/loki-config.yml`,
+`monitoring-stack/tempo/tempo-config.yml`,
+`monitoring-stack/otel-collector-config.yml` (pipelines `traces`/`logs`),
+`monitoring-stack/grafana/provisioning/datasources/loki.yml` + `tempo.yml`,
+`backend/telemetry.py`, `backend/routes/routes_telemetry.py`,
+`backend/requirements.txt`, `frontend/src/telemetry.ts`,
+`frontend/src/main.tsx`, `frontend/package.json`,
+`backend/tests/test_telemetry_action_5.py`.
 
 ## 7. LDAP (désactivé)
 

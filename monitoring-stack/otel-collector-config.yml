@@ -8,8 +8,35 @@ exporters:
   prometheus:
     endpoint: 0.0.0.0:8889
 
+  # Export des traces (pipeline `traces` ci-dessous) vers Tempo - réseau
+  # interne docker-compose, pas de TLS configuré sur Tempo (tls.insecure,
+  # même choix que l'exporter prometheus ci-dessus, aucune authentification
+  # dans cette stack dev).
+  otlp/tempo:
+    endpoint: tempo:4317
+    tls:
+      insecure: true
+
+  # Export des logs (pipeline `logs` ci-dessous) vers Loki - exporter natif
+  # de la variante `contrib` de l'image (aucun changement d'image requis).
+  loki:
+    endpoint: http://loki:3100/loki/api/v1/push
+
 service:
   pipelines:
+    # Pipeline `metrics` déjà en place (action 18) - inchangé.
     metrics:
       receivers: [otlp]
       exporters: [prometheus]
+
+    # Pipelines ajoutés (plan-mark5.md action 5) : même receiver `otlp` que
+    # le pipeline `metrics`, un seul point d'entrée gRPC pour les 3 signaux
+    # (backend ET frontend, via le proxy /api/telemetry côté backend pour ce
+    # dernier - voir backend/routes/routes_telemetry.py).
+    traces:
+      receivers: [otlp]
+      exporters: [otlp/tempo]
+
+    logs:
+      receivers: [otlp]
+      exporters: [loki]

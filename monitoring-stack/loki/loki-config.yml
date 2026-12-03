@@ -1,0 +1,60 @@
+# Config Loki (plan-mark5.md action 5) : agrégation de logs centralisée,
+# alimentée par le pipeline `logs` de l'otel-collector (receiver otlp ->
+# exporter loki, voir monitoring-stack/otel-collector-config.yml), lui-même
+# alimenté par le backend (instrumentation Flask) ET le frontend (proxy
+# /api/telemetry, voir backend/routes/routes_telemetry.py).
+#
+# Mode "single binary" (un seul service `loki`, pas de déploiement
+# microservices) : stockage filesystem (pas d'objet S3/GCS, cohérent avec un
+# usage dev/démo), index boltdb-shipper (pattern standard pré-TSDB pour
+# cette version de Loki, suffisant au volume attendu ici).
+#
+# Rétention 7 jours (168h, tranché en démarche interactive du 2026-12-03) :
+# compactor.retention_enabled + limits_config.retention_period. Le
+# compactor tourne toutes les 10 minutes (compaction_interval) et supprime
+# les chunks expirés après un délai de grâce (retention_delete_delay).
+
+auth_enabled: false
+
+server:
+  http_listen_port: 3100
+
+common:
+  path_prefix: /loki
+  storage:
+    filesystem:
+      chunks_directory: /loki/chunks
+      rules_directory: /loki/rules
+  replication_factor: 1
+  ring:
+    kvstore:
+      store: inmemory
+
+schema_config:
+  configs:
+    - from: 2020-10-24
+      store: boltdb-shipper
+      object_store: filesystem
+      schema: v11
+      index:
+        prefix: index_
+        period: 24h
+
+storage_config:
+  boltdb_shipper:
+    active_index_directory: /loki/boltdb-shipper-active
+    cache_location: /loki/boltdb-shipper-cache
+    cache_ttl: 24h
+  filesystem:
+    directory: /loki/chunks
+
+limits_config:
+  retention_period: 168h
+
+compactor:
+  working_directory: /loki/compactor
+  shared_store: filesystem
+  retention_enabled: true
+  compaction_interval: 10m
+  retention_delete_delay: 2h
+  retention_delete_worker_count: 150

@@ -11,7 +11,7 @@
 | 2 | Configuration : groupements (domain) visibles dans les cartes | ✅ fait |
 | 3 | Sidebar dynamique (scope : page Affichage uniquement) | ✅ fait |
 | 4 | Mini-graphe incrémental par objet (switch dans Diagramme) | ✅ fait |
-| 5 | Observabilité applicative : logs (Loki) + tracing (Tempo) | ✅ conçu, prêt à implémenter — démarche interactive conclue (2026-12-03) |
+| 5 | Observabilité applicative : logs (Loki) + tracing (Tempo) | ✅ fait |
 | 6 | ConfigurationPage.tsx : restructuration en onglets | ✅ fait (retrait du placeholder Monitoring à prévoir avec l'action 7) |
 | 7 | Monitoring applicatif (page Navbar dédiée, widgets custom) | 🔷 conçu, dépend de l'action 5, contenu widgets encore ouvert — révisé : page Navbar, plus un onglet Configuration |
 | 8 | Retrait de l'auto-expand NavigationPage.tsx (groupes repliés par défaut) | ✅ fait |

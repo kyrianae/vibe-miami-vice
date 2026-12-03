@@ -323,8 +323,14 @@
   `specifications/` (nouvelle section observabilité applicative,
   distincte du monitoring agents Claude déjà
   documenté).
-- **Statut** : ✅ conçu, prêt à implémenter — démarche interactive du
-  2026-12-03 conclue, plus de point ouvert.
+- **Statut** : ✅ fait — 2 itérations worker (1re passe : implémentation
+  complète Loki + Tempo + instrumentation backend/frontend ; 2e passe :
+  4 corrections — contradiction specs/README sur le réseau Compose
+  partagé, documentation du risque DoS sur la route non-authentifiée,
+  documentation du bruit DNS sans `monitoring-stack`, corrélation
+  Grafana logs↔traces ajoutée). testeur/pessimiste/candide et
+  testeur-global tous au vert (1 échec backend pré-existant non lié,
+  `test_upload_filename_backslash_rejected_400_not_500`, hors scope).
 
 ## 6. [Dette technique / UX] ConfigurationPage.tsx : restructuration en onglets
 

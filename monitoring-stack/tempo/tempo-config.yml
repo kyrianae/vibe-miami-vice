@@ -1,0 +1,41 @@
+# Config Tempo (plan-mark5.md action 5) : tracing distribué, alimenté par
+# le pipeline `traces` de l'otel-collector (receiver otlp -> exporter
+# otlp/tempo, voir monitoring-stack/otel-collector-config.yml), lui-même
+# alimenté par le backend (instrumentation Flask) ET le frontend (proxy
+# /api/telemetry, voir backend/routes/routes_telemetry.py) - traces
+# bout-en-bout du clic frontend jusqu'à la requête SQL backend.
+#
+# Mode "single binary" (un seul service `tempo`) : receiver OTLP gRPC
+# propre à Tempo (port 4317 interne au conteneur `tempo`, distinct du
+# receiver OTLP du collector qui écoute aussi sur 4317 mais dans un
+# conteneur différent - pas de conflit). Stockage local filesystem (pas
+# d'objet S3/GCS, cohérent avec un usage dev/démo).
+#
+# Rétention 7 jours (168h, tranché en démarche interactive du 2026-12-03) :
+# compactor.compaction.block_retention.
+
+server:
+  http_listen_port: 3200
+
+distributor:
+  receivers:
+    otlp:
+      protocols:
+        grpc:
+          endpoint: 0.0.0.0:4317
+
+ingester:
+  trace_idle_period: 10s
+  max_block_duration: 5m
+
+compactor:
+  compaction:
+    block_retention: 168h
+
+storage:
+  trace:
+    backend: local
+    local:
+      path: /var/tempo/traces
+    wal:
+      path: /var/tempo/wal

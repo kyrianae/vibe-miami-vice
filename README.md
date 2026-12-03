@@ -170,7 +170,7 @@ Cette commande ne démarre **que** le stack applicatif (db, keycloak, backend, f
 
 Le monitoring (`prometheus`, `node-exporter`, `grafana`, `claude-agent-exporter`, `otel-collector`) est consolidé dans un répertoire séparé et autonome, `monitoring-stack/` (plan-mark5.md action 19), pour permettre de démarrer le stack applicatif seul, sans ces services.
 
-Les deux stacks sont **deux projets Compose** (même nom de projet `miami-vice`, `name:` explicite dans les deux fichiers, mais aucun réseau partagé) : démarrage via la commande combinée, lancée depuis la racine du dépôt.
+Les deux stacks sont **deux projets Compose** (même nom de projet `miami-vice`, `name:` explicite dans les deux fichiers) - ce nom de projet commun fait que Docker Compose attache les deux fichiers au **même réseau par défaut**, sans qu'aucun réseau ne soit déclaré explicitement dans l'un ou l'autre fichier. Ce partage est désormais structurellement nécessaire (depuis `plan-mark5.md` action 5) : le backend (compose racine) résout `otel-collector:4317` par DNS pour le proxy `/api/telemetry` et l'instrumentation Flask, ce qui ne fonctionne que grâce à ce réseau par défaut partagé.
 
 ```bash
 docker compose -f docker-compose.yml -f monitoring-stack/docker-compose.yml up -d
