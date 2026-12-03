@@ -158,3 +158,74 @@
   tranchés), une question d'IHM encore ouverte avant dispatch — pas
   urgent, mécanisme général sans cas d'usage concret immédiat qui le
   consomme.
+
+## 5. [Nouvelle fonctionnalité / infra] Container « requester » — centralisation des requêtes datasources + buffering
+
+> Demande utilisateur (2026-12-03), démarche interactive menée en
+> conversation — périmètre, nature du buffering et position dans
+> l'architecture tranchés ; protocole interne et détail des politiques
+> de cache/lissage encore ouverts. Lié à l'idée #1 de `tocheck.md`
+> (type d'attribut "datasource" générique) et à l'action 4 ci-dessus
+> (tag config/business/both) — un `datasource` CMDB pourrait à terme
+> alimenter la liste des cibles connues du requester, lien non bloquant
+> pour démarrer cette action.
+
+- **Problème** : aujourd'hui (action 7 de `plan-mark5.md`,
+  `backend/routes/routes_overview.py`) le backend interroge directement
+  Prometheus/Loki/Tempo à chaque requête frontend ET à chaque tick du
+  job APScheduler horaire — aucune réutilisation de requêtes identiques
+  proches dans le temps (plusieurs utilisateurs ouvrant Overview
+  simultanément démultiplient les appels), aucun lissage si plusieurs
+  sources de requêtes se chevauchent (job planifié + utilisateurs actifs
+  en même temps). Risque croissant à mesure que de nouveaux types de
+  datasources s'ajoutent (PostgreSQL/ML à venir, idée #1 de
+  `tocheck.md`) sans mécanisme central pour absorber la charge.
+- **Correctif (tranché dans ses grandes lignes)** :
+  - **Périmètre générique (tranché)** : pas limité aux seules
+    datasources d'observabilité actuelles — pensé comme la brique
+    centrale pour TOUT accès à une datasource externe, Prometheus/Loki/
+    Tempo aujourd'hui, PostgreSQL/ML/autres types "datasource" demain
+    (idée #1 de `tocheck.md`).
+  - **Buffering = cache ET lissage de charge (tranché)** :
+    - Cache de résultats (TTL) pour éviter de recalculer une requête
+      identique récente (ex. plusieurs utilisateurs consultant Overview
+      en même temps).
+    - File d'attente / lissage de charge pour absorber les pics (ex. le
+      job APScheduler horaire d'Overview + des utilisateurs actifs au
+      même moment), plutôt que d'envoyer tous les appels en rafale aux
+      datasources.
+  - **Position dans l'architecture (tranché)** : le backend Flask garde
+    `routes_overview.py` (et tout futur module similaire) comme façade
+    HTTP pour le frontend, contrat d'API inchangé — mais délègue
+    l'exécution réelle des requêtes datasource au nouveau conteneur
+    `requester` au lieu d'appeler Prometheus/Loki/Tempo directement.
+    Changement localisé côté backend, aucune réécriture frontend.
+- **À affiner à l'implémentation (pas encore tranché)** :
+  - Protocole entre backend et requester (HTTP interne, gRPC, file de
+    message — à déterminer selon simplicité d'intégration docker-
+    compose, même esprit que la décision déjà prise pour le routage
+    logs/traces de l'action 5 de Mark 5).
+  - Politique de cache exacte (TTL par type de requête/datasource,
+    invalidation).
+  - Politique de lissage de charge exacte (taille de file, débit
+    maximum, priorisation du job planifié vs requêtes utilisateur
+    interactives).
+  - Séquencement de migration : le code déjà livré par l'action 7 de
+    Mark 5 (APScheduler + appels directs Prometheus/Loki/Tempo
+    d'Overview) devra être adapté pour passer par le requester une fois
+    celui-ci prêt — pas un big-bang immédiat, migration ultérieure à
+    séquencer explicitement, pas de réécriture au moment du dispatch de
+    cette action si Overview tourne déjà en production.
+- **Effort** : élevé — nouveau service d'infra, protocole interne,
+  logique de cache + lissage de charge, migration ultérieure du code
+  existant (action 7 de Mark 5).
+- **Fichiers** : nouveau service (ex. `requester/` à la racine,
+  Dockerfile dédié), `docker-compose.yml` (nouveau service),
+  `backend/routes/routes_overview.py` (délégation au lieu d'appel
+  direct), potentiellement d'autres futurs modules consommateurs de
+  datasources, `specifications/02-architecture.md` (nouveau composant
+  d'infra à documenter).
+- **Statut** : 🔷 conçu dans ses grandes lignes (périmètre générique +
+  buffering cache+lissage + position architecture tranchés via
+  démarche interactive 2026-12-03), protocole interne et politiques de
+  cache/lissage encore à préciser avant dispatch.
