@@ -484,8 +484,8 @@
   `frontend/src/pages/ConfigurationPage.tsx` (retrait du placeholder
   onglet Monitoring, action 6), nouveau(x) composant(s) widget frontend
   par sous-onglet.
-- **Statut** : ✅ conçu, prêt à implémenter — démarche interactive du
-  2026-12-03 conclue, plus de point ouvert.
+- **Statut** : 🔄 en cours — dispatché 2026-12-03, implémentation en
+  cours (cycle orchestrateur/worker en arrière-plan).
 
 ## 8. [Dette technique / bug potentiel] Investiguer l'auto-expand de `NavigationPage.tsx` sur une meta-classe à fort volume
 
