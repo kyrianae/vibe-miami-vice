@@ -1,28 +1,21 @@
 # Résumé — avancement du plan en cours
 
 > Vue rapide, juste le tableau récapitulatif. Détail complet de chaque
-> action (Problème/Correctif/Effort/Fichiers/Statut) : `plan-mark5.md`.
+> action (Problème/Correctif/Effort/Fichiers/Statut) : `plan-mark6.md`.
 > Mark 4 est clos (`finished plan/plan-mark4.md`, section "## Clôture
-> de Mark 4").
+> de Mark 4"). **Mark 5 est fonctionnellement terminé** (19/19 actions
+> ✅ fait, voir `plan-mark5.md`) **mais sa clôture formelle est
+> volontairement différée** — l'utilisateur a explicitement demandé de
+> ne pas la déclencher maintenant (« on fermera mark 5 », 2026-12-03).
+> Pas de section "## Clôture de Mark 5" ni de déplacement vers
+> `finished plan/` tant que non demandé.
 
 | # | Action | Statut |
 |---|--------|--------|
-| 1 | Page « Affichage » : vue tableau/carte | ✅ fait |
-| 2 | Configuration : groupements (domain) visibles dans les cartes | ✅ fait |
-| 3 | Sidebar dynamique (scope : page Affichage uniquement) | ✅ fait |
-| 4 | Mini-graphe incrémental par objet (switch dans Diagramme) | ✅ fait |
-| 5 | Observabilité applicative : logs (Loki) + tracing (Tempo) | ✅ fait |
-| 6 | ConfigurationPage.tsx : restructuration en onglets | ✅ fait (retrait du placeholder Monitoring à prévoir avec l'action 7) |
-| 7 | Page « Overview » (Navbar, 3 sous-onglets Santé/Debug/Stats objets) | ✅ fait |
-| 8 | Retrait de l'auto-expand NavigationPage.tsx (groupes repliés par défaut) | ✅ fait |
-| 9 | Sidebar actuelle : layers en haut, comptages d'objets, unification | ✅ fait |
-| 10 | Diagramme : agrégation des feuilles puis message si trop d'objets | ✅ fait |
-| 11 | Configuration : nouvel onglet « Général » (période de grâce, réinit définitions, layers par défaut) | ✅ fait |
-| 12 | Liste de tenants (Général) + sélecteur tenant global-admin | ✅ fait |
-| 13 | Configuration Modèle : bouton création meta-classe (corrige régression #9) | ✅ fait |
-| 14 | Onglet Token : création via fenêtre modale | ✅ fait |
-| 15 | Onglet Ingestion : création/édition via fenêtre modale | ✅ fait |
-| 16 | Sidebar : chips Layers indexées sur le switch meta-class/layer | ✅ fait |
-| 17 | Extraction stack monitoring (docker-compose.monitoring.yml) | ✅ fait |
-| 18 | OTel Collector + métriques natives Claude Code au dashboard | ✅ fait |
-| 19 | Consolider le compose monitoring dans monitoring-stack/ | ✅ fait |
+| 1 | Dashboard Grafana reprenant le contenu d'Overview | 🔷 conçu, en attente de la fin de l'action 7 de `plan-mark5.md` — dépendance levée (`ea4aa0a`), prêt à dispatcher |
+| 2 | ConfigurationPage.tsx : retrait du titre de page redondant | ✅ conçu, prêt à implémenter |
+| 3 | Résorption de la dette documentaire | 🔷 conçu (investigation à mener), prêt à dispatcher |
+| 4 | Tag config/business/both sur les définitions de classe | 🔷 conçu partiellement — granularité instance + séparation d'Overview tranchées, question d'IHM encore ouverte, pas urgent |
+| 5 | Container « requester » — centralisation des requêtes datasources + buffering | 🔷 conçu dans ses grandes lignes — protocole interne et politiques de cache/lissage encore à préciser |
+| 6 | Tracing bout-en-bout élargi : appels internes + identité par client frontend | ✅ conçu, prêt à dispatcher — dépendance (action 7 Mark 5) levée |
+| 7 | Sélecteur de classes cibles (joint-1-1/joint-1-n/datasource) : modale à double liste | ✅ conçu, prêt à implémenter |
