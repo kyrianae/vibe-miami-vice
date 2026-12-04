@@ -27,5 +27,5 @@
 | 5 | Container « requester » — centralisation des requêtes datasources + buffering | ✅ fait — pilote Speckit (`specs/001-datasource-requester/`), 2 itérations (concurrence réellement inatteignable avec gunicorn sync, corrigée en gthread), 18/18 tests requester + 344/344 backend |
 | 6 | Tracing bout-en-bout élargi : appels internes + identité par client frontend | ✅ fait |
 | 7 | Sélecteur de classes cibles (joint-1-1/joint-1-n/datasource) : modale à double liste | ✅ fait |
-| 8 | Fusion Affichage → Navigation, retrait de la sidebar à facettes | ✅ conçu, prêt à implémenter — démarche interactive conclue (2026-12-04) |
+| 8 | Fusion Affichage → Navigation, retrait de la sidebar à facettes | ✅ fait — 2 itérations (fusion + suppression AffichagePage.tsx/DynamicSidebar.tsx + sync specs ; puis garde-fou MAX_OBJECTS=300 + loadingIds + correction specs §6.20), testeur-global OK |
 | 9 | Intégration Recherche dans Navigation (filtre layer/classe/recherche), sidebar élargie | ✅ conçu, prêt à implémenter — démarche interactive conclue (2026-12-04) |

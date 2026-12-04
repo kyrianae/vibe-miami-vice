@@ -429,16 +429,17 @@ chaque binding a son propre cycle de vie CRUD (`GET`/`POST`/`PUT`/`DELETE
 **Nouveau champ optionnel `"card_visible_domains"`** (array de string) sur
 une classe — réutilise le `"domain"` déjà obligatoire sur chaque attribut
 (§3.2, pas de nouveau champ sur les attributs eux-mêmes). Liste des valeurs
-`domain` à **afficher** dans la vue carte de la page Affichage
-(`AffichagePage.tsx`, §6.20/§6.22 de [05-frontend.md](05-frontend.md)) —
-même convention « présence = activé » que `layer_map` (§3.2sexies)/
-`cascade` (§3.2septies)/`visible_if` (§3.2octies). Absent ou vide = tous
-les domaines de la classe affichés en carte (comportement par défaut).
-Purement un filtre d'affichage 100% frontend de la vue carte — n'affecte
-jamais la vue tableau de la page Affichage, ni le formulaire
-`NavigationPage.tsx`. Détail complet (éditeur `ConfigurationPage.tsx`,
-filtre `AffichagePage.tsx`, garde-fou de sauvegarde) : §6.22 de
-[05-frontend.md](05-frontend.md).
+`domain` à **afficher** dans la vue carte de `NavigationPage.tsx` (§6.2/
+§6.22 de [05-frontend.md](05-frontend.md) ; vue carte initialement livrée
+sur une page « Affichage » séparée, fusionnée dans Navigation par
+`plan-mark6.md` action 8) — même convention « présence = activé » que
+`layer_map` (§3.2sexies)/`cascade` (§3.2septies)/`visible_if` (§3.2octies).
+Absent ou vide = tous les domaines de la classe affichés en carte
+(comportement par défaut). Purement un filtre d'affichage 100% frontend de
+la vue carte — n'affecte jamais la vue tableau ni le formulaire de
+création/édition, tous deux dans `NavigationPage.tsx`. Détail complet
+(éditeur `ConfigurationPage.tsx`, filtre vue carte, garde-fou de
+sauvegarde) : §6.22 de [05-frontend.md](05-frontend.md).
 
 ## 3.3 Fichiers de modèle fournis
 

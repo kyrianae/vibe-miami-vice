@@ -266,18 +266,23 @@ automatisé. Détail technique :
 [04-api-backend.md](04-api-backend.md) §4.14,
 [05-frontend.md](05-frontend.md) §6.19.
 
-### 1.1.21 Page Affichage : vue tableau/carte et sidebar dynamique
+### 1.1.21 Vue tableau/carte dans Navigation
 
-Une page dédiée propose une bascule tableau/carte sur une sélection
-d'objets couvrant potentiellement plusieurs classes/meta-classes/domaines à
-la fois, alimentée par un panneau de filtre à facettes propre à cette page
-(dimension Layer/Domaine/Meta-classe, combinaison ET entre dimensions, OU
-au sein d'une même dimension) — distinct de la sidebar historique
-(mono-sélection) utilisée sur Navigation/Configuration/Diagramme. Les
-groupements (`domain`) d'une classe peuvent être cochés/décochés pour
-contrôler ce qui apparaît dans une carte. Détail technique :
+La page Navigation propose, pour la classe actuellement sélectionnée, une
+bascule tableau/carte (nombre de cartes par ligne configurable). En vue
+carte, les domaines (`domain`) d'une classe peuvent être cochés/décochés
+depuis Configuration pour contrôler ce qui apparaît dans la carte
+(`card_visible_domains`) — vue carte en lecture seule, sans édition
+possible. **Historique** : initialement livré (`plan-mark5.md` actions 1-3)
+sur une page Navbar « Affichage » séparée, alimentée par un panneau de
+filtre à facettes propre (dimension Layer/Domaine/Meta-classe) distinct de
+la sidebar mono-sélection de Navigation/Configuration/Diagramme — jugée
+redondante par l'utilisateur (duplication du mécanisme de parcours
+d'objets) et **fusionnée dans Navigation** par `plan-mark6.md` action 8 :
+page et panneau de filtre à facettes supprimés, Navigation reste l'unique
+point d'entrée pour parcourir les objets. Détail technique :
 [03-modele-donnees.md](03-modele-donnees.md) §3.2decies,
-[05-frontend.md](05-frontend.md) §6.20/§6.22.
+[05-frontend.md](05-frontend.md) §6.2/§6.20/§6.22.
 
 ### 1.1.22 Mini-graphe incrémental par objet
 

@@ -10,8 +10,10 @@
   state manager externe, pas de routeur — la « page » active est une
   simple variable d'état, type `Page` élargi à `'navigation' |
   'configuration' | 'diagramme' | 'dashboard'` depuis l'action 10b,
-  §6.11, puis à `'affichage'` depuis `plan-mark5.md` action 1, §6.20,
-  puis à `'overview'` depuis `plan-mark5.md` action 7, §6.23) :
+  §6.11, puis à `'overview'` depuis `plan-mark5.md` action 7, §6.23 —
+  `'affichage'` avait été ajouté entre les deux par `plan-mark5.md` action 1
+  puis **retiré** par `plan-mark6.md` action 8, qui fusionne la page
+  Affichage dans Navigation, §6.2) :
   page courante, repli de la sidebar, bascule lecture seule
   (`readOnly`), thème (`'dark' | 'midnight' | 'light'`), meta-classe/
   classe sélectionnées (partagées entre Sidebar et la page affichée), et
@@ -24,22 +26,23 @@
   `DiagramPage` (`hiddenClasses`), voir §6.1/§6.4. Depuis l'action 4 de
   `plan-mark5.md`, `selectedObjectId: number | null` (non persisté) :
   alimenté par `NavigationPage` (`onSelectObject`), consommé par
-  `DiagramPage` en vue incrémentale (§6.21) ; `AffichagePage` ne le câble
-  pas encore (différé, §6.21). Le thème est appliqué
+  `DiagramPage` en vue incrémentale (§6.21). Le thème est appliqué
   en posant l'attribut `data-theme` sur `<html>`.
   Thème/`readOnly`/sidebar ouverte restent non persistés : un rechargement
   de page les réinitialise toujours à `dark`, lecture-écriture, sidebar
   ouverte.
-- `components/Navbar.tsx` : titre, **7** boutons de changement de page —
+- `components/Navbar.tsx` : titre, **6** boutons de changement de page —
   ordre depuis l'action 15 (§6.13), complété par l'action 21 (§6.14) puis
-  par `plan-mark5.md` actions 1 et 7 (§6.20/§6.23) : Configuration,
-  Navigation, Diagramme, Dashboard, Affichage, Recherche, Overview
-  (Configuration passée en tête ; Dashboard ajouté par l'action 10b, §6.11 ;
-  Recherche ajouté par l'action 21, §6.14 ; Affichage ajouté par
-  `plan-mark5.md` action 1, entre Dashboard et Recherche, sans gating RBAC
-  particulier ; Overview ajouté par `plan-mark5.md` action 7, en dernière
-  position avant le sélecteur de thème, libellé non francisé, même absence
-  de gating RBAC) —, sélecteur de thème, interrupteur RO/RW.
+  par `plan-mark5.md` action 7 (§6.23) : Configuration, Navigation,
+  Diagramme, Dashboard, Recherche, Overview (Configuration passée en tête ;
+  Dashboard ajouté par l'action 10b, §6.11 ; Recherche ajouté par
+  l'action 21, §6.14 ; Overview ajouté par `plan-mark5.md` action 7, en
+  dernière position avant le sélecteur de thème, libellé non francisé,
+  aucun gating RBAC particulier) —, sélecteur de thème, interrupteur RO/RW.
+  **Affichage** (7e bouton, ajouté par `plan-mark5.md` action 1 entre
+  Dashboard et Recherche) a été **retiré** par `plan-mark6.md` action 8 —
+  Navigation (§6.2) absorbe désormais la vue tableau/carte, seul point
+  d'entrée pour parcourir les objets.
 - `components/Sidebar.tsx` : charge `apiReadClasses()` au montage et à
   chaque changement de page, ainsi que `apiCountObjects()` au montage (une
   seule fois, indépendant de `page` — le volume ne dépend pas de la page
@@ -115,13 +118,19 @@
 
   Le choix dans les arbres/chips alimente les pages via les props
   `selectedMetaClass`/`selectedClass`/`selectedLayers` de `App.tsx` ; sur
-  les pages Dashboard, Recherche (depuis l'action 21, §6.14) et Affichage
-  (depuis `plan-mark5.md` action 1, §6.20), `<Sidebar>` n'est plus montée du
+  les pages Dashboard, Recherche (depuis l'action 21, §6.14) et Overview
+  (depuis `plan-mark5.md` action 7, §6.23), `<Sidebar>` n'est plus montée du
   tout (retrait conditionnel, `page !== 'dashboard' && page !== 'recherche'
-  && page !== 'affichage'`, plus un simple affichage non filtrant) — la
+  && page !== 'overview'`, plus un simple affichage non filtrant) — la
   recherche porte sur toutes les classes/meta-classes (pas de filtre
-  pertinent) ; Affichage a son propre panneau de filtre intégré
-  (`DynamicSidebar.tsx`, §6.20), jamais la Sidebar existante.
+  pertinent), Overview est une page de lecture seule sans notion de
+  meta_class/class/layers sélectionnée. **Affichage** (`plan-mark5.md`
+  action 1) avait son propre panneau de filtre à facettes intégré
+  (`DynamicSidebar.tsx`) — page et composant **supprimés** par
+  `plan-mark6.md` action 8 : Navigation (§6.2) reste l'unique mécanisme de
+  sélection d'objets de toute l'application, cet arbre meta-classe/layer
+  est désormais partagé sans exception par Navigation/Configuration/
+  Diagramme.
 
 ## 6.2 Page Navigation (`pages/NavigationPage.tsx`)
 
@@ -246,6 +255,53 @@ dépliables par groupe.
   en plus de leur comportement propre — la sélection se déclenche donc
   quelle que soit la cellule cliquée dans la ligne, y compris en mode
   édition normal, pas seulement sur la colonne ID ou une zone vide.
+- **Bascule vue tableau / vue carte (ajout 2026-12-04, `plan-mark6.md`
+  action 8 — fusion de l'ex-page Affichage, `plan-mark5.md` actions 1/2,
+  dans Navigation)** : `view: 'table' | 'card'` + en vue carte, sous-choix
+  du nombre de cartes par ligne (`cardsPerRow: 2 | 3 | 4 | 6`). Les deux
+  persistés en `localStorage` (clés `miami-vice-navigation-view` /
+  `miami-vice-navigation-cards-per-row`). Le sélecteur n'apparaît que si
+  une **classe** est sélectionnée (`selectedClass` non nul, pas seulement
+  une meta-classe) — Navigation **reste mono-classe** pour ce mode, pas de
+  sélection multi-classe simultanée ajoutée (tranché explicitement,
+  conformément à la remise en cause de la sidebar à facettes de l'ex-page
+  Affichage, voir ci-dessous) ; quand aucune classe n'est sélectionnée (ou
+  en vue tableau), le rendu groupé par classe existant (ci-dessus)
+  s'applique sans changement.
+- **Vue carte** : une carte (`.card-view-card`) par objet de la classe
+  sélectionnée, grille CSS `display: grid` à `cardsPerRow` colonnes
+  (classes utilitaires `.card-view-grid-{2,3,4,6}`), réutilise directement
+  `filtered`/`detailCache` déjà chargés pour la vue tableau (pas de fetch
+  dédié). Affiche les attributs de l'objet (`ObjectDetail.attributes`,
+  name/value), `isFieldVisible`/`objectDetailToValues` appliqués comme en
+  vue tableau (`visible_if`, §6.16) — rendu volontairement plat (pas de
+  sous-groupement visuel par `domain`). **Lecture seule** : aucune édition
+  possible en carte (ni inline ni modale), comportement hérité à l'identique
+  de l'ex-page Affichage. **Filtre par domaine visible en carte**
+  (`card_visible_domains`, `plan-mark5.md` action 2) : après le filtre
+  `isFieldVisible`, un second filtre — uniquement en vue carte, jamais en
+  vue tableau ni dans le formulaire de création/édition — masque un
+  attribut si `ClassDefinition.card_visible_domains` est défini et non vide
+  et que `attrDef.domain.trim()` n'y figure pas (comparaison trimmée des
+  deux côtés). Absent/vide = tous les domaines affichés (comportement par
+  défaut, pas de régression) ; éditeur de ce champ dans
+  `ConfigurationPage.tsx` : voir §6.22. Types `file`/`image`/`csv`/`secret` :
+  placeholder textuel (pas d'aperçu interactif, ex. « (fichier — non
+  affiché ici) », « •••••••• » pour `secret`) ; `boolean` : case à cocher
+  désactivée (même rendu qu'en vue tableau lecture) ; jointures/
+  `datasource` : résolus en libellé lisible via `formatValue`
+  (`detailCache`), même mécanisme que la vue tableau — **amélioration** par
+  rapport à l'ex-page Affichage, qui n'affichait qu'un `#id` brut en carte
+  (aucune régression possible, Navigation dispose déjà de ce cache).
+- **Retrait de la sidebar à facettes (`plan-mark6.md` action 8)** : l'ex-page
+  Affichage (`plan-mark5.md` actions 1/3) alimentait son tableau/sa carte
+  via un panneau de filtre multi-dimension séparé
+  (`components/DynamicSidebar.tsx`, layer/domaine/meta-classe, combinaison
+  ET entre dimensions/OU au sein d'une même dimension) — **page et
+  composant supprimés**, Navigation garde son arbre meta-classe/layer
+  existant (§6.1), désormais seul mécanisme de sélection d'objets dans
+  toute l'application. Types `AffichageDimension`/`AffichageCriterion`
+  retirés de `types.ts`.
 
 ## 6.3 Page Configuration (`pages/ConfigurationPage.tsx`)
 
@@ -1442,167 +1498,46 @@ dans la page.
   génération de la paire de clés (systématique côté backend, quels que
   soient les rôles choisis, §4.14).
 
-## 6.20 Page Affichage + sidebar dynamique (`pages/AffichagePage.tsx`, `components/DynamicSidebar.tsx`, ajout 2026-12-01, `plan-mark5.md` actions 1+3)
+## 6.20 Page Affichage : fusionnée dans Navigation (`plan-mark6.md` action 8, 2026-12-04)
 
-Nouvelle page Navbar « Affichage » (bouton entre Dashboard et Recherche,
-§6.1), vue tableau/carte d'un ensemble de classes/objets sélectionné via un
-nouveau panneau de filtre multi-dimension — **distinct** de `Sidebar.tsx`
-(Navigation/Configuration/Diagramme, mono-sélection, **inchangée**, aucune
-modification apportée par cette action).
+> **Section historique, conservée pour les renvois externes existants**
+> (`01-fonctionnelle.md`, `03-modele-donnees.md`, `07-roadmap.md`).
+> Contenu réel déplacé : voir §6.2.
 
-### DynamicSidebar.tsx (action 3)
-
-Composant séparé (`components/DynamicSidebar.tsx`), scopé à la seule page
-Affichage, monté **dans le layout de cette page** (pas dans `App.tsx` comme
-`Sidebar.tsx` — Affichage exclut `<Sidebar>`/le bouton toggle au même titre
-que Dashboard/Recherche, §6.1). Props contrôlées : `criteria:
-AffichageCriterion[]` / `onCriteriaChange` (état tenu par `AffichagePage`,
-non persisté — contrairement à la vue/au nombre de cartes par ligne
-ci-dessous).
-
-- **Sélecteur de dimension** (`dimension: AffichageDimension`, `'layer' |
-  'domain' | 'meta_class'`, défaut `'meta_class'`) : un `<select>`, bascule
-  la liste de valeurs proposée.
-- **Liste des valeurs** de la dimension active (`availableValues`,
-  `useMemo`) :
-  - `meta_class` → `apiReadMetaClasses()`, noms dédupliqués et triés.
-  - `layer` → union des `ClassInfo.layers` (trim, non vides) de
-    `apiReadClasses()`.
-  - `domain` → union des `AttributeDefinition.domain` de **tous les
-    attributs de toutes les classes** (`apiReadClasses()` →
-    `classes.flatMap(c => c.attributes.map(a => a.domain.trim()))`, trim
-    systématique — `domain` est un champ texte libre non normalisé en
-    écriture côté backend, cf. `AffichagePage.tsx` ci-dessous qui trim
-    aussi côté comparaison pour rester cohérent).
-- **Filtre texte** (`filterText`) : sous-chaîne insensible à la casse sur
-  les valeurs de la dimension active uniquement (pas sur les critères déjà
-  confirmés). Réinitialisé (comme `workingSelection`, voir ci-dessous) à
-  chaque changement de dimension — le domaine de valeurs change
-  entièrement, un filtre/une sélection de travail de la dimension
-  précédente n'a plus de sens.
-- **Sélection de travail** (`workingSelection: Set<string>`) : togglable
-  valeur par valeur (clic sur une ligne de la liste), plus deux boutons de
-  sélection en masse — « Ajouter toutes » (toutes les `availableValues`)
-  et « Ajouter les valeurs filtrées » (uniquement `filteredValues`, le
-  sous-ensemble actuellement affiché par le filtre texte).
-- **Bouton OK** (`confirmSelection`) : **ajoute** `workingSelection` aux
-  critères déjà confirmés (`criteria`, prop) — ne remplace jamais,
-  dédoublonné contre les critères déjà présents pour cette même
-  `(dimension, value)`. Vide `workingSelection` après confirmation.
-- **Liste des sélections confirmées** (chips, sous le bouton OK) : une
-  chip par `AffichageCriterion`, libellé `"<Dimension>: <valeur>"` (ex.
-  « Layer: prod »), retirable individuellement (`removeCriterion`) — c'est
-  **cette liste**, pas la sélection de travail du dessus, qui pilote
-  réellement `AffichagePage`.
-
-Types ajoutés (`types.ts`) :
-
-```ts
-export type AffichageDimension = 'meta_class' | 'layer' | 'domain';
-export interface AffichageCriterion {
-  dimension: AffichageDimension;
-  value: string;
-}
-```
-
-### AffichagePage.tsx (action 1)
-
-- **Bascule vue tableau / vue carte** (`view: 'table' | 'card'`) + en vue
-  carte, sous-choix du nombre de cartes par ligne (`cardsPerRow: 2 | 3 | 4 |
-  6`). Les deux persistés en `localStorage` (clés
-  `miami-vice-affichage-view` / `miami-vice-affichage-cards-per-row`, même
-  pattern que `theme`/`selectedLayers` dans `App.tsx`). Les critères
-  confirmés (`criteria`), eux, ne sont **pas** persistés (état de session
-  uniquement).
-- **État vide explicite** : tant que `criteria.length === 0`, aucun appel à
-  `apiReadObjects()` n'est fait — pas de chargement par défaut de toutes
-  les classes/objets. Message d'invite affiché à la place.
-- **Combinaison ET/OU** (`computeMatchingClasses`, pure fonction locale) :
-  **ET entre dimensions différentes** actives (des meta-classes confirmées
-  ET des layers confirmés ET des domaines confirmés → intersection des
-  trois) ; **OU au sein d'une même dimension** (2 meta-classes confirmées
-  → union des deux). Une dimension sans critère confirmé n'intervient pas
-  dans le filtre (pas de restriction, jamais interprété comme « exclure
-  tout »). Interprétation du critère « Domaine » : une classe matche si
-  elle possède **au moins un** attribut dont le `domain.trim()` est dans
-  les domaines confirmés (comparaison sur `ClassInfo.attributes[].domain`
-  trimmé, pas de notion de domaine au niveau classe elle-même — le trim
-  est nécessaire des deux côtés : `domain` n'est pas normalisé en écriture
-  côté backend, une valeur stockée avec des espaces parasites ne
-  matcherait jamais la valeur trimmée affichée/choisie dans
-  `DynamicSidebar.tsx` sinon, correctif post-revue).
-- **Chargement** : `apiReadClasses()` (définitions, pour `computeMatching
-  Classes` et pour résoudre le type de chaque attribut à l'affichage) +
-  `apiReadObjects()` (résumés, uniquement si au moins un critère est
-  confirmé) → filtrage par `matchingClassKeys` (dérivé des classes
-  retenues) → chargement paresseux des détails des objets filtrés
-  (`apiReadObject(id)`, même pattern `Promise.allSettled` que
-  `NavigationPage.tsx`, voir §6.2).
-- **Garde-fou de volume** (même esprit que `plan-mark5.md` action 10 sur
-  `DiagramPage.tsx`, §6.4, mais mécanisme plus simple : un seuil + bannière
-  plutôt qu'une agrégation de graphe — pas de notion de nœuds/liens ici) :
-  `MAX_OBJECTS = 300`. Au-delà, les objets correspondant à la sélection
-  confirmée sont **tronqués** à ce nombre avant chargement/affichage, avec
-  une bannière explicite (« Affichage limité à 300 objets sur N… — affinez
-  vos critères »). Seuil choisi plus généreux que les 150 nœuds de
-  `DiagramPage.tsx` (pas de coût de layout de graphe ici, juste des blocs
-  tableau/cartes à rendre), mais borné pour éviter une rafale de centaines
-  d'appels `apiReadObject()` en une seule passe.
-  **Répartition équitable par classe (correctif post-revue)** :
-  `apiReadObjects()` est trié par id croissant — un simple `slice(0,
-  MAX_OBJECTS)` global coupe donc dans cet ordre, pas équitablement par
-  classe (une classe ancienne à ids bas avec beaucoup d'objets pouvait
-  évincer entièrement une classe récemment sélectionnée à ids hauts, sans
-  aucun signal — bloc tableau/carte absent, l'utilisateur croyant à tort
-  que la classe n'a aucun objet). `distributeFairly` (fonction pure
-  locale) répartit désormais le plafond en **round-robin par classe
-  représentée** (groupe les résumés matchés par `(meta_class, class)`,
-  prend un objet de plus par groupe à chaque tour jusqu'à `MAX_OBJECTS`) :
-  garantit qu'aucune classe représentée n'est évincée tant que leur nombre
-  ne dépasse pas `MAX_OBJECTS` lui-même. Dans le cas limite résiduel où ce
-  n'est pas suffisant (nombre de classes représentées lui-même > 300), les
-  classes qui se retrouvent malgré tout à zéro objet affiché sont listées
-  explicitement dans la bannière (« Classes non affichées faute de place :
-  … », libellés `"<meta_class> / <class>"`), pour ne jamais laisser croire
-  silencieusement qu'une classe n'a aucun objet.
-- **Vue tableau** : **un bloc `<div className="card">` par classe
-  représentée** (`tableBlocks`, groupé par `(meta_class, class)`, trié
-  alphabétiquement), chacun avec son propre `<table>` (colonnes =
-  `ClassDefinition.attributes` de cette classe, `isFieldVisible`/
-  `objectDetailToValues` appliqués comme dans les tableaux existants,
-  `visible_if` masque donc une cellule en vue tableau) — **pas un tableau
-  unique à colonnes hétérogènes** (une sélection multi-classes produirait
-  des colonnes sans rapport les unes aux autres). Choix aligné sur le
-  pattern déjà en place pour les tabs de `DashboardPage.tsx` (§6.11, un
-  bloc de rendu par cible), pas une nouvelle convention.
-- **Vue carte** : une carte (`.affichage-card`) par objet, grille CSS
-  `display: grid` à `cardsPerRow` colonnes (classes utilitaires
-  `.affichage-cards-grid-{2,3,4,6}`). Affiche les attributs de l'objet
-  tels que retournés par `apiReadObject` (`ObjectDetail.attributes`,
-  name/value), **`isFieldVisible`/`objectDetailToValues` appliqués comme
-  en vue tableau** (correctif post-revue : la vue carte itérait `o.
-  attributes` brut sans ce filtre, incohérent avec la convention §6.16 —
-  `visible_if` doit masquer un attribut partout où les attributs d'un
-  objet sont itérés pour affichage, pas seulement en formulaire/tableau ;
-  si `attrDef` n'est pas résolu via la `ClassDefinition` — cas où elle est
-  inconnue — l'attribut reste affiché sans filtrage, faute de définition
-  pour évaluer la condition) — rendu volontairement plat par ailleurs
-  (pas de sous-groupement visuel par `domain`). **Filtre par domaine
-  visible en carte (`plan-mark5.md` action 2, livré après coup)** :
-  après le filtre `isFieldVisible`, un second filtre — uniquement en vue
-  carte, jamais en vue tableau ni dans `NavigationPage.tsx` — masque un
-  attribut si `ClassDefinition.card_visible_domains` est défini et non
-  vide et que `attrDef.domain.trim()` n'y figure pas (comparaison trimmée
-  des deux côtés, cf. `computeMatchingClasses` ci-dessus). Absent/vide =
-  tous les domaines affichés (comportement par défaut, pas de
-  régression) ; voir §6.22 pour l'éditeur de ce champ dans
-  `ConfigurationPage.tsx`. Type d'attribut résolu via la `ClassDefinition`
-  correspondante pour formater correctement file/image/csv/secret (mêmes
-  placeholders textuels que `DashboardPage.tsx`, §6.11).
-- **Pas de changement backend** : tout est dérivable des endpoints de
-  lecture existants (`apiReadClasses`, `apiReadMetaClasses`,
-  `apiReadObjects`, `apiReadObject`) — RBAC/tenant déjà filtré côté
-  backend sur ces routes, rien de spécifique à gérer ici.
+La page Navbar « Affichage » (`pages/AffichagePage.tsx`) et son panneau de
+filtre à facettes (`components/DynamicSidebar.tsx`, layer/domaine/
+meta-classe, combinaison ET entre dimensions/OU au sein d'une même
+dimension, types `AffichageDimension`/`AffichageCriterion`), livrés par
+`plan-mark5.md` actions 1+3, ont été **supprimés** par `plan-mark6.md`
+action 8 : Affichage et Navigation faisaient un travail quasi identique
+(parcourir/visualiser des objets) avec deux mécanismes de sélection
+différents, double complexité jugée redondante par l'utilisateur. Ce qui
+était utile (bascule vue tableau/carte, `card_visible_domains`) est
+**fusionné dans Navigation**, documenté désormais en fin de §6.2 — Navigation
+garde son arbre meta-classe/layer existant, seul mécanisme de sélection
+restant dans toute l'application. Le garde-fou de volume de l'ex-page
+Affichage a été **repris partiellement**, en deux temps distincts
+(correctif après arbitrage) :
+- **`MAX_OBJECTS` (= 300) : repris**, mais appliqué uniquement au **rendu
+  vue carte** de `NavigationPage.tsx` (jamais à la vue tableau, qui reste
+  sans plafond comme avant la fusion) — si les objets de la classe
+  sélectionnée dépassent ce plafond, l'affichage carte est tronqué à 300 et
+  une bannière de troncature apparaît (« Affichage limité à 300 objets sur
+  N — passez en vue tableau pour tout voir »). Le même bloc distingue
+  aussi, pour les objets absents du cache de détail (`detailCache`),
+  « Chargement des objets… » (tant qu'au moins un objet de la classe est
+  encore dans `loadingIds`) d'un message distinct d'échec permanent
+  (« Objet(s) indisponible(s) — échec du chargement. »), pour ne jamais
+  rester bloqué indéfiniment sur un message de chargement ni faire
+  disparaître silencieusement des cartes en échec.
+- **`distributeFairly` (répartition équitable entre classes) : non repris**,
+  pour une raison différente de la précédente, pas par simple oubli :
+  cette fonction résolvait un problème propre à l'ancienne sélection
+  multi-meta-classe d'Affichage (répartir un quota commun entre plusieurs
+  classes représentées simultanément). Navigation reste **mono-classe** en
+  vue carte (une seule classe affichée à la fois, §6.2 ci-dessus) : il n'y
+  a qu'une seule classe à plafonner, donc aucune répartition entre classes
+  n'a de sens ici — un simple `slice(0, MAX_OBJECTS)` suffit.
 
 ## 6.21 Mini-graphe incrémental par objet (`components/ObjectGraphExplorer.tsx`, ajout 2026-12-01, `plan-mark5.md` action 4)
 
@@ -1618,16 +1553,18 @@ un chargement global.
   `readOnly`** (sélectionner un objet pour le graphe est une action de
   lecture, orthogonale au mode lecture seule) ; ligne sélectionnée
   surlignée. N'interfère pas avec le double-clic existant (édition) ni avec
-  le bouton « suppr. » (qui stoppe déjà la propagation). `AffichagePage.tsx`
-  (§6.20) ne câble pas encore `onSelectObject` — différé, cette page
-  n'exposait pas de sélection d'objet au moment de cette livraison.
+  le bouton « suppr. » (qui stoppe déjà la propagation). L'ex-page
+  Affichage (§6.20) ne câblait pas `onSelectObject` (différé à l'époque,
+  cette page n'exposait pas de sélection d'objet) — point devenu sans
+  objet depuis `plan-mark6.md` action 8 (page supprimée, Navigation seule
+  point d'entrée).
 - **`DiagramPage.tsx`** : nouveau switch dans la toolbar, à côté du
   sélecteur « Disposition : » — `viewMode: 'overview' | 'incremental'`.
   En `'overview'`, JSX/logique strictement inchangée (y compris le
   sélecteur de disposition, masqué en mode incrémental car sans effet sur
   `ObjectGraphExplorer.tsx`, qui impose son propre layout force). En
   `'incremental'`, `selectedObjectId === null` → message d'invite (« Sélectionnez
-  un objet dans Navigation (ou Affichage) pour explorer son voisinage. ») ;
+  un objet dans Navigation pour explorer son voisinage. ») ;
   sinon monte `<ObjectGraphExplorer rootObjectId={selectedObjectId}
   classes={classes} />`. L'instance ECharts de la vue d'ensemble est
   explicitement disposée en quittant `'overview'` (même garde-fou que le
@@ -1717,7 +1654,7 @@ un chargement global.
   en profondeur) : un seul niveau, les deux sens, aucune résolution du
   détail des objets liés.
 
-## 6.22 Domaines visibles dans les cartes (`pages/ConfigurationPage.tsx`/`pages/AffichagePage.tsx`, ajout 2026-12-03, `plan-mark5.md` action 2)
+## 6.22 Domaines visibles dans les cartes (`pages/ConfigurationPage.tsx`/`pages/NavigationPage.tsx`, ajout 2026-12-03, `plan-mark5.md` action 2 ; vue carte portée de l'ex-page Affichage à Navigation par `plan-mark6.md` action 8)
 
 Réutilise le `domain` existant d'`AttributeDefinition` (aucun nouveau champ
 sur les attributs) — nouveau champ optionnel `card_visible_domains?:
@@ -1725,8 +1662,8 @@ string[]` sur `ClassDefinition`/`ClassInfo` (`types.ts`), même convention
 « présence = activé » que `layer_map`/`cascade`/`visible_if` (§6.10bis,
 §6.16). Absent ou vide = tous les domaines affichés en vue carte
 (comportement par défaut, pas de régression). Purement un filtre
-d'affichage de la **vue carte** de `AffichagePage.tsx` (§6.20) — jamais la
-vue tableau de cette page, jamais `NavigationPage.tsx`.
+d'affichage de la **vue carte** de `NavigationPage.tsx` (§6.2) — jamais la
+vue tableau, jamais le formulaire de création/édition.
 
 - **`ConfigurationPage.tsx`** : dans l'éditeur de classe, bloc dédié (après
   le sélecteur d'icône par défaut) listant les valeurs `domain` distinctes
@@ -1741,12 +1678,12 @@ vue tableau de cette page, jamais `NavigationPage.tsx`.
   plus petite que l'ensemble complet des domaines de la classe — si tous
   les domaines sont cochés, le champ est omis (convention « absent = tout
   visible », évite un diff de config sans effet fonctionnel).
-- **`AffichagePage.tsx`** : dans la boucle de rendu de la vue carte,
-  second filtre appliqué après `isFieldVisible` (§6.16, §6.20) — si
+- **`NavigationPage.tsx`** : dans la boucle de rendu de la vue carte
+  (§6.2), second filtre appliqué après `isFieldVisible` (§6.16) — si
   `ClassDefinition.card_visible_domains` est défini et non vide et que
   `attrDef.domain.trim()` n'y figure pas (comparaison trimmée des deux
-  côtés, cf. `computeMatchingClasses`), l'attribut est masqué en carte. Ne
-  touche pas au rendu `tableBlocks` (vue tableau).
+  côtés), l'attribut est masqué en carte. Ne touche jamais le rendu de la
+  vue tableau (groupes existants, §6.2).
 - **`model/schema.json`** : propriété `card_visible_domains` (array de
   string) sur `classes[]`, documentée comme optionnelle, même esprit que
   `layers`/`icon`.
@@ -1775,16 +1712,17 @@ vue tableau de cette page, jamais `NavigationPage.tsx`.
 > retiré). Détail backend complet : `specifications/02-architecture.md`
 > §6ter.
 
-Nouvelle page Navbar « Overview » (7e bouton, §6.1), ouverte à tous (pas de
-gating RBAC au niveau de la page). `App.tsx` : `page === 'overview'` exclut
-`Sidebar`/le bouton toggle (même traitement que Dashboard/Recherche/
-Affichage, §6.1) et rend `<OverviewPage authInfo={authInfo} />` (correction
-post-arbitrage : `authInfo` désormais transmis, même circuit que
-`ConfigurationPage` — nécessaire pour gater la section « Tendance
+Nouvelle page Navbar « Overview » (bouton, §6.1 — 7e à l'origine, **6e**
+depuis le retrait de la page Affichage par `plan-mark6.md` action 8),
+ouverte à tous (pas de gating RBAC au niveau de la page). `App.tsx` :
+`page === 'overview'` exclut `Sidebar`/le bouton toggle (même traitement
+que Dashboard/Recherche, §6.1) et rend `<OverviewPage authInfo={authInfo} />`
+(correction post-arbitrage : `authInfo` désormais transmis, même circuit
+que `ConfigurationPage` — nécessaire pour gater la section « Tendance
 historique » du sous-onglet Stats objets, voir plus bas). `components/
 Sidebar.tsx` : `'overview'` ajouté à l'union de type `page` (jamais monté
 en pratique pour cette valeur, même convention que `'dashboard'`/
-`'recherche'`/`'affichage'`).
+`'recherche'`).
 
 **3 sous-onglets** via `components/Tabs.tsx` (même composant que
 `ConfigurationPage.tsx`, §6.3) :
@@ -1811,10 +1749,9 @@ en pratique pour cette valeur, même convention que `'dashboard'`/
   `apiReadClasses()`/`apiCountObjects()` déjà existants (aucun nouvel
   appel backend) avec la même logique d'agrégation que `Sidebar.tsx`
   (`countByClass` Map, `metaCountMap`/`layerCountMap`) pour meta_class/
-  layer, et la même logique que `AffichagePage.tsx`
-  (`computeMatchingClasses`) pour domain (union des `domain` de tous les
-  attributs d'une classe, dédupliqués par classe via `Set` avant
-  agrégation - pas de double comptage). Bloc tendance historique
+  layer, et union des `domain` de tous les attributs d'une classe pour
+  domain (dédupliqués par classe via `Set` avant agrégation - pas de
+  double comptage). Bloc tendance historique
   (`apiOverviewObjectCountsTrend(dimension, hours)`), sélecteurs dimension
   (meta_class/layer/domain) et fenêtre (24h/7j/30j), line chart ECharts
   (une série par valeur de `key`, axe X temporel) — message explicite si

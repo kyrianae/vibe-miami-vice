@@ -21,7 +21,7 @@
 | Fichier | Sections | Contenu |
 |---|---|---|
 | [00-audit.md](00-audit.md) | §0 | Avertissement — état réel du code au moment de l'audit |
-| [01-fonctionnelle.md](01-fonctionnelle.md) | §1, §1.1 | Objectif du projet ; catalogue des fonctionnalités livrées (§1.1, 25 thèmes : multi-tenant, authentification, historisation, stockage fichiers, types d'attribut riches, logo/icône, dashboard, CMDB étendu, layers, liens transitifs, IHM config, autosuggest, recherche globale, validation création classe, durcissement sécurité, outil d'ingestion, champ conditionnel, sélection en cascade, révélation de secret, tokens de service, page Affichage/sidebar dynamique, mini-graphe incrémental, comptages d'objets, page Overview, registre des tenants) |
+| [01-fonctionnelle.md](01-fonctionnelle.md) | §1, §1.1 | Objectif du projet ; catalogue des fonctionnalités livrées (§1.1, 25 thèmes : multi-tenant, authentification, historisation, stockage fichiers, types d'attribut riches, logo/icône, dashboard, CMDB étendu, layers, liens transitifs, IHM config, autosuggest, recherche globale, validation création classe, durcissement sécurité, outil d'ingestion, champ conditionnel, sélection en cascade, révélation de secret, tokens de service, vue tableau/carte dans Navigation, mini-graphe incrémental, comptages d'objets, page Overview, registre des tenants) |
 | [02-architecture.md](02-architecture.md) | §2, §5, §7 | Architecture générale, flux de démarrage, LDAP (désactivé) |
 | [03-modele-donnees.md](03-modele-donnees.md) | §3 | Modèle de données (concepts, `schema.json`, tables PostgreSQL) |
 | [04-api-backend.md](04-api-backend.md) | §4 | API Backend — contrat des endpoints |

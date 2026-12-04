@@ -200,11 +200,11 @@ Catalogue fonctionnel : §1.1.20 de [01-fonctionnelle.md](01-fonctionnelle.md).
 Détail technique : §4.14 de [04-api-backend.md](04-api-backend.md),
 §6.19 de [05-frontend.md](05-frontend.md).
 
-## 10.24 Page Affichage : vue tableau/carte et sidebar dynamique (fait — `plan-mark5.md` actions 1-3)
+## 10.24 Page Affichage : vue tableau/carte et sidebar dynamique (fait — `plan-mark5.md` actions 1-3 ; **fusionnée dans Navigation** par `plan-mark6.md` action 8)
 
 Catalogue fonctionnel : §1.1.21 de [01-fonctionnelle.md](01-fonctionnelle.md).
 Détail technique : §3.2decies de [03-modele-donnees.md](03-modele-donnees.md),
-§6.20/§6.22 de [05-frontend.md](05-frontend.md).
+§6.2/§6.20/§6.22 de [05-frontend.md](05-frontend.md).
 
 ## 10.25 Mini-graphe incrémental par objet (fait — `plan-mark5.md` action 4)
 

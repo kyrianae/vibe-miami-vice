@@ -392,8 +392,7 @@ function StatsObjetsTab({ authInfo }: { authInfo: AuthInfo }) {
 
   // Comptages instantanés : même logique que Sidebar.tsx (countByClass Map,
   // metaCountMap/layerCountMap agrégés sur toutes les classes connues) pour
-  // meta_class/layer, et même logique que AffichagePage.tsx
-  // (computeMatchingClasses) pour domain - union des `domain` de tous les
+  // meta_class/layer ; pour domain, union des `domain` de tous les
   // attributs de la classe, une classe contribue à chaque domaine qu'elle
   // porte (pas de double-comptage au sein d'une même classe, `Set`).
   const countByClass = new Map<string, number>();

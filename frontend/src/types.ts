@@ -113,12 +113,13 @@ export interface ClassDefinition {
   // upload libre. Absent = pas d'icône manuelle choisie (repli sur l'icône
   // auto-générée backend, puis la couleur de palette, cf. DiagramPage.tsx).
   icon?: string;
-  // Domaines visibles dans la vue carte de la page Affichage (plan-mark5.md
-  // action 2) : liste des valeurs `domain` (AttributeDefinition.domain) à
+  // Domaines visibles dans la vue carte de Navigation (plan-mark5.md
+  // action 2, vue carte fusionnée dans NavigationPage.tsx par plan-mark6.md
+  // action 8) : liste des valeurs `domain` (AttributeDefinition.domain) à
   // afficher en carte parmi celles déclarées sur les attributs de la classe.
   // Absent ou vide = tous les domaines visibles (comportement actuel, pas de
-  // régression). N'affecte jamais la vue tableau d'Affichage ni le formulaire
-  // NavigationPage.tsx.
+  // régression). N'affecte jamais la vue tableau ni le formulaire
+  // (modal création/édition) de NavigationPage.tsx.
   card_visible_domains?: string[];
   attributes: AttributeDefinition[];
 }
@@ -141,7 +142,7 @@ export interface ClassInfo {
   // Calques thématiques (plan-mark3.md action 14), cf. ClassDefinition.layers.
   layers?: string[];
   icon?: string;
-  // Domaines visibles dans la vue carte de la page Affichage (plan-mark5.md
+  // Domaines visibles dans la vue carte de Navigation (plan-mark5.md
   // action 2), cf. ClassDefinition.card_visible_domains.
   card_visible_domains?: string[];
   attributes: AttributeDefinition[];
@@ -353,25 +354,6 @@ export interface ServiceTokenRotateResponse {
   // Présent uniquement si status === 'partial' : client_secret régénéré
   // avec succès mais rotation de la clé de chiffrement échouée ensuite.
   key_rotation_error?: string;
-}
-
-// Sidebar dynamique de la page Affichage (plan-mark5.md action 3), scopée à
-// cette seule page - n'affecte pas Sidebar.tsx (Navigation/Configuration/
-// Diagramme, mono-sélection, inchangée). Trois dimensions possibles :
-// - 'meta_class' : valeurs = noms de meta-classe (apiReadMetaClasses(),
-//   dédupliqués).
-// - 'layer' : valeurs = union des ClassInfo.layers de toutes les classes.
-// - 'domain' : valeurs = union des AttributeDefinition.domain de tous les
-//   attributs de toutes les classes - une classe matche si elle possède AU
-//   MOINS UN attribut dont le domain est dans les domaines confirmés.
-export type AffichageDimension = 'meta_class' | 'layer' | 'domain';
-
-// Un critère confirmé (liste de chips de DynamicSidebar.tsx). Combinaison :
-// ET entre dimensions différentes actives, OU au sein d'une même dimension -
-// voir computeMatchingClasses dans AffichagePage.tsx.
-export interface AffichageCriterion {
-  dimension: AffichageDimension;
-  value: string;
 }
 
 // Page « Overview » (plan-mark5.md action 7) : types des réponses du proxy

@@ -589,6 +589,46 @@ function getObjectEffectiveLayers(
   return extra.length > 0 ? [...new Set([...base, ...extra])] : base;
 }
 
+// Vue tableau/carte (plan-mark5.md action 1/2, fusionnée dans Navigation par
+// plan-mark6.md action 8, section 8 - consolidation de deux pages en une
+// seule) : réservée à la classe actuellement sélectionnée (`selectedClass`)
+// — Navigation reste mono-classe pour ce mode, pas de sélection
+// multi-classe simultanée (tranché explicitement). Table/carte et cartes
+// par ligne persistés en localStorage (clés propres à Navigation).
+type ViewMode = 'table' | 'card';
+type CardsPerRow = 2 | 3 | 4 | 6;
+
+const VIEW_STORAGE_KEY = 'miami-vice-navigation-view';
+const CARDS_PER_ROW_STORAGE_KEY = 'miami-vice-navigation-cards-per-row';
+
+// Garde-fou volume vue carte (plan-mark6.md action 8, correctif) : plafond
+// repris de l'ex-page Affichage, appliqué uniquement au rendu carte (la vue
+// tableau n'a pas cette limite). Navigation est mono-classe donc pas besoin
+// de répartition équitable entre classes (distributeFairly) ici.
+const MAX_OBJECTS = 300;
+
+function loadView(): ViewMode {
+  const raw = localStorage.getItem(VIEW_STORAGE_KEY);
+  return raw === 'card' ? 'card' : 'table';
+}
+
+function loadCardsPerRow(): CardsPerRow {
+  const raw = Number(localStorage.getItem(CARDS_PER_ROW_STORAGE_KEY));
+  return raw === 2 || raw === 3 || raw === 4 || raw === 6 ? raw : 3;
+}
+
+// Formatage d'une valeur d'attribut en vue carte (plan-mark6.md action 8) :
+// pas d'aperçu interactif fichier/secret en carte (lecture seule), juste un
+// placeholder.
+function formatCardPlaceholder(attrType: AttributeDefinition['type'] | undefined): string | null {
+  if (attrType === 'file') return '(fichier — non affiché ici)';
+  if (attrType === 'image') return '(image — non affichée ici)';
+  if (attrType === 'csv') return '(csv — non affiché ici)';
+  if (attrType === 'secret') return '••••••••';
+  if (attrType === 'boolean') return null; // rendu via checkbox désactivée, pas un texte
+  return null;
+}
+
 // État d'édition inline d'une cellule
 interface InlineEdit {
   objectId: number;
@@ -613,6 +653,11 @@ export default function NavigationPage({ selectedMetaClass, selectedClass, readO
   // une case par card, filtre d'affichage pur sur les lignes déjà chargées -
   // ne touche jamais `objects`/`detailCache`.
   const [groupFilters, setGroupFilters] = useState<Record<string, string>>({});
+  // Vue tableau/carte (plan-mark6.md action 8) : persistée en localStorage,
+  // réservée au contexte mono-classe (voir rendu ci-dessous, gaté sur
+  // `selectedClass`).
+  const [view, setView] = useState<ViewMode>(() => loadView());
+  const [cardsPerRow, setCardsPerRow] = useState<CardsPerRow>(() => loadCardsPerRow());
   const [showCreate, setShowCreate] = useState(false);
   const [editingObjectId, setEditingObjectId] = useState<number | null>(null);
   const [classes, setClasses] = useState<ClassInfo[]>([]);
@@ -690,6 +735,14 @@ export default function NavigationPage({ selectedMetaClass, selectedClass, readO
     loadObjects();
     apiReadClasses().then(setClasses).catch(() => {});
   }, [loadObjects]);
+
+  useEffect(() => {
+    localStorage.setItem(VIEW_STORAGE_KEY, view);
+  }, [view]);
+
+  useEffect(() => {
+    localStorage.setItem(CARDS_PER_ROW_STORAGE_KEY, String(cardsPerRow));
+  }, [cardsPerRow]);
 
   // Registre des tenants connus (plan-mark5.md action 12) : gating strict
   // sur isGlobalAdmin, cohérent avec le registre strictement global-admin
@@ -1514,6 +1567,31 @@ export default function NavigationPage({ selectedMetaClass, selectedClass, readO
             ))}
           </div>
         )}
+
+        {/* Vue tableau/carte (plan-mark6.md action 8) : réservée à la classe
+            actuellement sélectionnée - Navigation reste mono-classe pour ce
+            mode, pas de sélection multi-classe simultanée (tranché
+            explicitement, cf. plan-mark6.md). */}
+        {selectedClass && (
+          <div className="card-view-toolbar">
+            <div className="btn-group" style={{ margin: 0 }}>
+              <button className={`btn ${view === 'table' ? 'btn-primary' : 'btn-secondary'}`} onClick={() => setView('table')}>
+                Vue tableau
+              </button>
+              <button className={`btn ${view === 'card' ? 'btn-primary' : 'btn-secondary'}`} onClick={() => setView('card')}>
+                Vue carte
+              </button>
+            </div>
+            {view === 'card' && (
+              <div className="form-group" style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
+                <label style={{ margin: 0 }}>Cartes par ligne</label>
+                <select value={cardsPerRow} onChange={(e) => setCardsPerRow(Number(e.target.value) as CardsPerRow)} style={{ width: 'auto' }}>
+                  {[2, 3, 4, 6].map((n) => <option key={n} value={n}>{n}</option>)}
+                </select>
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Modal création / édition */}
@@ -1970,8 +2048,10 @@ export default function NavigationPage({ selectedMetaClass, selectedClass, readO
         </div>
       )}
 
-      {/* Tableaux groupés par classe */}
-      {Object.entries(grouped).map(([groupKey, group]) => {
+      {/* Tableaux groupés par classe (vue tableau, défaut - ou vue carte non
+          disponible car pas de classe mono-sélectionnée, cf. toolbar
+          ci-dessus) */}
+      {(view === 'table' || !selectedClass) && Object.entries(grouped).map(([groupKey, group]) => {
         const classDef = getClassDef(group.meta_class, group.class);
         const attrDefs = classDef ? classDef.attributes : [];
         const attrNames = attrDefs.map((a) => a.name);
@@ -2293,6 +2373,91 @@ export default function NavigationPage({ selectedMetaClass, selectedClass, readO
           </div>
         );
       })}
+
+      {/* Vue carte (plan-mark6.md action 8) : lecture seule, réservée à la
+          classe actuellement sélectionnée - réutilise `filtered`/
+          `detailCache` déjà chargés pour la vue tableau ci-dessus, pas de
+          fetch dédié. */}
+      {view === 'card' && selectedClass && selectedMetaClass && (() => {
+        const classDef = getClassDef(selectedMetaClass, selectedClass);
+        if (!classDef) return null;
+        const classObjects = filtered.filter((o) => o.class === selectedClass);
+        const allCardObjects = classObjects
+          .map((o) => detailCache[o.id])
+          .filter((d): d is ObjectDetail => d != null);
+        const truncated = allCardObjects.length > MAX_OBJECTS;
+        const cardObjects = truncated ? allCardObjects.slice(0, MAX_OBJECTS) : allCardObjects;
+        if (cardObjects.length === 0) {
+          if (classObjects.length === 0) {
+            return (
+              <div className="card">
+                <p style={{ textAlign: 'center', color: 'var(--color-text-muted)', margin: 0 }}>Aucun objet trouvé</p>
+              </div>
+            );
+          }
+          const stillLoading = classObjects.some((o) => loadingIds.has(o.id));
+          return (
+            <div className="card">
+              <p style={{ textAlign: 'center', color: 'var(--color-text-muted)', margin: 0 }}>
+                {stillLoading ? 'Chargement des objets…' : 'Objet(s) indisponible(s) — échec du chargement.'}
+              </p>
+            </div>
+          );
+        }
+        return (
+          <div className={`card-view-grid card-view-grid-${cardsPerRow}`}>
+            {truncated && (
+              <div className="card" style={{ gridColumn: '1 / -1' }}>
+                <p style={{ textAlign: 'center', margin: 0 }}>
+                  Affichage limité à {MAX_OBJECTS} objets sur {allCardObjects.length} — passez en vue tableau pour tout voir.
+                </p>
+              </div>
+            )}
+            {cardObjects.map((o) => {
+              const rowValues = objectDetailToValues(o);
+              return (
+                <div className="card-view-card" key={o.id}>
+                  <h4>
+                    <span className="badge badge-class">{o.class}</span>
+                    <span style={{ marginLeft: 6, fontSize: 11, color: 'var(--color-text-muted)' }}>#{o.id}</span>
+                  </h4>
+                  {o.attributes.map((a) => {
+                    const attrDef = classDef.attributes.find((x) => x.name === a.name);
+                    if (attrDef && !isFieldVisible(attrDef, rowValues)) return null;
+                    // Domaines visibles dans les cartes (plan-mark5.md action 2) :
+                    // filtre d'affichage propre à cette vue carte, jamais la vue
+                    // tableau ci-dessus ni le formulaire modal.
+                    if (classDef.card_visible_domains && classDef.card_visible_domains.length > 0
+                      && attrDef && !classDef.card_visible_domains.map((d) => d.trim()).includes(attrDef.domain.trim())) {
+                      return null;
+                    }
+                    if (attrDef?.type === 'boolean') {
+                      return (
+                        <div className="card-view-card-attr" key={a.name}>
+                          <span className="attr-name">{a.name}</span>
+                          <input type="checkbox" checked={a.values[0] === 'true'} disabled />
+                        </div>
+                      );
+                    }
+                    const placeholder = formatCardPlaceholder(attrDef?.type);
+                    const displayValue = placeholder !== null
+                      ? (a.values.length > 0 ? placeholder : '')
+                      : attrDef?.type === 'datasource'
+                        ? a.values.map((v) => formatValue({ joint_id: Number(v) })).join(', ')
+                        : a.values.map((v) => formatValue(v)).join(', ');
+                    return (
+                      <div className="card-view-card-attr" key={a.name}>
+                        <span className="attr-name">{a.name}</span>
+                        <span className="attr-value">{displayValue || '—'}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              );
+            })}
+          </div>
+        );
+      })()}
 
       {filtered.length === 0 && Object.keys(grouped).length === 0 && (
         <div className="card">

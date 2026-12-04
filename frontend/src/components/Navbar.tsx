@@ -11,8 +11,8 @@ const THEME_LABELS: Record<Theme, string> = {
 };
 
 interface NavbarProps {
-  page: 'configuration' | 'navigation' | 'diagramme' | 'dashboard' | 'affichage' | 'recherche' | 'overview';
-  onPageChange: (page: 'configuration' | 'navigation' | 'diagramme' | 'dashboard' | 'affichage' | 'recherche' | 'overview') => void;
+  page: 'configuration' | 'navigation' | 'diagramme' | 'dashboard' | 'recherche' | 'overview';
+  onPageChange: (page: 'configuration' | 'navigation' | 'diagramme' | 'dashboard' | 'recherche' | 'overview') => void;
   readOnly: boolean;
   onToggleReadOnly: (v: boolean) => void;
   theme: Theme;
@@ -95,15 +95,6 @@ export default function Navbar({ page, onPageChange, readOnly, onToggleReadOnly,
       >
         Dashboard
       </button>
-      {/* Affichage (plan-mark5.md action 1) : vue tableau/carte alimentée par
-          la sidebar dynamique (action 3), pas de restriction RBAC
-          particulière - même niveau que Diagramme/Dashboard/Recherche. */}
-      <button
-        className={page === 'affichage' ? 'active' : ''}
-        onClick={() => onPageChange('affichage')}
-      >
-        Affichage
-      </button>
       {/* Recherche globale (plan-mark3.md action 21) : même niveau que
           Diagramme/Dashboard, pas de restriction RBAC particulière. */}
       <button
@@ -113,9 +104,9 @@ export default function Navbar({ page, onPageChange, readOnly, onToggleReadOnly,
         Recherche
       </button>
       {/* Overview (plan-mark5.md action 7) : même niveau que Diagramme/
-          Dashboard/Affichage/Recherche, pas de restriction RBAC
-          particulière. Libellé non francisé (tranché en démarche
-          interactive du 2026-12-03). */}
+          Dashboard/Recherche, pas de restriction RBAC particulière.
+          Libellé non francisé (tranché en démarche interactive du
+          2026-12-03). */}
       <button
         className={page === 'overview' ? 'active' : ''}
         onClick={() => onPageChange('overview')}

@@ -509,8 +509,14 @@
   `frontend/src/types.ts` (type `Page` réduit), `specifications/
   05-frontend.md` (section Affichage à retirer/fusionner dans la
   section Navigation).
-- **Statut** : 🔄 en cours — dispatché 2026-12-04, implémentation en
-  cours.
+- **Statut** : ✅ fait — implémenté en 2 itérations : 1er passage fusion
+  complète + suppression `AffichagePage.tsx`/`DynamicSidebar.tsx` + sync
+  specs ; 2e passage après arbitrage : ajout garde-fou volume
+  `MAX_OBJECTS=300` sur la vue carte + distinction état
+  chargement/échec via `loadingIds` + correction
+  `specifications/05-frontend.md` §6.20 + nettoyage
+  `backend/scheduler.py`. Tests testeur/pessimiste/candide/testeur-
+  global tous OK.
 
 ## 9. [Simplification] Intégration de la Recherche dans Navigation (filtre layer/classe/recherche), sidebar élargie
 

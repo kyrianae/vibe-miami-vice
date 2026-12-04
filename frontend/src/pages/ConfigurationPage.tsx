@@ -1267,10 +1267,11 @@ export default function ConfigurationPage({ selectedMetaClass, authInfo, onSelec
                                 </div>
                               </div>
 
-                              {/* Domaines visibles dans les cartes (plan-mark5.md action 2) :
+                              {/* Domaines visibles dans les cartes (plan-mark5.md action 2,
+                                  vue carte fusionnée dans Navigation par plan-mark6.md action 8) :
                                   réutilise AttributeDefinition.domain, purement un filtre
-                                  d'affichage de la vue carte de la page Affichage - n'affecte
-                                  jamais la vue tableau ni le formulaire NavigationPage.tsx. */}
+                                  d'affichage de la vue carte - n'affecte jamais la vue tableau
+                                  ni le formulaire de NavigationPage.tsx. */}
                               {(() => {
                                 const classDomains: string[] = [];
                                 for (const attr of cls.attributes) {
@@ -1284,7 +1285,7 @@ export default function ConfigurationPage({ selectedMetaClass, authInfo, onSelec
                                 return (
                                   <div className="form-group">
                                     <label style={{ fontSize: 12 }}>
-                                      Domaines visibles dans les cartes <span style={{ color: 'var(--color-text-muted)' }}>(page Affichage, vue carte uniquement)</span>
+                                      Domaines visibles dans les cartes <span style={{ color: 'var(--color-text-muted)' }}>(Navigation, vue carte uniquement)</span>
                                     </label>
                                     <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
                                       {classDomains.map((domain) => {

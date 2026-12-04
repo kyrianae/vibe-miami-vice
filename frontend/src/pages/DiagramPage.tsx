@@ -128,9 +128,8 @@ interface DiagramPageProps {
   hiddenClasses: Set<string>;
   // Objet sélectionné pour le mini-graphe incrémental (plan-mark5.md action
   // 4) : levé dans App.tsx, alimenté par un clic sur une ligne de
-  // NavigationPage.tsx (et, plus tard, AffichagePage.tsx). `null` tant
-  // qu'aucun objet n'a été sélectionné - message d'invite en vue
-  // incrémentale dans ce cas (voir JSX plus bas).
+  // NavigationPage.tsx. `null` tant qu'aucun objet n'a été sélectionné -
+  // message d'invite en vue incrémentale dans ce cas (voir JSX plus bas).
   selectedObjectId: number | null;
 }
 
@@ -910,7 +909,7 @@ export default function DiagramPage({ selectedMetaClass, selectedClass, readOnly
       {viewMode === 'incremental' ? (
         selectedObjectId === null ? (
           <div className="diagram-too-many">
-            <span>Sélectionnez un objet dans Navigation (ou Affichage) pour explorer son voisinage.</span>
+            <span>Sélectionnez un objet dans Navigation pour explorer son voisinage.</span>
           </div>
         ) : (
           // key force le remount à chaque changement d'objet racine : sans ça, une instance

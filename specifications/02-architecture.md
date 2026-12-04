@@ -466,13 +466,14 @@ la bascule générale vers `api@1.10.x`/`3.x`, validé par une installation
 > Ajouté 2026-12-03, `plan-mark5.md` action 7 (démarche interactive conclue
 > le même jour). Nouvelle page Navbar **« Overview »** (`frontend/src/
 > pages/OverviewPage.tsx`), ouverte à tous (pas de gating RBAC au niveau de
-> la page elle-même, même traitement que Dashboard/Diagramme/Affichage/
-> Recherche) — remplace le placeholder onglet « Monitoring » de
-> `ConfigurationPage.tsx` (§6.13, action 6 : **retiré** par cette action,
-> `tabs` repasse à 4 entrées Général/Modèle/Rôle/Token/Ingestion). Type
-> `Page` élargi à `'overview'` (`App.tsx`), 7e bouton Navbar (libellé
-> **« Overview »**, non francisé). `components/Sidebar.tsx` n'est jamais
-> monté pour cette page (même traitement que Dashboard/Recherche/Affichage,
+> la page elle-même, même traitement que Dashboard/Diagramme/Recherche) —
+> remplace le placeholder onglet « Monitoring » de `ConfigurationPage.tsx`
+> (§6.13, action 6 : **retiré** par cette action, `tabs` repasse à 4
+> entrées Général/Modèle/Rôle/Token/Ingestion). Type `Page` élargi à
+> `'overview'` (`App.tsx`), 7e bouton Navbar à l'époque (libellé
+> **« Overview »**, non francisé ; **6e** depuis le retrait de la page
+> Affichage par `plan-mark6.md` action 8). `components/Sidebar.tsx` n'est
+> jamais monté pour cette page (même traitement que Dashboard/Recherche,
 > page de lecture seule sans notion de meta_class/class/layers
 > sélectionnée). Correction post-arbitrage : `OverviewPage` reçoit
 > désormais `authInfo` en prop depuis `App.tsx` (même circuit que
@@ -492,8 +493,8 @@ la bascule générale vers `api@1.10.x`/`3.x`, validé par une installation
   (`GET /api/overview/latency`, bar chart ECharts avg/p95).
 - **Stats objets** : comptages instantanés par meta-classe/layer/domaine
   (réutilise `apiCountObjects()`/`apiReadClasses()` déjà existants, même
-  logique d'agrégation que `Sidebar.tsx` pour meta_class/layer et
-  `AffichagePage.tsx` pour domain — **aucun nouvel appel backend** pour
+  logique d'agrégation que `Sidebar.tsx` pour meta_class/layer, union des
+  `domain` d'attributs pour domain — **aucun nouvel appel backend** pour
   cette partie, visible à tous) + tendance historique (nouveau, range
   query Prometheus sur le gauge `miami_vice_object_count`, line chart
   ECharts, `GET /api/overview/object_counts/trend`) — **réservée

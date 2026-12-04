@@ -83,7 +83,7 @@ export default function ObjectGraphExplorer({ rootObjectId, classes }: ObjectGra
   const detailsRef = useRef(details);
   useEffect(() => { detailsRef.current = details; }, [details]);
 
-  // Changement de racine (clic sur un autre objet dans Navigation/Affichage) :
+  // Changement de racine (clic sur un autre objet dans Navigation) :
   // le graphe local repart d'un seul nœud, jamais de fusion avec le
   // précédent (mécanisme indépendant de la vue d'ensemble, action 4).
   useEffect(() => {

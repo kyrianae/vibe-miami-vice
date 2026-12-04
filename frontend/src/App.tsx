@@ -6,11 +6,10 @@ import NavigationPage from './pages/NavigationPage';
 import DiagramPage from './pages/DiagramPage';
 import DashboardPage from './pages/DashboardPage';
 import RecherchePage from './pages/RecherchePage';
-import AffichagePage from './pages/AffichagePage';
 import OverviewPage from './pages/OverviewPage';
 import { getAuthInfo, type AuthInfo } from './auth';
 
-type Page = 'configuration' | 'navigation' | 'diagramme' | 'dashboard' | 'affichage' | 'recherche' | 'overview';
+type Page = 'configuration' | 'navigation' | 'diagramme' | 'dashboard' | 'recherche' | 'overview';
 type Theme = 'dark' | 'midnight' | 'light';
 
 // Filtre layers (plan-mark3.md action 14, point 2) : multi-sélection,
@@ -46,9 +45,7 @@ export default function App() {
   // Objet sélectionné pour le mini-graphe incrémental (plan-mark5.md action
   // 4) : alimenté par un simple clic sur une ligne de NavigationPage.tsx
   // (actif même en readOnly), consommé par DiagramPage.tsx/
-  // ObjectGraphExplorer.tsx en vue "incrémentale". AffichagePage.tsx (action
-  // 1) devra aussi câbler `onSelectObject` quand elle exposera une sélection
-  // d'objet - non fait ici, hors périmètre de cette action.
+  // ObjectGraphExplorer.tsx en vue "incrémentale".
   const [selectedObjectId, setSelectedObjectId] = useState<number | null>(null);
   const [authInfo, setAuthInfo] = useState<AuthInfo>(() => getAuthInfo(null));
 
@@ -88,12 +85,10 @@ export default function App() {
             DashboardPage ne consomme ni meta_class/class/layers. Recherche
             (action 21) : même traitement, même raison - la recherche porte
             sur toutes les classes/meta-classes, un filtre Sidebar par
-            classe n'a pas de sens ici. Affichage (plan-mark5.md action 1) :
-            même traitement - panneau de filtre propre et intégré
-            (DynamicSidebar, action 3), jamais la Sidebar existante. Overview
-            (plan-mark5.md action 7) : même traitement, page de lecture seule
-            sans notion de meta_class/class/layers sélectionnée. */}
-        {page !== 'dashboard' && page !== 'recherche' && page !== 'affichage' && page !== 'overview' && (
+            classe n'a pas de sens ici. Overview (plan-mark5.md action 7) :
+            même traitement, page de lecture seule sans notion de
+            meta_class/class/layers sélectionnée. */}
+        {page !== 'dashboard' && page !== 'recherche' && page !== 'overview' && (
           <button
             className={`sidebar-toggle ${sidebarOpen ? 'shifted' : ''}`}
             onClick={() => setSidebarOpen(!sidebarOpen)}
@@ -101,7 +96,7 @@ export default function App() {
             {sidebarOpen ? '◀' : '▶'}
           </button>
         )}
-        {page !== 'dashboard' && page !== 'recherche' && page !== 'affichage' && page !== 'overview' && (
+        {page !== 'dashboard' && page !== 'recherche' && page !== 'overview' && (
           <Sidebar
             open={sidebarOpen}
             page={page}
@@ -134,8 +129,6 @@ export default function App() {
             />
           ) : page === 'dashboard' ? (
             <DashboardPage readOnly={readOnly} />
-          ) : page === 'affichage' ? (
-            <AffichagePage />
           ) : page === 'recherche' ? (
             <RecherchePage />
           ) : page === 'overview' ? (

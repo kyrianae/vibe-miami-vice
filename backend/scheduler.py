@@ -49,8 +49,8 @@ def _compute_object_counts():
     ('meta_class', 'layer', 'domain') - une classe compte dans chaque
     layer/domaine qu'elle porte (doublons acceptés, même convention que
     Sidebar.tsx côté frontend pour l'agrégation meta_class/layer ; domaine
-    calculé comme AffichagePage.tsx : union des `domain` de tous les
-    attributs de la classe, dédupliqués)."""
+    calculé comme union des `domain` de tous les attributs de la classe,
+    dédupliqués, même logique que la vue carte de NavigationPage.tsx)."""
     with app.get_db().cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
         cur.execute(
             """SELECT meta_class, class, COUNT(*) AS count FROM object
