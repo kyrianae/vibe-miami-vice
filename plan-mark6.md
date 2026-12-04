@@ -145,72 +145,74 @@
   manquantes ajoutées au catalogue/roadmap, 1 lien mort corrigé, 1 gap
   API documenté comme point ouvert reporté).
 
-## 4. [Réflexion / conception] Tag config/business/both sur les définitions de classe
+## 4. [Réflexion / conception] Configuration en DB complètement séparée des objets (pas de tag config/business/both)
 
-> Demande utilisateur (2026-12-03), explicitement en réflexion
-> (« réfléchir ») — **pas tranché**, discussion à mener avec
-> l'utilisateur avant toute conception détaillée ou dispatch (cf.
-> mémoire `feedback_demarche_interactive`). Lié à l'idée #1 déjà notée
-> dans `tocheck.md` (type d'attribut "datasource" via définition JSON +
-> meta-class, Prometheus/PostgreSQL) et à la décision déjà prise en
-> action 7 de `plan-mark5.md` (datasources Overview via variables
-> d'environnement) — tension/complémentarité à clarifier.
+> Demande utilisateur (2026-12-03), reformulée et tranchée le 2026-12-05
+> après plusieurs itérations de réflexion. **Remplace entièrement**
+> l'idée initiale d'un tag `config`/`business`/`both` sur les instances
+> du modèle générique (granularité instance, cas `both` mixte) — cette
+> version antérieure est abandonnée, pas juste affinée. Lié à l'idée #1
+> de `tocheck.md` (type d'attribut "datasource") et à la décision déjà
+> prise en action 7 de `plan-mark5.md` (datasources Overview via
+> variables d'environnement, inchangée, sans rapport avec cette action).
 
-- **Idée telle qu'exprimée** : ajouter un tag sur les `ClassDefinition`
-  — `config` / `business` / `both` — une classe taguée `config` ne
-  serait PAS incluse dans les vues d'objets génériques (Navigation,
-  Diagramme, Affichage, comptages Sidebar) mais existerait uniquement
-  pour servir de configuration à l'application elle-même. Exemple donné
-  par l'utilisateur : une classe `datasource` pourrait servir aux deux
-  usages à la fois (`both`).
-- **Granularité (tranché, démarche interactive du 2026-12-03)** : le
-  flag est au niveau **INSTANCE**, pas classe — une classe `both`
-  autorise que certaines de ses instances soient `config` et d'autres
-  `business` (nouveau champ sur `object`, pas seulement sur
-  `ClassDefinition`). Plus flexible, mais touche la logique de
-  filtrage par instance partout (Navigation/Diagramme/Affichage/
-  comptages Sidebar), pas juste par classe — à concevoir en
-  conséquence le moment venu.
-- **Rapport avec Overview (tranché, démarche interactive du
-  2026-12-03)** : **mécanisme séparé, pas de migration d'Overview**.
-  Les datasources Prometheus/Loki/Tempo d'Overview (action 7, Mark 5)
-  **restent sur variables d'environnement**, inchangées. Confirmé par 3
-  critères factuels donnés par l'utilisateur, tous alignés dans le même
-  sens :
-  1. Résilience panne DB jugée importante — si l'URL Prometheus était
-     stockée dans un objet CMDB (en base), une panne de la base
-     empêcherait de savoir où chercher Prometheus au moment précis où
-     on en a le plus besoin (diagnostiquer la panne via Overview).
-  2. Un seul stack de monitoring global pour toute l'app, jamais de
-     variation par tenant — pas d'avantage à un stockage tenant-aware
-     (objet CMDB) pour cet usage précis.
-  3. Seul ops/déploiement édite ces URLs, rarement — changer un env var
-     + redéployer est un geste normal pour ce profil, pas besoin
-     d'exposer ça dans l'IHM à un admin applicatif.
-  - Le tag config/business/both reste développé comme mécanisme
-    général, pensé pour de futurs cas d'usage où ces 3 critères
-    s'inversent (ex. idée #1 de `tocheck.md`, datasource ML/ingestion,
-    potentiellement multi-tenant et éditable par un admin applicatif
-    sans redéploiement).
-- **Édition des instances `config` (tranché, démarche interactive du
-  2026-12-04)** : reste dans **Configuration** — un nouvel onglet dédié
-  (même traitement que Token/Ingestion aujourd'hui), pas via Navigation
-  générique. Cohérent avec la fusion Affichage→Navigation de l'action 8
-  (Navigation devient le lieu des objets **métier**, Configuration celui
-  des objets de **configuration** applicative — partition nette, pas de
-  zone grise entre les deux pages).
-  - **Duplication acceptée explicitement** : partition nette privilégiée
-    à la réutilisation — si le rendu/édition d'une instance `config`
-    recoupe en partie ce que fait déjà l'éditeur générique de Navigation,
-    **pas d'abstraction partagée à construire pour éviter ça** ; une
-    implémentation séparée et simple dans l'onglet Configuration dédié
-    est préférable à un composant unifié plus complexe à maintenir
-    partagé entre les deux pages.
-- **Statut** : ✅ conçu (granularité, rapport à Overview, édition en
-  Configuration tous tranchés) — pas urgent à dispatcher, mécanisme
-  général sans cas d'usage concret immédiat qui le consomme (aucune
-  classe réelle n'a encore besoin d'être taguée `config`/`both`
-  aujourd'hui).
+- **Constat déclencheur** : ce pattern existe **déjà** dans ce projet —
+  `service_token` et `ingestion_binding` (`sql/init.sql`) sont des
+  tables **dédiées**, entièrement en dehors du modèle dynamique
+  `object`/`attribute_value`/`definition`, jamais visibles dans
+  Navigation/Diagramme/Affichage. L'idée initiale (un flag sur des
+  instances du modèle générique) revenait à réinventer une distinction
+  déjà résolue autrement ailleurs dans ce même dépôt.
+- **Correctif (tranché)** : « configuration » ne veut plus dire « une
+  instance taguée dans le modèle générique » mais **une table dédiée**,
+  construite dès le départ hors du modèle dynamique — même traitement
+  que `service_token`/`ingestion_binding` aujourd'hui (stockage propre,
+  onglet Configuration dédié, UI simple, pas le CRUD générique de
+  Navigation).
+  - **Séparation structurelle, pas un filtre applicatif** : une donnée
+    de configuration ne peut PAS apparaître par erreur dans une vue
+    d'objets (Navigation/Diagramme/Affichage/comptages Sidebar) — ce
+    n'est pas filtré, c'est structurellement absent de ces tables.
+    Élimine le risque qu'un flag oublié dans une requête fasse fuiter de
+    la config dans une vue métier.
+  - **Cas `both` abandonné explicitement** : un même concept ne peut
+    plus être à la fois suivi comme actif métier ET consommé comme
+    config via une seule ligne. Si les deux usages coexistent un jour
+    pour un même concept (ex. l'exemple `datasource` donné à l'origine),
+    il faudrait **deux représentations distinctes** (un objet CMDB côté
+    métier, une entrée de config séparée côté consommation applicative)
+    — pas de lien automatique entre les deux, à établir au cas par cas
+    si le besoin se présente réellement.
+  - **Garde-fou (ajouté 2026-12-05)** : si une future entrée de config
+    doit correspondre à un objet métier précis (ex. une config
+    `datasource` qui référence « le serveur Prometheus suivi comme
+    objet CMDB X »), ce lien **doit être une vraie référence** (colonne
+    `object_id`, contrainte `FOREIGN KEY` vers `object.id`) — jamais un
+    rapprochement par nom/texte libre, qui dérive silencieusement
+    (renommage de l'objet, objet supprimé, config qui pointe dans le
+    vide sans erreur visible). Politique de suppression à trancher
+    explicitement au moment de la conception réelle (`ON DELETE
+    RESTRICT` pour bloquer la suppression d'un objet encore référencé,
+    ou `SET NULL`/`CASCADE` avec un comportement applicatif assumé et
+    documenté) — même discipline que les références fichier/image déjà
+    en place ailleurs dans ce projet (réutilisation par référence,
+    purge référence-consciente, auto-réparation si référence cassée,
+    `tocheck.md` idée #16). Pas de garde-fou nécessaire si la config
+    future n'a jamais besoin de référencer un objet métier précis.
+  - **Plus de question de granularité instance/classe** : devenue sans
+    objet — une table dédiée n'a pas de notion de « certaines instances
+    sont config, d'autres business » au sein d'un même modèle, le
+    problème ne se pose plus.
+- **Fichiers attendus, le jour où un cas d'usage concret se présente**
+  (ex. idée #1 de `tocheck.md`, datasource ML/ingestion) : nouvelle
+  table SQL dédiée (`sql/init.sql`, même convention que
+  `ingestion_binding`/`service_token`), nouvel onglet
+  `ConfigurationPage.tsx`, routes backend dédiées (pas de réutilisation
+  des routes génériques `routes_read.py`/`routes_write.py`).
+- **Statut** : ✅ conçu — convention établie, **pas de dispatch** : pas
+  un composant à construire isolément, c'est un **principe** qui
+  s'applique la prochaine fois qu'un besoin de configuration concret
+  apparaît (aucun cas d'usage réel aujourd'hui).
 
 ## 5. [Nouvelle fonctionnalité / infra] Container « requester » — centralisation des requêtes datasources + buffering
 
@@ -507,8 +509,8 @@
   `frontend/src/types.ts` (type `Page` réduit), `specifications/
   05-frontend.md` (section Affichage à retirer/fusionner dans la
   section Navigation).
-- **Statut** : ✅ conçu, prêt à implémenter — démarche interactive du
-  2026-12-04 conclue, plus de point ouvert.
+- **Statut** : 🔄 en cours — dispatché 2026-12-04, implémentation en
+  cours.
 
 ## 9. [Simplification] Intégration de la Recherche dans Navigation (filtre layer/classe/recherche), sidebar élargie
 

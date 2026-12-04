@@ -23,7 +23,7 @@
 | 1 | Dashboard Grafana reprenant le contenu d'Overview | ✅ fait |
 | 2 | ConfigurationPage.tsx : retrait du titre de page redondant | ✅ fait |
 | 3 | Résorption de la dette documentaire | ✅ fait — 9 features manquantes ajoutées au catalogue/roadmap, 1 lien mort corrigé (05-frontend.md), 1 gap API documenté comme point ouvert reporté (route `/related` absente de 04-api-backend.md) |
-| 4 | Tag config/business/both sur les définitions de classe | ✅ conçu — pas urgent à dispatcher, aucun cas d'usage concret ne le consomme encore |
+| 4 | Configuration en DB complètement séparée des objets (principe, pas de tag config/business/both) | ✅ conçu — principe établi (tables dédiées, même pattern que service_token/ingestion_binding), pas de dispatch, aucun cas d'usage concret aujourd'hui |
 | 5 | Container « requester » — centralisation des requêtes datasources + buffering | ✅ fait — pilote Speckit (`specs/001-datasource-requester/`), 2 itérations (concurrence réellement inatteignable avec gunicorn sync, corrigée en gthread), 18/18 tests requester + 344/344 backend |
 | 6 | Tracing bout-en-bout élargi : appels internes + identité par client frontend | ✅ fait |
 | 7 | Sélecteur de classes cibles (joint-1-1/joint-1-n/datasource) : modale à double liste | ✅ fait |
