@@ -253,35 +253,49 @@
     l'exécution réelle des requêtes datasource au nouveau conteneur
     `requester` au lieu d'appeler Prometheus/Loki/Tempo directement.
     Changement localisé côté backend, aucune réécriture frontend.
-- **À affiner à l'implémentation (pas encore tranché)** :
-  - Protocole entre backend et requester (HTTP interne, gRPC, file de
-    message — à déterminer selon simplicité d'intégration docker-
-    compose, même esprit que la décision déjà prise pour le routage
-    logs/traces de l'action 5 de Mark 5).
-  - Politique de cache exacte (TTL par type de requête/datasource,
-    invalidation).
-  - Politique de lissage de charge exacte (taille de file, débit
-    maximum, priorisation du job planifié vs requêtes utilisateur
-    interactives).
+- **Protocole, cache, lissage (tranchés, démarche interactive du
+  2026-12-04)** :
+  - **Protocole interne** : HTTP simple (REST), pas gRPC ni file de
+    message dédiée. Le gRPC déjà présent dans ce projet (OTel collector)
+    est un standard imposé par OTel, pas un précédent pour de la
+    communication interne générale — petite API interne (ex. `POST
+    /query` avec datasource + paramètres), pas de protobuf/codegen à
+    maintenir.
+  - **Accès réseau (tranché)** : le `requester` est **purement interne**
+    — aucun port hôte exposé dans `docker-compose.yml` (même convention
+    que `loki`/`tempo` déjà en place, action 5 de Mark 5), accessible
+    uniquement depuis le réseau docker-compose interne, jamais depuis
+    l'extérieur.
+  - **Cache** : TTL simple, clé = (datasource, paramètres de requête).
+    TTL modeste (30-60s) — suffisant pour de la donnée de monitoring
+    quasi temps réel sans marteler les datasources à chaque ouverture
+    d'Overview par plusieurs utilisateurs. Pas d'invalidation manuelle,
+    juste l'expiration TTL.
+  - **Lissage de charge** : plafond de concurrence simple (N requêtes
+    sortantes max en parallèle par datasource, le reste attend en FIFO)
+    — pas de système de priorité entre job planifié et requêtes
+    interactives, jugé disproportionné vu l'échelle réelle du projet
+    (job horaire, peu d'utilisateurs simultanés).
+  - **Ces paramètres (TTL exact, N de concurrence) sont des points de
+    départ, pas figés** : à ajuster plus tard en fonction des besoins
+    réels observés, pas de sur-conception upfront.
   - Séquencement de migration : le code déjà livré par l'action 7 de
     Mark 5 (APScheduler + appels directs Prometheus/Loki/Tempo
     d'Overview) devra être adapté pour passer par le requester une fois
     celui-ci prêt — pas un big-bang immédiat, migration ultérieure à
     séquencer explicitement, pas de réécriture au moment du dispatch de
     cette action si Overview tourne déjà en production.
-- **Effort** : élevé — nouveau service d'infra, protocole interne,
+- **Effort** : élevé — nouveau service d'infra, API interne HTTP,
   logique de cache + lissage de charge, migration ultérieure du code
   existant (action 7 de Mark 5).
 - **Fichiers** : nouveau service (ex. `requester/` à la racine,
-  Dockerfile dédié), `docker-compose.yml` (nouveau service),
-  `backend/routes/routes_overview.py` (délégation au lieu d'appel
-  direct), potentiellement d'autres futurs modules consommateurs de
-  datasources, `specifications/02-architecture.md` (nouveau composant
+  Dockerfile dédié), `docker-compose.yml` (nouveau service, **sans port
+  hôte**), `backend/routes/routes_overview.py` (délégation au lieu
+  d'appel direct), potentiellement d'autres futurs modules consommateurs
+  de datasources, `specifications/02-architecture.md` (nouveau composant
   d'infra à documenter).
-- **Statut** : 🔷 conçu dans ses grandes lignes (périmètre générique +
-  buffering cache+lissage + position architecture tranchés via
-  démarche interactive 2026-12-03), protocole interne et politiques de
-  cache/lissage encore à préciser avant dispatch.
+- **Statut** : ✅ conçu, prêt à implémenter — démarche interactive du
+  2026-12-04 conclue, plus de point ouvert.
 
 ## 6. [Dette technique / observabilité] Tracing bout-en-bout élargi : appels internes + identité par client frontend
 

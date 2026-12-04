@@ -16,7 +16,7 @@
 | 2 | ConfigurationPage.tsx : retrait du titre de page redondant | ✅ fait |
 | 3 | Résorption de la dette documentaire | ✅ fait — 9 features manquantes ajoutées au catalogue/roadmap, 1 lien mort corrigé (05-frontend.md), 1 gap API documenté comme point ouvert reporté (route `/related` absente de 04-api-backend.md) |
 | 4 | Tag config/business/both sur les définitions de classe | ✅ conçu — pas urgent à dispatcher, aucun cas d'usage concret ne le consomme encore |
-| 5 | Container « requester » — centralisation des requêtes datasources + buffering | 🔷 conçu dans ses grandes lignes — protocole interne et politiques de cache/lissage encore à préciser |
+| 5 | Container « requester » — centralisation des requêtes datasources + buffering | ✅ conçu, prêt à implémenter — démarche interactive conclue (2026-12-04) |
 | 6 | Tracing bout-en-bout élargi : appels internes + identité par client frontend | ✅ fait |
 | 7 | Sélecteur de classes cibles (joint-1-1/joint-1-n/datasource) : modale à double liste | ✅ fait |
 | 8 | Fusion Affichage → Navigation, retrait de la sidebar à facettes | ✅ conçu, prêt à implémenter — démarche interactive conclue (2026-12-04) |
