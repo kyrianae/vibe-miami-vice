@@ -18,4 +18,4 @@
 | 4 | Tag config/business/both sur les définitions de classe | 🔷 conçu partiellement — granularité instance + séparation d'Overview tranchées, question d'IHM encore ouverte, pas urgent |
 | 5 | Container « requester » — centralisation des requêtes datasources + buffering | 🔷 conçu dans ses grandes lignes — protocole interne et politiques de cache/lissage encore à préciser |
 | 6 | Tracing bout-en-bout élargi : appels internes + identité par client frontend | ✅ fait |
-| 7 | Sélecteur de classes cibles (joint-1-1/joint-1-n/datasource) : modale à double liste | ✅ conçu, prêt à implémenter |
+| 7 | Sélecteur de classes cibles (joint-1-1/joint-1-n/datasource) : modale à double liste | ✅ fait |

@@ -14,6 +14,7 @@ import type { MetaClassDefinition, ClassDefinition, AttributeDefinition, ClassIn
 import type { AuthInfo } from '../auth';
 import { CLASS_ICONS, classIconDataUri } from '../classIcons';
 import Tabs, { type TabDefinition } from '../components/Tabs';
+import DualListModal from '../components/DualListModal';
 
 interface ConfigurationPageProps {
   selectedMetaClass: string | null;
@@ -676,18 +677,18 @@ export default function ConfigurationPage({ selectedMetaClass, authInfo, onSelec
 
   // --- Joint classes management (aussi utilisé par 'datasource', même
   // mécanisme de ciblage de classes, cf. AttributeDefinition.classes) ---
-  const toggleJointClass = (classIdx: number, attrIdx: number, cls: string) => {
+  // Remplacement en bloc de attr.classes, appliqué uniquement sur
+  // validation de la modale double liste (plan-mark6.md action 7) — pas
+  // d'application à chaud par classe individuelle.
+  const setAttrClasses = (classIdx: number, attrIdx: number, classes: string[]) => {
     setClassDefs((prev) => prev.map((c, ci) => {
       if (ci !== classIdx) return c;
-      const attrs = c.attributes.map((a, ai) => {
-        if (ai !== attrIdx) return a;
-        const current = a.classes || [];
-        const next = current.includes(cls) ? current.filter((x) => x !== cls) : [...current, cls];
-        return { ...a, classes: next };
-      });
+      const attrs = c.attributes.map((a, ai) => (ai !== attrIdx ? a : { ...a, classes }));
       return { ...c, attributes: attrs };
     }));
   };
+
+  const [classesModal, setClassesModal] = useState<{ classIdx: number; attrIdx: number } | null>(null);
 
   // --- Select values management (type 'select') ---
   // Saisie en cours par ligne d'attribut, tant que non validée par "Ajouter"
@@ -1357,22 +1358,28 @@ export default function ConfigurationPage({ selectedMetaClass, authInfo, onSelec
                                   <div>
                                     {(attr.type === 'joint-1-1' || attr.type === 'joint-1-n' || attr.type === 'datasource') ? (
                                       // Classes cibles : bloc partagé par joint-1-1/joint-1-n/datasource
-                                      // (même champ attr.classes, même toggle - cf. types.ts).
+                                      // (même champ attr.classes). Modale double liste
+                                      // (plan-mark6.md action 7) : la ligne n'affiche que
+                                      // les classes déjà choisies, l'édition se fait dans
+                                      // DualListModal, appliquée uniquement sur Valider.
                                       <div>
                                         <div style={{ fontSize: 11, color: 'var(--color-text-muted)', marginBottom: 4 }}>Classes cibles :</div>
-                                        <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
-                                          {allClassNames.map((cn) => (
-                                            <button key={cn}
-                                              onClick={() => toggleJointClass(classIdx, attrIdx, cn)}
+                                        <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', alignItems: 'center' }}>
+                                          {(attr.classes || []).length === 0 ? (
+                                            <span style={{ fontSize: 11, color: 'var(--color-text-muted)' }}>Aucune</span>
+                                          ) : (attr.classes || []).map((cn) => (
+                                            <span key={cn}
                                               style={{
-                                                fontSize: 11, padding: '2px 8px', borderRadius: 4, cursor: 'pointer',
+                                                fontSize: 11, padding: '2px 8px', borderRadius: 4,
                                                 border: '1px solid var(--color-border)',
-                                                background: (attr.classes || []).includes(cn) ? 'var(--color-accent)' : 'var(--color-bg)',
-                                                color: (attr.classes || []).includes(cn) ? '#fff' : 'var(--color-text)',
-                                                transition: 'all 0.15s',
+                                                background: 'var(--color-accent)',
+                                                color: '#fff',
                                               }}
-                                            >{cn}</button>
+                                            >{cn}</span>
                                           ))}
+                                          <button type="button" className="btn btn-secondary" style={{ fontSize: 11, padding: '2px 8px' }}
+                                            onClick={() => setClassesModal({ classIdx, attrIdx })}
+                                          >Modifier</button>
                                         </div>
                                         {attr.type === 'joint-1-1' && (
                                           // Cascade (plan-mark4.md action 6) : chaîne
@@ -1550,6 +1557,19 @@ export default function ConfigurationPage({ selectedMetaClass, authInfo, onSelec
                       <button className="btn btn-primary" onClick={handleSave}>Sauvegarder</button>
                     </div>
                   </>
+                )}
+
+                {classesModal && (
+                  <DualListModal
+                    title="Classes cibles"
+                    allItems={allClassNames}
+                    initialSelected={classDefs[classesModal.classIdx]?.attributes[classesModal.attrIdx]?.classes || []}
+                    onCancel={() => setClassesModal(null)}
+                    onConfirm={(selected) => {
+                      setAttrClasses(classesModal.classIdx, classesModal.attrIdx, selected);
+                      setClassesModal(null);
+                    }}
+                  />
                 )}
         </>
       ),

@@ -378,4 +378,10 @@
   `frontend/src/components/DualListModal.tsx`) — composant générique,
   réutilisable plus tard pour d'autres sélections multiples (non
   sur-conçu pour ça maintenant, juste gardé en tête).
-- **Statut** : ✅ conçu, prêt à implémenter — aucun point ouvert.
+- **Statut** : ✅ fait (2026-12-03/04) — 2 itérations : 1re passe worker
+  (DualListModal.tsx générique + refonte bloc Classes cibles en
+  chips+modale) + testeur/pessimiste/candide, 2 points réels remontés
+  (bug item armé invisible après filtrage, contradiction specs sur
+  datasource) + 3 améliorations cheap groupées (retour visuel boutons
+  désactivés, title accessibilité, dédoublonnage défensif) corrigés en
+  2e passe. testeur-global OK.

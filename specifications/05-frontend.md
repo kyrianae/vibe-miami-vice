@@ -319,11 +319,22 @@ individuellement gardé par `authInfo.isGlobalAdmin`).
   bien `displayname` tel quel dans `definition.data`).
 - Édition multi-classes : chaque classe est une carte dépliable, avec nom,
   `displayname`, et un tableau d'attributs (domaine, nom, type, options).
-  Pour un attribut de type `joint-1-1`/`joint-1-n`, les « classes cibles »
-  se choisissent par boutons à bascule parmi toutes les classes déjà
-  connues (`apiReadClasses()`) + celles en cours de saisie localement ;
-  sinon deux champs libres `constraint` (regex) et `sql_constraint`. Les 6
-  autres types (`file`/`image`/`csv`/`select`/`secret`/`datasource`) ont
+  Pour un attribut de type `joint-1-1`/`joint-1-n`/`datasource`, les
+  « classes cibles » (`attr.classes`) se choisissent via une **modale à
+  double liste** (`DualListModal`, `plan-mark6.md` action 7) ouverte par un
+  bouton « Modifier » : gauche = classes disponibles (filtre textuel),
+  milieu = flèches ←/→ pour déplacer une classe d'une liste à l'autre,
+  droite = classes sélectionnées ; Valider/Annuler en pied (application à
+  `setAttrClasses` seulement sur Valider, aucune mutation à chaud par clic
+  de flèche). La ligne d'attribut n'affiche plus que des chips en lecture
+  seule des classes déjà choisies (plus le bouton « Modifier ») — fini le
+  mur de boutons-bascule listant systématiquement toutes les classes du
+  modèle. `DualListModal` (`frontend/src/components/DualListModal.tsx`)
+  est un composant générique (props `title`/`allItems`/`initialSelected`/
+  `onConfirm`/`onCancel`), réutilisable pour d'autres sélections multiples
+  futures ; sinon deux champs libres `constraint` (regex) et
+  `sql_constraint`. Les 5
+  autres types (`file`/`image`/`csv`/`select`/`secret`) ont
   chacun leur propre colonne « Options » — détail complet : §6.10 (action
   13, les 11 types d'attribut gérés par `ATTR_TYPES`).
   Attributs réordonnables (▲/▼), ajout/suppression de classes et
@@ -670,10 +681,10 @@ supportait déjà les 6 autres depuis les actions 3/7/8/9).
 
 Colonne « Options » de l'éditeur d'attribut, par type :
 - `joint-1-1`/`joint-1-n`/`datasource` : même bloc JSX de sélection de
-  classes cibles (`attr.classes`, `toggleJointClass`) — réutilisé tel quel
-  pour les trois, cohérent avec `model/schema.json` qui réutilise le même
-  champ `classes` pour `datasource` (§3.2ter de
-  [03-modele-donnees.md](03-modele-donnees.md)).
+  classes cibles (`attr.classes`, modale `DualListModal` + `setAttrClasses`,
+  cf. §6.3) — réutilisé tel quel pour les trois, cohérent avec
+  `model/schema.json` qui réutilise le même champ `classes` pour
+  `datasource` (§3.2ter de [03-modele-donnees.md](03-modele-donnees.md)).
 - `select` : éditeur de chips (`attr.values`) — input texte + bouton
   « Ajouter » + suppression par chip ; toast d'erreur si la valeur ajoutée
   existe déjà (pas de no-op silencieux) ; clé React composite `${v}-${i}`
@@ -1386,8 +1397,10 @@ dans la page.
 - **Sélecteur de rôles** (`knownServiceRoles`) : union des 3 rôles RBAC
   (`global-admin`/`tenant-admin`/`tenant-readonly`) et des rôles déjà
   référencés par `permissionRules` (state de la section §6.18, chargé dans
-  le même composant) — chips à bascule, même pattern que le sélecteur de
-  classes cibles joint-1-1/joint-1-n (`toggleJointClass`).
+  le même composant) — chips à bascule inline (`toggleServiceTokenRole`),
+  pattern désormais propre à ce sélecteur (le sélecteur de classes cibles
+  joint-1-1/joint-1-n/datasource est passé à une modale double liste,
+  `DualListModal`, cf. §6.3 — plan-mark6.md action 7).
 - **Affichage ONE-SHOT** (`serviceTokenReveal`) : après une création ou une
   rotation, un encart affiche `client_secret` et/ou `private_key` dans des
   champs en lecture seule (`readOnly`, `onFocus={select-all}`) avec un
