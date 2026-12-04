@@ -1,5 +1,11 @@
-"""T009 - deux requêtes identiques quasi simultanées ne déclenchent qu'un
-seul appel réel à la datasource (spec.md SC-001 / quickstart.md Scénario 1)."""
+"""T009 - deux requêtes identiques successives ne déclenchent qu'un seul
+appel réel à la datasource (spec.md SC-001 / quickstart.md Scénario 1).
+
+Précision (relevée en revue pessimiste) : les deux appels ci-dessous sont
+strictement séquentiels (même thread, un `client.post` après l'autre),
+pas de vraie concurrence - test du mécanisme de dédup en lui-même, pas du
+scénario multi-utilisateurs sous charge concurrente (couvert séparément
+par test_concurrency_cap.py, qui lui utilise un vrai ThreadPoolExecutor)."""
 import os
 import sys
 from unittest.mock import Mock, patch

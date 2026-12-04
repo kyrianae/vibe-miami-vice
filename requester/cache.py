@@ -23,11 +23,27 @@ _lock = threading.Lock()
 _store: dict[tuple, tuple] = {}  # CacheKey -> (CachedResult.value, CachedResult.expires_at)
 
 
-def make_key(datasource: str, params: dict) -> tuple:
+def make_key(datasource: str, params: dict):
     """CacheKey (data-model.md) : datasource + paramètres triés, pour être
     indépendant de l'ordre de sérialisation de `params` - pas de
-    normalisation sémantique plus poussée (cf. spec.md Edge Cases)."""
-    return (datasource, tuple(sorted(params.items())))
+    normalisation sémantique plus poussée (cf. spec.md Edge Cases).
+
+    Retourne `None` si `params` contient une valeur non hashable (ex. une
+    liste) - relevé en revue pessimiste : sans ce garde-fou, un futur
+    appelant passant une valeur non hashable ferait planter `cache.set`
+    APRÈS un appel datasource déjà réussi (requête gaspillée, 500 Flask non
+    géré puisqu'un TypeError n'est pas un requests.RequestException). `None`
+    signale à l'appelant (app.py) de traiter cette requête comme non
+    cacheable plutôt que de planter - dégradation gracieuse, pas un crash."""
+    try:
+        key = (datasource, tuple(sorted(params.items())))
+        hash(key)  # force la vérification - construire le tuple seul ne
+        # suffit pas : `(datasource, (("q", ["x"]),))` se construit sans
+        # erreur, le TypeError "unhashable" ne surgit qu'au moment où il
+        # est réellement utilisé comme clé de dict (plus loin dans get/set).
+        return key
+    except TypeError:
+        return None
 
 
 def get(key: tuple):

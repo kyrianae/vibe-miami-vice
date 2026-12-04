@@ -102,9 +102,17 @@ def query():
         return jsonify({"error": f"unknown datasource: {datasource}"}), 400
 
     key = cache.make_key(datasource, params)
-    cached_value, hit = cache.get(key)
-    if hit:
-        return jsonify({"cached": True, "result": cached_value})
+    # `key` est None si `params` contient une valeur non hashable (revue
+    # pessimiste) - aucun des datasources actuels ne déclenche ce cas (tous
+    # passent des str/int), mais un futur appelant pourrait. Plutôt que de
+    # planter (dict[None] fonctionnerait mais collapserait silencieusement
+    # TOUTES ces requêtes sur une seule entrée de cache - pire qu'un crash),
+    # ce cas précis contourne complètement le cache : la requête aboutit
+    # quand même, juste jamais mise en cache ni servie depuis le cache.
+    if key is not None:
+        cached_value, hit = cache.get(key)
+        if hit:
+            return jsonify({"cached": True, "result": cached_value})
 
     entry = _REGISTRY[datasource]
     # URL lue à CHAQUE appel (contrairement au TTL/cap de concurrence, voir
@@ -120,5 +128,6 @@ def query():
         # clé retentera un appel réel, pas de rejeu d'erreur.
         return jsonify({"error": "datasource query failed", "detail": str(e)}), 502
 
-    cache.set(key, result)
+    if key is not None:
+        cache.set(key, result)
     return jsonify({"cached": False, "result": result})
