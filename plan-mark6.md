@@ -464,43 +464,45 @@
   `RecherchePage.tsx` ~ligne 193) — fonctionnellement cross-classe,
   contrairement à Navigation qui est mono-classe par construction (un
   tableau = une classe sélectionnée dans l'arbre).
-- **Correctif (tranché)** :
+- **Correctif (tranché, démarche interactive du 2026-12-04)** :
   - Retrait de la page Navbar « Recherche » (bouton, valeur `Page`,
     branche `App.tsx`) — Navigation absorbe la recherche plein texte.
   - Dans le filtre de Navigation (sidebar) : ajout d'un champ
-    **Recherche** (texte libre, réutilise `apiSearch`) **à côté** des
-    sélecteurs existants **Layer** et **Classe** — les 3 critères
-    cohabitent dans le même panneau de filtre, au même niveau (lecture
-    de la demande utilisateur : « layer / classe / recherche »).
-  - Options fuzzy/historique (déjà existantes dans `RecherchePage.tsx`)
-    conservées dans le champ recherche intégré (toggle, position à
-    déterminer à l'implémentation).
+    **Recherche** (texte libre), positionné **après** la sélection de
+    classe (ordre du panneau de filtre : Layer → Classe → Recherche —
+    dernière étape d'affinage, pas un critère au même niveau que les
+    deux autres).
+  - **Portée de la recherche (tranché, remplace l'hypothèse initiale de
+    double mode)** : la recherche s'applique **uniquement sur ce qui
+    est déjà sélectionné** (classe(s)/layer(s) courants dans l'arbre) —
+    **pas** de mode cross-classe de secours quand rien n'est
+    sélectionné. Comportement simple et unique : filtre texte sur les
+    objets déjà chargés pour la sélection courante, cohérent de bout en
+    bout avec le caractère mono-classe de Navigation. Pas de
+    réutilisation de l'appel `apiSearch` cross-classe de
+    `RecherchePage.tsx` — filtrage client-side sur `filtered` (déjà en
+    place dans `NavigationPage.tsx`), pas de nouvel appel réseau.
+  - Options fuzzy/historique de `RecherchePage.tsx` : **non reprises**
+    (propres à la recherche cross-classe abandonnée ici — un filtre
+    texte simple sur une classe déjà sélectionnée n'en a pas l'usage).
   - **Sidebar légèrement élargie** : largeur actuelle insuffisante pour
     accueillir confortablement le nouveau champ recherche en plus de
     l'arbre existant et du switch table/carte (action 8).
-  - **⚠️ Changement de comportement assumé, pas une suppression
-    silencieuse** : la recherche devient un filtre **au sein de la
-    classe sélectionnée** dans l'arbre (cohérent avec le caractère
-    mono-classe de Navigation), et non plus une recherche plein texte
-    **sans classe présélectionnée** traversant tout le modèle en un
-    seul résultat groupé comme aujourd'hui. C'est une réduction réelle
-    de capacité (perte du « chercher partout sans savoir dans quelle
-    classe regarder d'abord ») en échange de la simplification demandée
-    — lecture déduite de la formulation de la demande (recherche au
-    même niveau que layer/classe, pas une page de résultats séparée) ;
-    **à confirmer explicitement si cette lecture est incorrecte avant
-    dispatch**.
+  - **Capacité perdue, assumée explicitement** : la recherche plein
+    texte cross-classe sans classe présélectionnée (`RecherchePage.tsx`
+    actuel) disparaît — plus de moyen de chercher partout sans savoir
+    dans quelle classe regarder d'abord. Confirmé par l'utilisateur
+    comme le comportement voulu, pas une suppression silencieuse.
 - **Effort** : moyen — retrait d'une page (`RecherchePage.tsx`),
   intégration du champ recherche + logique associée dans le filtre de
   Navigation, migration Navbar/App.tsx/types.ts/specs.
 - **Fichiers** : `frontend/src/pages/NavigationPage.tsx` (champ
-  recherche dans le filtre, logique fuzzy/historique reprise de
-  `RecherchePage.tsx`), `frontend/src/pages/RecherchePage.tsx`
+  recherche dans le filtre, positionné après la sélection de classe,
+  filtre client-side simple), `frontend/src/pages/RecherchePage.tsx`
   (supprimé), `frontend/src/components/Navbar.tsx`, `frontend/src/
   App.tsx`, `frontend/src/types.ts` (type `Page` réduit),
   `frontend/src/styles.css` (largeur sidebar), `specifications/
   05-frontend.md` (section Recherche à retirer/fusionner dans la
   section Navigation).
-- **Statut** : 🔷 conçu, **un point à confirmer avant dispatch** (voir
-  ⚠️ ci-dessus — changement de capacité de la recherche, pas juste de
-  placement).
+- **Statut** : ✅ conçu, prêt à implémenter — démarche interactive du
+  2026-12-04 conclue, plus de point ouvert.
