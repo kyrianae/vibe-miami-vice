@@ -15,9 +15,9 @@ description: "Task list template for feature implementation"
 
 ## Phase 1: Setup (Shared Infrastructure)
 
-- [ ] T001 Create `requester/` directory structure (`Dockerfile`, `requirements.txt`, `app.py`, `cache.py`, `concurrency.py`, `tests/`) per plan.md Project Structure
-- [ ] T002 [P] Write `requester/requirements.txt` (Flask, gunicorn, pytest)
-- [ ] T003 [P] Write `requester/Dockerfile` — gunicorn with its default single worker, no `--workers` flag (research.md "Single gunicorn worker" decision — required for the cache and concurrency cap to hold their stated guarantees)
+- [X] T001 Create `requester/` directory structure (`Dockerfile`, `requirements.txt`, `app.py`, `cache.py`, `concurrency.py`, `tests/`) per plan.md Project Structure
+- [X] T002 [P] Write `requester/requirements.txt` (Flask, gunicorn, pytest)
+- [X] T003 [P] Write `requester/Dockerfile` — gunicorn with its default single worker, no `--workers` flag (research.md "Single gunicorn worker" decision — required for the cache and concurrency cap to hold their stated guarantees)
 
 ---
 
@@ -25,10 +25,10 @@ description: "Task list template for feature implementation"
 
 **⚠️ CRITICAL**: No user story work can begin until this phase is complete
 
-- [ ] T004 Implement the TTL cache in `requester/cache.py`: lookup/write keyed by `CacheKey` (data-model.md), storing `CachedResult.value` and `CachedResult.expires_at`, guarded by a lock for thread-safety
-- [ ] T005 [P] Implement per-datasource `ConcurrencySlot.semaphore` (data-model.md) in `requester/concurrency.py` — one `threading.Semaphore(N)` created at startup, keyed by `ConcurrencySlot.datasource` (data-model.md)
-- [ ] T006 Implement the datasource registry in `requester/app.py` (names: `prometheus`, `loki`, `tempo`; each datasource's base URL read via `os.environ.get(...)` at call time, never a module-level constant — constitution Principle III)
-- [ ] T007 [P] Implement `GET /health` in `requester/app.py` (contracts/query-endpoint.md)
+- [X] T004 Implement the TTL cache in `requester/cache.py`: lookup/write keyed by `CacheKey` (data-model.md), storing `CachedResult.value` and `CachedResult.expires_at`, guarded by a lock for thread-safety
+- [X] T005 [P] Implement per-datasource `ConcurrencySlot.semaphore` (data-model.md) in `requester/concurrency.py` — one `threading.Semaphore(N)` created at startup, keyed by `ConcurrencySlot.datasource` (data-model.md)
+- [X] T006 Implement the datasource registry in `requester/app.py` (names: `prometheus`, `loki`, `tempo`; each datasource's base URL read via `os.environ.get(...)` at call time, never a module-level constant — constitution Principle III)
+- [X] T007 [P] Implement `GET /health` in `requester/app.py` (contracts/query-endpoint.md)
 
 **Checkpoint**: Foundation ready — user story implementation can now begin.
 
@@ -42,17 +42,17 @@ description: "Task list template for feature implementation"
 
 ### Tests for User Story 1
 
-- [ ] T008 [P] [US1] Contract test for `POST /query` in `requester/tests/test_query_contract.py` — covers the request/response shapes in contracts/query-endpoint.md (`cached: true/false`, 400 for unknown datasource)
-- [ ] T009 [P] [US1] Integration test in `requester/tests/test_cache_dedup.py`: two near-simultaneous identical queries reach the (mocked) datasource exactly once (quickstart.md Scenario 1)
-- [ ] T010 [P] [US1] Integration test in `requester/tests/test_cache_expiry.py`: a query repeated after the TTL window triggers a fresh call (quickstart.md Scenario 2, data-model.md `CachedResult.expires_at`)
+- [X] T008 [P] [US1] Contract test for `POST /query` in `requester/tests/test_query_contract.py` — covers the request/response shapes in contracts/query-endpoint.md (`cached: true/false`, 400 for unknown datasource)
+- [X] T009 [P] [US1] Integration test in `requester/tests/test_cache_dedup.py`: two near-simultaneous identical queries reach the (mocked) datasource exactly once (quickstart.md Scenario 1)
+- [X] T010 [P] [US1] Integration test in `requester/tests/test_cache_expiry.py`: a query repeated after the TTL window triggers a fresh call (quickstart.md Scenario 2, data-model.md `CachedResult.expires_at`)
 
 ### Implementation for User Story 1
 
-- [ ] T011 [US1] Validate incoming `DatasourceQuery.datasource` (data-model.md) against the registry from T006; reject unknown names per contracts/query-endpoint.md's 400 response, in `requester/app.py` (depends on T006)
-- [ ] T011b [US1] Make the cache freshness window (TTL) configurable via `os.environ.get(...)` read once at process startup (FR-007, constitution Principle III — same "read at startup, not hardcoded" treatment as the concurrency cap, see T017/research.md), in `requester/cache.py` (depends on T004)
-- [ ] T012 [US1] Implement the `POST /query` handler's cache-hit path: compute `CacheKey` from `DatasourceQuery.datasource` + `DatasourceQuery.params` (data-model.md), store/look it up as the cache entry's `CachedResult.key`, return the cached `CachedResult.value` with `cached: true` when still fresh, in `requester/app.py` (depends on T004, T011)
-- [ ] T013 [US1] Implement the cache-miss path: perform the real outbound call, write the result as a new `CachedResult` (`key` = the `CacheKey` computed in T012, `value`, `expires_at = now + TTL` from T011b), return `cached: false`, in `requester/app.py` (depends on T012)
-- [ ] T014 [US1] Implement the datasource-failure path: on timeout/unreachable/non-2xx, return the 502 body from contracts/query-endpoint.md and do **not** write a `CachedResult` (FR-006), in `requester/app.py` (depends on T013)
+- [X] T011 [US1] Validate incoming `DatasourceQuery.datasource` (data-model.md) against the registry from T006; reject unknown names per contracts/query-endpoint.md's 400 response, in `requester/app.py` (depends on T006)
+- [X] T011b [US1] Make the cache freshness window (TTL) configurable via `os.environ.get(...)` read once at process startup (FR-007, constitution Principle III — same "read at startup, not hardcoded" treatment as the concurrency cap, see T017/research.md), in `requester/cache.py` (depends on T004)
+- [X] T012 [US1] Implement the `POST /query` handler's cache-hit path: compute `CacheKey` from `DatasourceQuery.datasource` + `DatasourceQuery.params` (data-model.md), store/look it up as the cache entry's `CachedResult.key`, return the cached `CachedResult.value` with `cached: true` when still fresh, in `requester/app.py` (depends on T004, T011)
+- [X] T013 [US1] Implement the cache-miss path: perform the real outbound call, write the result as a new `CachedResult` (`key` = the `CacheKey` computed in T012, `value`, `expires_at = now + TTL` from T011b), return `cached: false`, in `requester/app.py` (depends on T012)
+- [X] T014 [US1] Implement the datasource-failure path: on timeout/unreachable/non-2xx, return the 502 body from contracts/query-endpoint.md and do **not** write a `CachedResult` (FR-006), in `requester/app.py` (depends on T013)
 
 **Checkpoint**: User Story 1 fully functional and testable independently.
 
@@ -66,12 +66,12 @@ description: "Task list template for feature implementation"
 
 ### Tests for User Story 2
 
-- [ ] T015 [P] [US2] Integration test in `requester/tests/test_concurrency_cap.py`: fire more concurrent requests than the cap for one (mocked, slow) datasource; assert all complete successfully and none return an overload-specific error (quickstart.md Scenario 3)
+- [X] T015 [P] [US2] Integration test in `requester/tests/test_concurrency_cap.py`: fire more concurrent requests than the cap for one (mocked, slow) datasource; assert all complete successfully and none return an overload-specific error (quickstart.md Scenario 3)
 
 ### Implementation for User Story 2
 
-- [ ] T016 [US2] Wire `ConcurrencySlot.semaphore` acquire (blocking) / release around the real outbound call added in T013, in `requester/app.py` (depends on T005, T013)
-- [ ] T017 [US2] Make the per-datasource concurrency cap configurable via `os.environ.get(...)` at startup (FR-007, constitution Principle III), in `requester/app.py` (depends on T016)
+- [X] T016 [US2] Wire `ConcurrencySlot.semaphore` acquire (blocking) / release around the real outbound call added in T013, in `requester/app.py` (depends on T005, T013)
+- [X] T017 [US2] Make the per-datasource concurrency cap configurable via `os.environ.get(...)` at startup (FR-007, constitution Principle III), in `requester/app.py` (depends on T016)
 
 **Checkpoint**: User Stories 1 and 2 both independently functional.
 
@@ -85,11 +85,11 @@ description: "Task list template for feature implementation"
 
 ### Tests for User Story 3
 
-- [ ] T018 [P] [US3] Integration test in `requester/tests/test_new_datasource_type.py`: register a 4th datasource via config only, confirm it goes through the same cache (T012/T013) and concurrency (T016) code paths as `prometheus`/`loki`/`tempo`
+- [X] T018 [P] [US3] Integration test in `requester/tests/test_new_datasource_type.py`: register a 4th datasource via config only, confirm it goes through the same cache (T012/T013) and concurrency (T016) code paths as `prometheus`/`loki`/`tempo`
 
 ### Implementation for User Story 3
 
-- [ ] T019 [US3] Refactor the datasource registry from T006 into a declarative list (name → base URL env var → concurrency cap env var) so that registering a new datasource is a data addition, not a code change, in `requester/app.py` (depends on T006, T017)
+- [X] T019 [US3] Refactor the datasource registry from T006 into a declarative list (name → base URL env var → concurrency cap env var) so that registering a new datasource is a data addition, not a code change, in `requester/app.py` (depends on T006, T017)
 
 **Checkpoint**: All three user stories independently functional.
 
@@ -97,13 +97,13 @@ description: "Task list template for feature implementation"
 
 ## Final Phase: Polish & Cross-Cutting Concerns
 
-- [ ] T020 Add the `requester` service to `docker-compose.yml` with **no `ports:` mapping** (constitution: Architecture & Infrastructure Conventions — matches `loki`/`tempo`)
-- [ ] T021 Verify the combined and solo Compose invocations resolve correctly with `docker compose config` (constitution: empirical verification required, never assumed on reasoning alone)
-- [ ] T022 Modify `backend/routes/routes_overview.py` to call `requester`'s `POST /query` instead of calling Prometheus/Loki/Tempo directly (FR-005), depends on T011–T014 being complete
-- [ ] T023 [P] Verify the existing process-wide `RequestsInstrumentor` (Mark 6 action 6, `backend/telemetry.py`) already traces the new backend→requester call site; no new tracing code expected, but confirm empirically rather than assume
-- [ ] T024 Update `specifications/02-architecture.md` with a new section documenting the gateway, in the same change (constitution Principle I — spec sync in the same pass, never deferred)
-- [ ] T025 Run quickstart.md Scenarios 1–6 end-to-end against the real stack (not mocks) before considering the feature done
-- [ ] T026 [P] Add `requester/tests/` to whatever existing test-running convention `backend/tests/` follows, so it is exercised by the normal test pass, not orphaned
+- [X] T020 Add the `requester` service to `docker-compose.yml` with **no `ports:` mapping** (constitution: Architecture & Infrastructure Conventions — matches `loki`/`tempo`)
+- [X] T021 Verify the combined and solo Compose invocations resolve correctly with `docker compose config` (constitution: empirical verification required, never assumed on reasoning alone)
+- [X] T022 Modify `backend/routes/routes_overview.py` to call `requester`'s `POST /query` instead of calling Prometheus/Loki/Tempo directly (FR-005), depends on T011–T014 being complete
+- [X] T023 [P] Verify the existing process-wide `RequestsInstrumentor` (Mark 6 action 6, `backend/telemetry.py`) already traces the new backend→requester call site; no new tracing code expected, but confirm empirically rather than assume
+- [X] T024 Update `specifications/02-architecture.md` with a new section documenting the gateway, in the same change (constitution Principle I — spec sync in the same pass, never deferred)
+- [X] T025 Run quickstart.md Scenarios 1–6 end-to-end against the real stack (not mocks) before considering the feature done
+- [X] T026 [P] Add `requester/tests/` to whatever existing test-running convention `backend/tests/` follows, so it is exercised by the normal test pass, not orphaned
 
 ---
 
