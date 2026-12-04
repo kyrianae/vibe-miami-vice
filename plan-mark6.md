@@ -387,3 +387,63 @@
   datasource) + 3 améliorations cheap groupées (retour visuel boutons
   désactivés, title accessibilité, dédoublonnage défensif) corrigés en
   2e passe. testeur-global OK.
+
+## 8. [Simplification] Fusion Affichage → Navigation, retrait de la sidebar à facettes
+
+> Demande utilisateur (2026-12-04), démarche interactive menée en
+> conversation. Remise en question explicite de la page « Affichage »
+> (Mark 5 actions 1/2/3) : « affichage me semble redondant ; on a quasi
+> la même chose des 2 côtés, keep it simple et bien comme light motif ».
+> Reconnu par l'utilisateur comme une remise en cause d'une décision
+> prise pendant Mark 5 (sidebar à facettes explicitement scopée à
+> Affichage uniquement à l'époque) — assumé, pas un oubli.
+
+- **Problème** : Affichage et Navigation font un travail quasi
+  identique (parcourir/visualiser des objets) avec deux mécanismes de
+  sélection différents — sidebar à facettes multi-dimension
+  (`DynamicSidebar.tsx`, layer/domaine/meta-classe, ET/OU) pour
+  Affichage, contre arbre meta-classe/layer mono-classe pour Navigation
+  (partagé avec Diagramme/Configuration). Duplication de complexité,
+  deux mental models à maintenir côté utilisateur, et un risque de
+  drift déjà concrétisé une fois : le câblage du graphe incrémental par
+  objet (Mark 5 action 4) avait dû être **différé** sur Affichage faute
+  d'y exposer une sélection d'objet au moment de ce dispatch —
+  symptomatique de deux surfaces parallèles à faire évoluer en double à
+  chaque nouvelle fonctionnalité au niveau objet.
+- **Correctif (tranché)** :
+  - **Une seule page** : retrait de « Affichage » de la Navbar (bouton,
+    valeur `Page` dans `types.ts`, branche de rendu `App.tsx`) —
+    Navigation reste l'unique point d'entrée pour parcourir les objets.
+  - **Sidebar unifiée** : retrait de la sidebar à facettes
+    (`DynamicSidebar.tsx`, AND/OU layer/domaine/meta-classe) —
+    Navigation garde son arbre meta-classe/layer existant, désormais
+    seul mécanisme de sélection dans toute l'app.
+  - **Ce qui est conservé d'Affichage, intégré à Navigation** : le
+    switch table/carte (nombre de cartes par ligne configurable) + la
+    visibilité par domaine dans les cartes (`card_visible_domains`,
+    action 2 de Mark 5, champ **inchangé**, juste consommé par un autre
+    composant) — devient un mode d'affichage de Navigation, appliqué à
+    la classe actuellement sélectionnée (reste mono-classe, cohérent
+    avec le fonctionnement actuel de Navigation — pas de sélection
+    multi-classe simultanée conservée).
+  - **Édition** : inchangée. Navigation reste read/write comme
+    aujourd'hui ; le mode carte reste **lecture seule** (aucun
+    changement de comportement — il l'était déjà dans Affichage).
+  - **Nettoyage attendu** : le commentaire de rappel laissé dans
+    `App.tsx` lors de l'action 4 de Mark 5 (câblage différé du graphe
+    incrémental sur Affichage) devient obsolète — à retirer, plus de
+    page Affichage à câbler.
+- **Effort** : moyen — retrait d'une page + d'un composant
+  (`AffichagePage.tsx`, `DynamicSidebar.tsx`), fusion du mode carte dans
+  `NavigationPage.tsx`, migration des références Navbar/App.tsx/specs.
+- **Fichiers** : `frontend/src/pages/NavigationPage.tsx` (ajout du
+  switch table/carte, réutilisation du rendu carte existant),
+  `frontend/src/pages/AffichagePage.tsx` (supprimé),
+  `frontend/src/components/DynamicSidebar.tsx` (supprimé),
+  `frontend/src/components/Navbar.tsx`, `frontend/src/App.tsx` (retrait
+  de la branche Affichage + du commentaire de rappel action 4 Mark 5),
+  `frontend/src/types.ts` (type `Page` réduit), `specifications/
+  05-frontend.md` (section Affichage à retirer/fusionner dans la
+  section Navigation).
+- **Statut** : ✅ conçu, prêt à implémenter — démarche interactive du
+  2026-12-04 conclue, plus de point ouvert.
