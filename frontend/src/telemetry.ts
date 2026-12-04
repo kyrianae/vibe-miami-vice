@@ -53,7 +53,39 @@ import { logs, SeverityNumber } from '@opentelemetry/api-logs';
 
 const TELEMETRY_IGNORE_URLS = [/\/api\/telemetry\//];
 
-const resource = resourceFromAttributes({ 'service.name': 'miami-vice-frontend' });
+// `service.instance.id` (plan-mark6.md action 6) : tous les clients web
+// partagent le même `service.name=miami-vice-frontend` - sans cet
+// attribut, impossible de distinguer les traces/logs d'un client précis
+// dans Tempo/Grafana. Généré en mémoire au chargement de ce module (pas
+// persisté en `localStorage`/`sessionStorage`) : une nouvelle identité à
+// chaque rechargement de page, volontairement - pas un identifiant de
+// tracking longue durée. `crypto.randomUUID()` : disponible nativement
+// dans les navigateurs modernes ciblés par ce projet, pas besoin d'une
+// dépendance uuid supplémentaire - mais réservé aux contextes sécurisés
+// (HTTPS ou `localhost`/`127.0.0.1`). `vite.config.ts` bind sur
+// `host: '0.0.0.0'`, donc accessible en HTTP simple depuis le LAN : dans ce
+// cas `crypto.randomUUID` est `undefined` et lèverait une `TypeError` au
+// chargement de ce module, importé en tout premier dans `main.tsx` avant le
+// rendu de `App` - cassant toute l'application, pas juste la télémétrie.
+// Fallback UUID v4 manuel (non cryptographiquement sûr, suffisant pour un
+// simple identifiant de session non persisté).
+function generateInstanceId(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+    const r = (Math.random() * 16) | 0;
+    const v = c === 'x' ? r : (r & 0x3) | 0x8;
+    return v.toString(16);
+  });
+}
+
+const instanceId = generateInstanceId();
+
+const resource = resourceFromAttributes({
+  'service.name': 'miami-vice-frontend',
+  'service.instance.id': instanceId,
+});
 
 const tracerProvider = new WebTracerProvider({
   resource,

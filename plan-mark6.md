@@ -290,8 +290,15 @@
   ci-dessus) une fois construit, sans travail supplémentaire (même
   mécanisme d'instrumentation générique, pas de câblage spécifique par
   cible).
-- **Statut** : ✅ conçu, prêt à dispatcher — dépendance levée, l'action 7
-  de Mark 5 est livrée (commit `ea4aa0a`, 2026-12-03).
+- **Statut** : ✅ fait (2026-12-03) — appels sortants backend
+  instrumentés (`RequestsInstrumentor`, package
+  `opentelemetry-instrumentation-requests`), `service.instance.id`
+  ajouté côté frontend (UUID généré en mémoire avec fallback défensif si
+  `crypto.randomUUID` indisponible, cas LAN/HTTP non-sécurisé). 2
+  itérations : 1re passe worker + testeur/pessimiste/candide, pessimiste
+  a remonté 2 points réels (fallback UUID manquant, doc specs imprécise
+  sur portée globale du patch `requests`) corrigés en 2e passe.
+  testeur-global OK.
 
 ## 7. [UX] Sélecteur de classes cibles (joint-1-1/joint-1-n/datasource) : modale à double liste
 

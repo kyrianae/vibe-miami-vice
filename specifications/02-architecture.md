@@ -380,6 +380,17 @@ que `/api/read/*` ouvert par défaut.
   elle-même ; export OTLP gRPC vers `otel-collector:4317` (**jamais**
   directement vers Tempo - c'est le collector qui réexporte via son
   pipeline `traces`). Resource `service.name=miami-vice-backend`.
+  **Appels sortants** (plan-mark6.md action 6) : `RequestsInstrumentor().
+  instrument()` (package `opentelemetry-instrumentation-requests`)
+  instrumente la librairie `requests` globalement et pour tout le process
+  (pas seulement un module donné), sous la même garde idempotente
+  `_initialized` - tout appel `requests.get(...)`/`requests.post(...)` émis
+  depuis n'importe quel module du backend apparaît comme span enfant de la
+  span Flask entrante si cet appel a lieu pendant le traitement d'une
+  requête HTTP, complétant la chaîne frontend → backend → datasource dans
+  une seule trace. Couvre notamment les appels de
+  `backend/routes/routes_overview.py` vers Prometheus/Loki/Tempo et ceux de
+  `backend/auth/keycloak_admin.py` vers l'API admin Keycloak.
 - **Frontend** : `frontend/src/telemetry.ts`, importé en tout premier dans
   `frontend/src/main.tsx` (avant le rendu de `App`) - OpenTelemetry JS web
   SDK (`@opentelemetry/sdk-trace-web` + `instrumentation-fetch` +
@@ -392,9 +403,14 @@ que `/api/read/*` ouvert par défaut.
   de l'instrumentation fetch (évite que les exporters OTLP ne s'auto-
   tracent). Export des spans vers `/api/telemetry/v1/traces`, des logs vers
   `/api/telemetry/v1/logs` (**jamais** vers le collector directement).
-  Resource `service.name=miami-vice-frontend`. Capture minimale des logs
-  applicatifs (pas d'auto-instrumentation générique possible côté
-  navigateur, contrairement aux traces) : `window.onerror`/
+  Resource `service.name=miami-vice-frontend` + `service.instance.id`
+  (plan-mark6.md action 6) : UUID généré en mémoire via
+  `crypto.randomUUID()` au chargement du module `telemetry.ts` - **pas**
+  persisté en `localStorage`/`sessionStorage`, nouvelle identité à chaque
+  rechargement de page, permet de distinguer les traces/logs d'un client
+  web précis dans Tempo/Grafana sans changer `service.name`. Capture
+  minimale des logs applicatifs (pas d'auto-instrumentation générique
+  possible côté navigateur, contrairement aux traces) : `window.onerror`/
   `unhandledrejection` émis comme logs `ERROR` via `@opentelemetry/
   api-logs`.
 - **Échantillonnage 100%** des deux côtés (`AlwaysOnSampler`/

@@ -29,6 +29,7 @@ from opentelemetry import metrics, trace
 from opentelemetry.exporter.otlp.proto.grpc.metric_exporter import OTLPMetricExporter
 from opentelemetry.exporter.otlp.proto.grpc.trace_exporter import OTLPSpanExporter
 from opentelemetry.instrumentation.flask import FlaskInstrumentor
+from opentelemetry.instrumentation.requests import RequestsInstrumentor
 from opentelemetry.sdk.metrics import MeterProvider
 from opentelemetry.sdk.metrics.export import PeriodicExportingMetricReader
 from opentelemetry.sdk.resources import Resource
@@ -91,6 +92,17 @@ def init_telemetry(app):
     trace.set_tracer_provider(provider)
 
     FlaskInstrumentor().instrument_app(app)
+
+    # Appels sortants (plan-mark6.md action 6) : `routes/routes_overview.py`
+    # utilise `requests.get(...)` pour interroger Prometheus/Loki/Tempo (et
+    # demain le `requester`, action 5) - sans cette instrumentation, ces
+    # appels restent invisibles dans Tempo, la trace s'arrêtant à la
+    # frontière Flask entrante. `RequestsInstrumentor().instrument()` patche
+    # la librairie `requests` globalement (pas par instance de session) :
+    # chaque appel sortant devient un span enfant de la span Flask courante,
+    # propagé automatiquement via le contexte OTel actif - pas de câblage
+    # manuel par appel.
+    RequestsInstrumentor().instrument()
 
     # Métriques (plan-mark5.md action 7) : même endpoint OTLP gRPC que les
     # traces ci-dessus (receiver `otlp` commun aux 3 signaux côté
