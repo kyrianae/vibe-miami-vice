@@ -294,8 +294,45 @@
   d'appel direct), potentiellement d'autres futurs modules consommateurs
   de datasources, `specifications/02-architecture.md` (nouveau composant
   d'infra à documenter).
-- **Statut** : ✅ conçu, prêt à implémenter — démarche interactive du
-  2026-12-04 conclue, plus de point ouvert.
+- **Statut** : ✅ fait (2026-12-04) — implémenté en pilote via
+  [GitHub Spec Kit](https://github.com/github/spec-kit)
+  (`specs/001-datasource-requester/`, `.specify/memory/
+  constitution.md`), 2 itérations :
+  - **Itération 1** : `requester/` complet (app.py, cache.py,
+    concurrency.py, registre déclaratif prometheus/loki/tempo avec
+    adaptateurs dédiés instant/range/search/trace-detail — forme
+    découverte à l'implémentation, pas anticipée dans la conception),
+    migration de `backend/routes/routes_overview.py` (requêtes
+    paramétrées déléguées au gateway, pings de vivacité bruts restés
+    directs — décision assumée), service `docker-compose.yml` sans port
+    hôte, `specifications/02-architecture.md` §6quinquies.
+    `/speckit-analyze` a trouvé 3 écarts réels avant même d'écrire le
+    code (TTL non configurable, citation de champ manquante, formulation
+    imprécise sur la lecture des env vars) — corrigés avant dispatch du
+    code. Validation live contre la vraie stack : cache hit confirmé sur
+    Prometheus réel, 400/502/pas de port hôte tous vérifiés.
+  - **Itération 2** (testeur OK, pessimiste + candide convergents
+    indépendamment sur le même point critique) : gunicorn tournait en
+    worker `sync` par défaut (aucun `--threads`) — traite UNE requête
+    HTTP à la fois pour tout le process, rendant le `Semaphore(N)` par
+    datasource structurellement **inatteignable** en production (jamais
+    plus d'1 appel sortant en vol, tous datasources confondus) ;
+    FR-003/SC-002 étaient satisfaits par la sérialisation gunicorn
+    elle-même, pas par le mécanisme construit pour ça. Corrigé :
+    `--worker-class gthread --threads 20` (processus unique conservé —
+    cache/sémaphores restent un état partagé cohérent — mais plusieurs
+    threads dedans, qui peuvent réellement se bloquer mutuellement).
+    Vérifié empiriquement : 8 requêtes concurrentes réelles en 0.038s
+    total contre 0.185s si pleinement sérialisées. Deux points
+    additionnels de pessimiste traités : garde-fou anti-régression si
+    `--workers` > 1 est ajouté un jour (processus séparés, fragmenterait
+    silencieusement cache/sémaphores — nouveau test dédié), et un crash
+    500 latent sur un paramètre non hashable (jamais déclenché
+    aujourd'hui, corrigé par anticipation).
+  - **Verdict final** : 18/18 tests `requester/`, 344/344 tests backend,
+    stack complète (12 services) saine. Commits :
+    `2912ffd`..`a90fc52` (pilote complet, voir `git log` pour le détail
+    de chaque étape Speckit).
 
 ## 6. [Dette technique / observabilité] Tracing bout-en-bout élargi : appels internes + identité par client frontend
 
