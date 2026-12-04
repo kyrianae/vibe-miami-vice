@@ -447,3 +447,60 @@
   section Navigation).
 - **Statut** : ✅ conçu, prêt à implémenter — démarche interactive du
   2026-12-04 conclue, plus de point ouvert.
+
+## 9. [Simplification] Intégration de la Recherche dans Navigation (filtre layer/classe/recherche), sidebar élargie
+
+> Demande utilisateur (2026-12-04), suite directe de l'action 8 —
+> poursuite de la même logique de consolidation.
+
+- **Problème (confirmé par lecture du code)** : `RecherchePage.tsx`
+  (plan-mark3.md action 21) porte un **troisième** mécanisme de
+  filtrage à facettes (sélection layers/classes/attributs, OR au sein
+  d'une catégorie, ET entre catégories), en plus de l'arbre de
+  Navigation et de l'ex-sidebar à facettes d'Affichage (retirée par
+  l'action 8) — trois surfaces de filtrage différentes pour des besoins
+  proches. Les résultats de Recherche sont groupés par objet et
+  **traversent toutes les classes à la fois** (`groupedResults`,
+  `RecherchePage.tsx` ~ligne 193) — fonctionnellement cross-classe,
+  contrairement à Navigation qui est mono-classe par construction (un
+  tableau = une classe sélectionnée dans l'arbre).
+- **Correctif (tranché)** :
+  - Retrait de la page Navbar « Recherche » (bouton, valeur `Page`,
+    branche `App.tsx`) — Navigation absorbe la recherche plein texte.
+  - Dans le filtre de Navigation (sidebar) : ajout d'un champ
+    **Recherche** (texte libre, réutilise `apiSearch`) **à côté** des
+    sélecteurs existants **Layer** et **Classe** — les 3 critères
+    cohabitent dans le même panneau de filtre, au même niveau (lecture
+    de la demande utilisateur : « layer / classe / recherche »).
+  - Options fuzzy/historique (déjà existantes dans `RecherchePage.tsx`)
+    conservées dans le champ recherche intégré (toggle, position à
+    déterminer à l'implémentation).
+  - **Sidebar légèrement élargie** : largeur actuelle insuffisante pour
+    accueillir confortablement le nouveau champ recherche en plus de
+    l'arbre existant et du switch table/carte (action 8).
+  - **⚠️ Changement de comportement assumé, pas une suppression
+    silencieuse** : la recherche devient un filtre **au sein de la
+    classe sélectionnée** dans l'arbre (cohérent avec le caractère
+    mono-classe de Navigation), et non plus une recherche plein texte
+    **sans classe présélectionnée** traversant tout le modèle en un
+    seul résultat groupé comme aujourd'hui. C'est une réduction réelle
+    de capacité (perte du « chercher partout sans savoir dans quelle
+    classe regarder d'abord ») en échange de la simplification demandée
+    — lecture déduite de la formulation de la demande (recherche au
+    même niveau que layer/classe, pas une page de résultats séparée) ;
+    **à confirmer explicitement si cette lecture est incorrecte avant
+    dispatch**.
+- **Effort** : moyen — retrait d'une page (`RecherchePage.tsx`),
+  intégration du champ recherche + logique associée dans le filtre de
+  Navigation, migration Navbar/App.tsx/types.ts/specs.
+- **Fichiers** : `frontend/src/pages/NavigationPage.tsx` (champ
+  recherche dans le filtre, logique fuzzy/historique reprise de
+  `RecherchePage.tsx`), `frontend/src/pages/RecherchePage.tsx`
+  (supprimé), `frontend/src/components/Navbar.tsx`, `frontend/src/
+  App.tsx`, `frontend/src/types.ts` (type `Page` réduit),
+  `frontend/src/styles.css` (largeur sidebar), `specifications/
+  05-frontend.md` (section Recherche à retirer/fusionner dans la
+  section Navigation).
+- **Statut** : 🔷 conçu, **un point à confirmer avant dispatch** (voir
+  ⚠️ ci-dessus — changement de capacité de la recherche, pas juste de
+  placement).

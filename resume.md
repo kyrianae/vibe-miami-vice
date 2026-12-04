@@ -20,3 +20,4 @@
 | 6 | Tracing bout-en-bout élargi : appels internes + identité par client frontend | ✅ fait |
 | 7 | Sélecteur de classes cibles (joint-1-1/joint-1-n/datasource) : modale à double liste | ✅ fait |
 | 8 | Fusion Affichage → Navigation, retrait de la sidebar à facettes | ✅ conçu, prêt à implémenter — démarche interactive conclue (2026-12-04) |
+| 9 | Intégration Recherche dans Navigation (filtre layer/classe/recherche), sidebar élargie | 🔷 conçu, un point à confirmer avant dispatch (changement de capacité de la recherche) |
