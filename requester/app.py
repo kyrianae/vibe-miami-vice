@@ -29,13 +29,23 @@ _HTTP_TIMEOUT_SECONDS = 5
 
 
 def _query_prometheus(base_url, params):
-    r = requests.get(f"{base_url}/api/v1/query", params=params, timeout=_HTTP_TIMEOUT_SECONDS)
+    """Instant query (`/api/v1/query`) par défaut, range query
+    (`/api/v1/query_range`) si `start` est fourni - les deux formes
+    utilisées par `backend/routes/routes_overview.py` (services up/down en
+    instant, tendance object_counts en range)."""
+    path = "/api/v1/query_range" if "start" in params else "/api/v1/query"
+    r = requests.get(f"{base_url}{path}", params=params, timeout=_HTTP_TIMEOUT_SECONDS)
     r.raise_for_status()
     return r.json()
 
 
 def _query_loki(base_url, params):
-    r = requests.get(f"{base_url}/loki/api/v1/query_range", params=params, timeout=_HTTP_TIMEOUT_SECONDS)
+    """Même logique que Prometheus ci-dessus : range query
+    (`/loki/api/v1/query_range`) si `start` est fourni (recherche de logs
+    sur une fenêtre), instant query (`/loki/api/v1/query`) sinon
+    (comptage ponctuel type `count_over_time` du widget Santé)."""
+    path = "/loki/api/v1/query_range" if "start" in params else "/loki/api/v1/query"
+    r = requests.get(f"{base_url}{path}", params=params, timeout=_HTTP_TIMEOUT_SECONDS)
     r.raise_for_status()
     return r.json()
 
