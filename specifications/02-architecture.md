@@ -605,6 +605,112 @@ Prometheus lui-même (pas de table de snapshot applicative dédiée).
 `frontend/src/api.ts`/`frontend/src/types.ts` (fonctions/types
 `apiOverview*`/`Overview*`).
 
+## 6quater. Dashboard Grafana « Overview » (équivalent infra de la page Overview)
+
+> Ajouté 2026-12-03, `plan-mark6.md` action 1. Reprend, côté Grafana, les
+> mêmes données que les 3 sous-onglets de la page Overview (§6ter
+> ci-dessus) — pour un opérateur qui consulte Grafana pour l'infra
+> générale (déjà le réflexe existant pour le dashboard agents Claude, §6)
+> sans avoir à ouvrir l'app elle-même.
+
+**Un seul dashboard** (`monitoring-stack/grafana/dashboards/overview.json`,
+uid `mv-overview-01`), pas 3 fichiers séparés par sous-onglet : choix
+tranché par cohérence avec le fichier unique déjà en place
+(`claude-agents-perso.json`) et parce que les 3 rows pliables natives
+Grafana (type `row`, un par sous-onglet Santé/Debug/Stats objets)
+suffisent à naviguer sans la complexité de 3 provisionnements distincts.
+Provisionné automatiquement par le provider générique déjà en place
+(`monitoring-stack/grafana/provisioning/dashboards/dashboards.yml`, scanne
+tout `dashboards/`) — **aucun ajustement de provisioning nécessaire**, le
+volume `./monitoring-stack/grafana/dashboards:/var/lib/grafana/dashboards:ro`
+(`monitoring-stack/docker-compose.yml`) couvre déjà tout nouveau fichier
+déposé dans ce dossier.
+
+**Row Santé** :
+- Panel stat « État des services » : PromQL `up{job=~"node-exporter|
+  otel-collector"}` — **limité à ces 2 jobs volontairement** (limitation
+  documentée dans la `description` du panel) : Prometheus/Loki/Tempo n'ont
+  pas de métrique `up{}` les concernant (pas scrapés eux-mêmes par
+  Prometheus, `monitoring-stack/prometheus/prometheus.yml`) — le backend
+  (`routes_overview.py::overview_services`) les vérifie par HTTP direct
+  (`/-/healthy`, `/ready`), ce qu'un panel Grafana ne peut pas répliquer
+  nativement sans `blackbox-exporter` (absent de cette stack). Pas de
+  faux-simulacre tenté.
+- 2 panels natifs Tempo (type `traces`, TraceQL `{resource.service.name=~
+  "miami-vice-.*"}` vs `&& status=error`, fenêtre fixe 15 min via la
+  propriété panel-level `timeFrom: "15m"` — indépendante du sélecteur de
+  plage du dashboard, cf. `_HEALTH_WINDOW_MINUTES`) côte à côte :
+  « Traces totales » / « Traces en erreur » — comparaison visuelle des 2
+  panels = approximation du taux d'erreur. Pas de panel timeseries/stat
+  Prometheus natif possible ici : aucun spanmetrics/`metrics_generator`
+  activé côté Tempo (`monitoring-stack/tempo/tempo-config.yml`), donc pas
+  de requête TraceQL « metrics » (`rate()`/`count_over_time()`)
+  disponible — même compromis que le backend (comptage par trace, fenêtre
+  fixe, pas un calcul de SLO précis). **Vérifié empiriquement**
+  (2026-12-04) : ces panels (`queryType: "traceql"` + `tableType:
+  "traces"`) ne passent pas par `/api/ds/query` côté backend Go (qui
+  rejette ce `queryType` avec `unsupported query type`), mais par un
+  appel resource émis côté frontend du plugin Tempo
+  (`datasource.ts::handleTraceQlQuery` → `_request('/api/search', ...)`
+  via le datasource proxy) — reproduit avec succès par
+  `GET /api/datasources/proxy/uid/tempo/api/search?q=<traceql>&start=
+  <epoch>&end=<epoch>&limit=500` (HTTP 200, `traces[]` exploitable avec
+  `traceID`/`rootServiceName`/`rootTraceName`/`durationMs`). Schéma JSON
+  confirmé correct pour Grafana 11.3.1, aucune correction de `type`/
+  `queryType`/`tableType` nécessaire — seul le `timeFrom` fixe manquait
+  (ajouté).
+- Panel stat « Logs d'erreur récents » : LogQL `count_over_time({exporter=
+  "OTLP"} |~ "(?i)error" [15m])`, même requête que
+  `routes_overview.py::overview_health`.
+- Panel stat « Latence globale moyenne (ms) » : même requête/datasource
+  que « Traces totales » (même fenêtre fixe 15 min, `timeFrom: "15m"`),
+  réduite via 2 transformations Grafana : `filterFieldsByName` (ne garde
+  que le champ `traceDuration`, alimenté par `durationMs` de chaque trace
+  — cf. `tempo/resultTransformer.ts::createTableFrameFromTraceQlQuery`)
+  puis `reduce` (calc `mean`) pour une valeur unique. Équivalent Grafana
+  de `avg_latency_ms` (`routes_overview.py::overview_health`). Vérifié
+  empiriquement (2026-12-04) que le champ `traceDuration` est bien présent
+  et numérique dans les réponses `/api/search` réelles — principe reduce
+  confirmé viable. LIMITATION : les transformations Grafana s'appliquent
+  côté frontend (`PanelQueryRunner`), non vérifiables par simple requête
+  API comme les 2 panels voisins (seulement par inspection du code source
+  du plugin et du champ réellement renvoyé). AUTRE LIMITATION (2 analyses
+  indépendantes du code source du plugin Tempo, `resultTransformer.ts`
+  ligne ~641) : pour une trace sans `durationMs` (trace sous-milliseconde,
+  absente de la réponse Tempo — observé empiriquement 1 trace sur 49 dans
+  le trafic réel de cette stack), le plugin pousse la string littérale
+  `'<1ms'` dans `traceDuration` au lieu d'un nombre ; le `reduce mean` de
+  ce panel ignore silencieusement ces entrées non numériques, alors que le
+  backend (`routes_overview.py::overview_health`, ligne ~168) s'en
+  protège explicitement (`if "durationMs" in t`) — la moyenne affichée
+  côté Grafana peut donc légèrement diverger de `avg_latency_ms` si de
+  telles traces apparaissent dans la fenêtre. Écart jugé marginal, non
+  corrigé, seulement documenté.
+
+**Row Debug** : panel `logs` natif (datasource Loki, requête
+`{exporter="OTLP"}`) + panel `traces` natif (datasource Tempo, TraceQL
+`{resource.service.name=~"miami-vice-.*"}`) — plage temporelle pilotée par
+le sélecteur de dashboard (pas de fenêtre fixe, contrairement à Santé).
+Latence par endpoint (`GET /api/overview/latency`, agrégation côté
+backend) **non reproduite** côté Grafana — nécessiterait un calcul
+d'agrégation par `rootTraceName` qu'aucun panel natif Tempo/Prometheus ne
+fait nativement sans spanmetrics ; hors scope de cette action (pas listée
+dans les 3 sous-onglets au sens strict du plan, limitation acceptée).
+
+**Row Stats objets** : 3 panels `bargauge` (comptage courant, un par
+dimension `meta_class`/`layer`/`domain`, PromQL instantané
+`miami_vice_object_count{dimension="<dimension>"}`, légende `{{key}}`) +
+3 panels `timeseries` (tendance, même expr en requête de plage pilotée par
+le sélecteur de dashboard — équivalent Grafana de `GET /api/overview/
+object_counts/trend`). Mêmes labels exacts que la métrique déjà émise par
+`backend/telemetry.py`/`backend/scheduler.py` (§6ter) — aucune nouvelle
+métrique créée.
+
+**Fichiers** : `monitoring-stack/grafana/dashboards/overview.json`
+(nouveau). Aucun changement sur `monitoring-stack/grafana/provisioning/
+dashboards/dashboards.yml` ni sur `monitoring-stack/docker-compose.yml`
+(volume déjà en place, vérifié).
+
 ## 7. LDAP (désactivé)
 
 `docker-compose.yml` définit deux services **entièrement commentés** :

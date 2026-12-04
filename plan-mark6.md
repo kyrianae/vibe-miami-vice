@@ -47,9 +47,11 @@
 - **Fichiers** : `monitoring-stack/grafana/dashboards/` (nouveau fichier
   JSON), `monitoring-stack/grafana/provisioning/` (si ajustement
   nécessaire), `specifications/` (section observabilité à compléter).
-- **Statut** : 🔷 conçu dans ses grandes lignes, **en attente de la fin
-  de l'action 7 de `plan-mark5.md`** avant dispatch (conflit de données
-  direct sinon).
+- **Statut** : ✅ fait (2026-12-04) — dashboard unique
+  `monitoring-stack/grafana/dashboards/overview.json`, 3 rows Santé/
+  Debug/Stats objets. 2 itérations de correction : panels Tempo traces +
+  fenêtre 15 min fixe + panel latence globale ajoutée, puis limitation
+  `'<1ms'`/mean documentée. Testeur-global OK.
 
 ## 2. [UX / Dette technique] ConfigurationPage.tsx : retrait du titre de page redondant
 

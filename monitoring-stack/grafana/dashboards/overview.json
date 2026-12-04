@@ -1,0 +1,946 @@
+{
+  "annotations": {
+    "list": [
+      {
+        "builtIn": 1,
+        "datasource": {
+          "type": "grafana",
+          "uid": "-- Grafana --"
+        },
+        "enable": true,
+        "hide": true,
+        "iconColor": "rgba(0, 211, 255, 1)",
+        "name": "Annotations & Alerts",
+        "type": "dashboard"
+      }
+    ]
+  },
+  "description": "Équivalent Grafana de la page Overview de l'app (plan-mark5.md action 7, 3 sous-onglets : Santé/Debug/Stats objets - voir frontend/src/pages/OverviewPage.tsx et backend/routes/routes_overview.py pour le détail des données reproduites ici). Dashboard unique (pas 3 fichiers séparés) : plus simple à naviguer via les rows pliables ci-dessous, cohérent avec le fichier unique déjà en place (claude-agents-perso.json). Voir specifications/02-architecture.md section 6 pour le détail des choix et limitations.",
+  "editable": true,
+  "fiscalYearStartMonth": 0,
+  "graphTooltip": 0,
+  "links": [],
+  "panels": [
+    {
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 0
+      },
+      "id": 100,
+      "panels": [],
+      "title": "Santé",
+      "type": "row"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "description": "État up/down des 2 seuls jobs réellement scrapés par Prometheus (monitoring-stack/prometheus/prometheus.yml). LIMITATION CONNUE : prometheus/loki/tempo n'ont pas de métrique up{} les concernant (pas scrapés eux-mêmes) - le backend (routes_overview.py::overview_services) les vérifie par HTTP direct (/-/healthy, /ready), ce qu'un panel Grafana ne peut pas répliquer nativement sans blackbox-exporter (absent de cette stack). Ce panel se limite donc volontairement à node-exporter/otel-collector.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "mappings": [
+            {
+              "options": {
+                "0": {
+                  "color": "red",
+                  "index": 0,
+                  "text": "down"
+                },
+                "1": {
+                  "color": "green",
+                  "index": 1,
+                  "text": "up"
+                }
+              },
+              "type": "value"
+            }
+          ],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 0,
+        "y": 1
+      },
+      "id": 101,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "percentChangeColorMode": "standard",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": true
+        },
+        "showPercentChange": false,
+        "textMode": "value_and_name",
+        "wideLayout": true
+      },
+      "pluginVersion": "11.3.1",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "up{job=~\"node-exporter|otel-collector\"}",
+          "instant": true,
+          "legendFormat": "{{job}}",
+          "refId": "A"
+        }
+      ],
+      "title": "État des services (node-exporter / otel-collector)",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "tempo",
+        "uid": "tempo"
+      },
+      "description": "Traces totales des 2 services applicatifs sur une fenêtre fixe de 15 min (timeFrom panel, indépendante du sélecteur de plage du dashboard - cf. _HEALTH_WINDOW_MINUTES, backend/routes/routes_overview.py::overview_health). Comparer le nombre de lignes ici au panel \"Traces en erreur\" à droite donne une approximation visuelle du taux d'erreur - pas de métrique Prometheus dédiée (pas de spanmetrics/metrics_generator activé côté Tempo, monitoring-stack/tempo/tempo-config.yml), donc pas de panel timeseries natif possible. Même compromis que le backend (comptage par trace, pas par span). Vérifié empiriquement (2026-12-04) : ce panel (queryType traceql + tableType traces) ne passe PAS par /api/ds/query côté backend Go (qui rejette ce queryType, \"unsupported query type\") mais par un appel resource côté frontend (tempo/datasource.ts::handleTraceQlQuery -> _request('/api/search',...) via le proxy datasource) - reproduit avec succès via `GET /api/datasources/proxy/uid/tempo/api/search?q={resource.service.name=~\"miami-vice-.*\"}&start=<epoch>&end=<epoch>&limit=500` (HTTP 200, `traces[]` exploitable avec traceID/rootServiceName/rootTraceName/durationMs). Schéma JSON du panel confirmé correct pour Grafana 11.3.1, aucune correction nécessaire.",
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 8,
+        "y": 1
+      },
+      "id": 102,
+      "targets": [
+        {
+          "datasource": {
+            "type": "tempo",
+            "uid": "tempo"
+          },
+          "limit": 500,
+          "query": "{resource.service.name=~\"miami-vice-.*\"}",
+          "queryType": "traceql",
+          "refId": "A",
+          "tableType": "traces"
+        }
+      ],
+      "timeFrom": "15m",
+      "title": "Traces totales (15 min, tous services)",
+      "type": "traces"
+    },
+    {
+      "datasource": {
+        "type": "tempo",
+        "uid": "tempo"
+      },
+      "description": "Même requête que le panel \"Traces totales\" avec && status=error - sous-ensemble en erreur, fenêtre fixe identique 15 min (timeFrom panel, indépendante du sélecteur de plage du dashboard). Comparaison visuelle des deux panels = approximation du taux d'erreur. Vérifié empiriquement (2026-12-04) via `GET /api/datasources/proxy/uid/tempo/api/search?q={resource.service.name=~\"miami-vice-.*\" && status=error}&start=<epoch>&end=<epoch>&limit=500` (même mécanisme que le panel \"Traces totales\", voir sa description) : HTTP 200, `traces: []` en l'absence d'erreur réelle au moment du test - comportement attendu, pas une erreur de requête.",
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 16,
+        "y": 1
+      },
+      "id": 103,
+      "targets": [
+        {
+          "datasource": {
+            "type": "tempo",
+            "uid": "tempo"
+          },
+          "limit": 500,
+          "query": "{resource.service.name=~\"miami-vice-.*\" && status=error}",
+          "queryType": "traceql",
+          "refId": "A",
+          "tableType": "traces"
+        }
+      ],
+      "timeFrom": "15m",
+      "title": "Traces en erreur (15 min, tous services)",
+      "type": "traces"
+    },
+    {
+      "datasource": {
+        "type": "tempo",
+        "uid": "tempo"
+      },
+      "description": "Latence globale moyenne, 15 dernières minutes (timeFrom panel, même fenêtre fixe que les 2 panels Tempo voisins) - équivalent Grafana de avg_latency_ms (backend/routes/routes_overview.py::overview_health, moyenne des durationMs sur 15 min). Même requête que le panel \"Traces totales\" (tableType traces), réduite via 2 transformations : filterFieldsByName (ne garde que le champ traceDuration, en ms, alimenté par durationMs de chaque trace - cf. tempo/resultTransformer.ts::createTableFrameFromTraceQlQuery) puis reduce (calc mean) pour obtenir une valeur unique affichée en stat. Vérifié empiriquement (2026-12-04) : le champ traceDuration est bien présent et numérique dans les trames retournées par /api/search (ex. durationMs=6 sur la trace observée) - principe reduce confirmé viable sur des données réelles. LIMITATION CONNUE : les transformations Grafana s'appliquent côté frontend (PanelQueryRunner), pas côté backend - non vérifiable par simple requête API comme les 2 panels voisins, seulement par inspection du code source du plugin Tempo et du champ réellement présent dans la réponse. AUTRE LIMITATION CONNUE (2 analyses indépendantes, code source du plugin Tempo, resultTransformer.ts ligne ~641) : pour une trace sans durationMs (trace sous-milliseconde, absente de la réponse Tempo - observé empiriquement 1 trace sur 49 dans le trafic réel de cette stack), le plugin pousse la string litterale '<1ms' dans traceDuration au lieu d'un nombre ; le reduce mean de ce panel ignore silencieusement ces entrees non numeriques, alors que le backend (routes_overview.py::overview_health, ligne ~168) s'en protège explicitement (if \"durationMs\" in t) - la moyenne affichée ici peut donc légèrement diverger de avg_latency_ms si de telles traces apparaissent dans la fenêtre. Écart jugé marginal, non corrigé, seulement documenté.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "unit": "ms"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 5,
+        "w": 8,
+        "x": 8,
+        "y": 9
+      },
+      "id": 105,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "percentChangeColorMode": "standard",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "showPercentChange": false,
+        "textMode": "value_and_name",
+        "wideLayout": true
+      },
+      "pluginVersion": "11.3.1",
+      "targets": [
+        {
+          "datasource": {
+            "type": "tempo",
+            "uid": "tempo"
+          },
+          "limit": 500,
+          "query": "{resource.service.name=~\"miami-vice-.*\"}",
+          "queryType": "traceql",
+          "refId": "A",
+          "tableType": "traces"
+        }
+      ],
+      "timeFrom": "15m",
+      "title": "Latence globale moyenne (ms)",
+      "transformations": [
+        {
+          "id": "filterFieldsByName",
+          "options": {
+            "include": {
+              "names": [
+                "traceDuration"
+              ]
+            }
+          }
+        },
+        {
+          "id": "reduce",
+          "options": {
+            "includeTimeField": false,
+            "reducers": [
+              "mean"
+            ]
+          }
+        }
+      ],
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "description": "count_over_time({exporter=\"OTLP\"} |~ \"(?i)error\" [15m]) - même requête LogQL que backend/routes/routes_overview.py::overview_health. Label exporter=\"OTLP\" : seul label garanti posé par l'exporter Loki de l'otel-collector, pas de label severity/service_name exploitable (voir docstring du module).",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1
+              },
+              {
+                "color": "red",
+                "value": 20
+              }
+            ]
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 5,
+        "w": 8,
+        "x": 0,
+        "y": 9
+      },
+      "id": 104,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "percentChangeColorMode": "standard",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "showPercentChange": false,
+        "textMode": "auto",
+        "wideLayout": true
+      },
+      "pluginVersion": "11.3.1",
+      "targets": [
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "count_over_time({exporter=\"OTLP\"} |~ `(?i)error` [15m])",
+          "instant": true,
+          "legendFormat": "logs d'erreur",
+          "refId": "A"
+        }
+      ],
+      "title": "Logs d'erreur récents (15 min)",
+      "type": "stat"
+    },
+    {
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 14
+      },
+      "id": 200,
+      "panels": [],
+      "title": "Debug",
+      "type": "row"
+    },
+    {
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "description": "Logs récents, requête LogQL {exporter=\"OTLP\"} - même requête par défaut que backend/routes/routes_overview.py::overview_logs (sous-onglet Debug de l'app). Plage temporelle pilotée par le sélecteur de dashboard (en haut à droite), pas de fenêtre fixe contrairement au widget Santé.",
+      "gridPos": {
+        "h": 11,
+        "w": 12,
+        "x": 0,
+        "y": 15
+      },
+      "id": 201,
+      "options": {
+        "dedupStrategy": "none",
+        "enableLogDetails": true,
+        "prettifyLogMessage": false,
+        "showCommonLabels": false,
+        "showLabels": false,
+        "showTime": true,
+        "sortOrder": "Descending",
+        "wrapLogMessage": false
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "{exporter=\"OTLP\"}",
+          "refId": "A"
+        }
+      ],
+      "title": "Logs récents",
+      "type": "logs"
+    },
+    {
+      "datasource": {
+        "type": "tempo",
+        "uid": "tempo"
+      },
+      "description": "Traces récentes, TraceQL {resource.service.name=~\"miami-vice-.*\"} - même requête par défaut que backend/routes/routes_overview.py::overview_traces (sous-onglet Debug de l'app, sans filtre service). Plage temporelle pilotée par le sélecteur de dashboard (pas de fenêtre fixe ici, contrairement aux panels équivalents de la row Santé). Vérifié empiriquement (2026-12-04) : même mécanisme que les panels Tempo de la row Santé (voir leur description pour le détail du test), `GET /api/datasources/proxy/uid/tempo/api/search?q={resource.service.name=~\"miami-vice-.*\"}&...` retourne un tableau `traces[]` exploitable sans erreur.",
+      "gridPos": {
+        "h": 11,
+        "w": 12,
+        "x": 12,
+        "y": 15
+      },
+      "id": 202,
+      "targets": [
+        {
+          "datasource": {
+            "type": "tempo",
+            "uid": "tempo"
+          },
+          "limit": 50,
+          "query": "{resource.service.name=~\"miami-vice-.*\"}",
+          "queryType": "traceql",
+          "refId": "A",
+          "tableType": "traces"
+        }
+      ],
+      "title": "Traces récentes",
+      "type": "traces"
+    },
+    {
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 26
+      },
+      "id": 300,
+      "panels": [],
+      "title": "Stats objets",
+      "type": "row"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "description": "Comptage courant par meta-classe - gauge miami_vice_object_count{dimension=\"meta_class\"}, labels exacts émis par backend/telemetry.py (recalculé toutes les heures par backend/scheduler.py). Une barre par valeur du label key (nom de meta-classe).",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 7,
+        "w": 8,
+        "x": 0,
+        "y": 27
+      },
+      "id": 301,
+      "options": {
+        "displayMode": "gradient",
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "maxVizHeight": 300,
+        "minVizHeight": 10,
+        "minVizWidth": 0,
+        "namePlacement": "auto",
+        "orientation": "horizontal",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": true
+        },
+        "showUnfilled": true,
+        "sizing": "auto",
+        "valueMode": "color"
+      },
+      "pluginVersion": "11.3.1",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "miami_vice_object_count{dimension=\"meta_class\"}",
+          "instant": true,
+          "legendFormat": "{{key}}",
+          "refId": "A"
+        }
+      ],
+      "title": "Comptage courant par meta-classe",
+      "type": "bargauge"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "description": "Comptage courant par layer - gauge miami_vice_object_count{dimension=\"layer\"}.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 7,
+        "w": 8,
+        "x": 8,
+        "y": 27
+      },
+      "id": 302,
+      "options": {
+        "displayMode": "gradient",
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "maxVizHeight": 300,
+        "minVizHeight": 10,
+        "minVizWidth": 0,
+        "namePlacement": "auto",
+        "orientation": "horizontal",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": true
+        },
+        "showUnfilled": true,
+        "sizing": "auto",
+        "valueMode": "color"
+      },
+      "pluginVersion": "11.3.1",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "miami_vice_object_count{dimension=\"layer\"}",
+          "instant": true,
+          "legendFormat": "{{key}}",
+          "refId": "A"
+        }
+      ],
+      "title": "Comptage courant par layer",
+      "type": "bargauge"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "description": "Comptage courant par domaine - gauge miami_vice_object_count{dimension=\"domain\"}.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 7,
+        "w": 8,
+        "x": 16,
+        "y": 27
+      },
+      "id": 303,
+      "options": {
+        "displayMode": "gradient",
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "maxVizHeight": 300,
+        "minVizHeight": 10,
+        "minVizWidth": 0,
+        "namePlacement": "auto",
+        "orientation": "horizontal",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": true
+        },
+        "showUnfilled": true,
+        "sizing": "auto",
+        "valueMode": "color"
+      },
+      "pluginVersion": "11.3.1",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "miami_vice_object_count{dimension=\"domain\"}",
+          "instant": true,
+          "legendFormat": "{{key}}",
+          "refId": "A"
+        }
+      ],
+      "title": "Comptage courant par domaine",
+      "type": "bargauge"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "description": "Tendance historique par meta-classe - équivalent Grafana de GET /api/overview/object_counts/trend?dimension=meta_class (backend/routes/routes_overview.py), même métrique source (miami_vice_object_count, un point/heure émis par backend/scheduler.py). Plage temporelle pilotée par le sélecteur de dashboard.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "axisBorderShow": false,
+            "axisCenteredZero": false,
+            "axisColorMode": "text",
+            "axisLabel": "",
+            "axisPlacement": "auto",
+            "barAlignment": 0,
+            "barWidthFactor": 0.6,
+            "drawStyle": "line",
+            "fillOpacity": 10,
+            "gradientMode": "none",
+            "hideFrom": {
+              "legend": false,
+              "tooltip": false,
+              "viz": false
+            },
+            "insertNulls": false,
+            "lineInterpolation": "stepAfter",
+            "lineWidth": 2,
+            "pointSize": 5,
+            "scaleDistribution": {
+              "type": "linear"
+            },
+            "showPoints": "auto",
+            "spanNulls": true,
+            "stacking": {
+              "group": "A",
+              "mode": "none"
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 0,
+        "y": 34
+      },
+      "id": 304,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      },
+      "pluginVersion": "11.3.1",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "miami_vice_object_count{dimension=\"meta_class\"}",
+          "legendFormat": "{{key}}",
+          "refId": "A"
+        }
+      ],
+      "title": "Tendance par meta-classe",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "description": "Tendance historique par layer - équivalent Grafana de GET /api/overview/object_counts/trend?dimension=layer.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "axisBorderShow": false,
+            "axisCenteredZero": false,
+            "axisColorMode": "text",
+            "axisLabel": "",
+            "axisPlacement": "auto",
+            "barAlignment": 0,
+            "barWidthFactor": 0.6,
+            "drawStyle": "line",
+            "fillOpacity": 10,
+            "gradientMode": "none",
+            "hideFrom": {
+              "legend": false,
+              "tooltip": false,
+              "viz": false
+            },
+            "insertNulls": false,
+            "lineInterpolation": "stepAfter",
+            "lineWidth": 2,
+            "pointSize": 5,
+            "scaleDistribution": {
+              "type": "linear"
+            },
+            "showPoints": "auto",
+            "spanNulls": true,
+            "stacking": {
+              "group": "A",
+              "mode": "none"
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 8,
+        "y": 34
+      },
+      "id": 305,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      },
+      "pluginVersion": "11.3.1",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "miami_vice_object_count{dimension=\"layer\"}",
+          "legendFormat": "{{key}}",
+          "refId": "A"
+        }
+      ],
+      "title": "Tendance par layer",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "description": "Tendance historique par domaine - équivalent Grafana de GET /api/overview/object_counts/trend?dimension=domain.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "axisBorderShow": false,
+            "axisCenteredZero": false,
+            "axisColorMode": "text",
+            "axisLabel": "",
+            "axisPlacement": "auto",
+            "barAlignment": 0,
+            "barWidthFactor": 0.6,
+            "drawStyle": "line",
+            "fillOpacity": 10,
+            "gradientMode": "none",
+            "hideFrom": {
+              "legend": false,
+              "tooltip": false,
+              "viz": false
+            },
+            "insertNulls": false,
+            "lineInterpolation": "stepAfter",
+            "lineWidth": 2,
+            "pointSize": 5,
+            "scaleDistribution": {
+              "type": "linear"
+            },
+            "showPoints": "auto",
+            "spanNulls": true,
+            "stacking": {
+              "group": "A",
+              "mode": "none"
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 16,
+        "y": 34
+      },
+      "id": 306,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      },
+      "pluginVersion": "11.3.1",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "miami_vice_object_count{dimension=\"domain\"}",
+          "legendFormat": "{{key}}",
+          "refId": "A"
+        }
+      ],
+      "title": "Tendance par domaine",
+      "type": "timeseries"
+    }
+  ],
+  "preload": false,
+  "refresh": "1m",
+  "schemaVersion": 40,
+  "tags": [
+    "miami-vice",
+    "overview"
+  ],
+  "templating": {
+    "list": []
+  },
+  "time": {
+    "from": "now-6h",
+    "to": "now"
+  },
+  "timepicker": {},
+  "timezone": "browser",
+  "title": "Miami Vice - Overview (Santé / Debug / Stats objets)",
+  "uid": "mv-overview-01",
+  "version": 1,
+  "weekStart": ""
+}
