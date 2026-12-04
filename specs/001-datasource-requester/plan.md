@@ -59,7 +59,7 @@ usage pattern).
 | Principle / Convention | Check | Result |
 |---|---|---|
 | II. Backend-only access to external systems | The frontend never calls the gateway or any datasource directly; only `backend/` calls the gateway. | PASS |
-| III. Dynamic configuration reads | Gateway's own datasource URLs, TTL, and concurrency cap are read via `os.environ.get(...)` at call time, not frozen at import. | PASS (design intent, verified at implementation) |
+| III. Dynamic configuration reads | Gateway's own datasource URLs are read via `os.environ.get(...)` at call time, not frozen at import. The TTL and concurrency cap are read via `os.environ.get(...)` once at process startup, not hardcoded in source — a deliberate, narrower reading of this principle for these two fields specifically: a `threading.Semaphore`'s capacity is fixed at construction and cannot be re-read per call without recreating it, so "at call time" is not literally achievable there; "configurable without a code change" (the actual requirement, FR-007) is still satisfied. | PASS (with this noted exception, verified at implementation) |
 | I. Spec sync in the same pass | `specifications/02-architecture.md` gets a new section for this component in the same change that implements it. | PASS (enforced at implementation, not a planning-time artifact) |
 | No host port exposed | `docker-compose.yml` entry for `requester` has no `ports:` mapping, matching `loki`/`tempo`. | PASS |
 | HTTP by default | Plain HTTP chosen over gRPC/message queue (no external standard mandates otherwise here). | PASS |

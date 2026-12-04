@@ -49,8 +49,9 @@ description: "Task list template for feature implementation"
 ### Implementation for User Story 1
 
 - [ ] T011 [US1] Validate incoming `DatasourceQuery.datasource` (data-model.md) against the registry from T006; reject unknown names per contracts/query-endpoint.md's 400 response, in `requester/app.py` (depends on T006)
-- [ ] T012 [US1] Implement the `POST /query` handler's cache-hit path: compute `CacheKey` from `DatasourceQuery.datasource` + `DatasourceQuery.params` (data-model.md), return the cached `CachedResult.value` with `cached: true` when still fresh, in `requester/app.py` (depends on T004, T011)
-- [ ] T013 [US1] Implement the cache-miss path: perform the real outbound call, write the result as a new `CachedResult` (`value`, `expires_at = now + TTL`), return `cached: false`, in `requester/app.py` (depends on T012)
+- [ ] T011b [US1] Make the cache freshness window (TTL) configurable via `os.environ.get(...)` read once at process startup (FR-007, constitution Principle III — same "read at startup, not hardcoded" treatment as the concurrency cap, see T017/research.md), in `requester/cache.py` (depends on T004)
+- [ ] T012 [US1] Implement the `POST /query` handler's cache-hit path: compute `CacheKey` from `DatasourceQuery.datasource` + `DatasourceQuery.params` (data-model.md), store/look it up as the cache entry's `CachedResult.key`, return the cached `CachedResult.value` with `cached: true` when still fresh, in `requester/app.py` (depends on T004, T011)
+- [ ] T013 [US1] Implement the cache-miss path: perform the real outbound call, write the result as a new `CachedResult` (`key` = the `CacheKey` computed in T012, `value`, `expires_at = now + TTL` from T011b), return `cached: false`, in `requester/app.py` (depends on T012)
 - [ ] T014 [US1] Implement the datasource-failure path: on timeout/unreachable/non-2xx, return the 502 body from contracts/query-endpoint.md and do **not** write a `CachedResult` (FR-006), in `requester/app.py` (depends on T013)
 
 **Checkpoint**: User Story 1 fully functional and testable independently.
