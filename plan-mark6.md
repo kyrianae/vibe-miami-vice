@@ -199,6 +199,13 @@
   (Navigation devient le lieu des objets **métier**, Configuration celui
   des objets de **configuration** applicative — partition nette, pas de
   zone grise entre les deux pages).
+  - **Duplication acceptée explicitement** : partition nette privilégiée
+    à la réutilisation — si le rendu/édition d'une instance `config`
+    recoupe en partie ce que fait déjà l'éditeur générique de Navigation,
+    **pas d'abstraction partagée à construire pour éviter ça** ; une
+    implémentation séparée et simple dans l'onglet Configuration dédié
+    est préférable à un composant unifié plus complexe à maintenir
+    partagé entre les deux pages.
 - **Statut** : ✅ conçu (granularité, rapport à Overview, édition en
   Configuration tous tranchés) — pas urgent à dispatcher, mécanisme
   général sans cas d'usage concret immédiat qui le consomme (aucune
