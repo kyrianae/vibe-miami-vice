@@ -4,17 +4,29 @@ l'architecture déjà en place, cf. `routes_telemetry.py`) - ce module
 interroge ces 3 datasources pour le compte de `frontend/src/pages/
 OverviewPage.tsx` (sous-onglets Santé/Debug/Stats objets).
 
+Acheminement (révisé, plan-mark6.md action 5, specs/
+001-datasource-requester/) : toute requête PARAMÉTRÉE (PromQL/LogQL/
+TraceQL - cache + lissage de charge réellement utiles, voir
+`requester/app.py`) passe désormais par le gateway interne `requester`
+via `_requester_query`, plutôt que d'appeler Prometheus/Loki/Tempo en
+direct. Ce module reste la façade HTTP pour le frontend - son contrat
+d'API n'a pas changé, seule l'exécution réelle est déléguée.
+
+Exception assumée, découverte à l'implémentation (pas dans le plan
+initial) : les pings de vivacité bruts (`/-/healthy` Prometheus, `/ready`
+Loki/Tempo) restent des appels DIRECTS, ci-dessous dans `overview_services`.
+Ce ne sont pas des requêtes paramétrées - rien à mettre en cache, rien à
+lisser (un ping par service, pas un volume de requêtes identiques) - les
+faire transiter par le gateway générique `{datasource, params}` aurait été
+un mauvais ajustement forcé pour un gain nul.
+
 Convention URLs de datasource (démarche interactive du 2026-12-03,
-tranchée) : `PROMETHEUS_URL`/`LOKI_URL`/`TEMPO_URL` lues via
-`os.environ.get(...)` DANS LE CORPS de chaque fonction qui en a besoin,
-jamais figées en constante de module à l'import (même intention que
-KEYCLOAK_ISSUER/KEYCLOAK_JWKS_URL, `backend/auth/auth.py` - préparation
-migration Kubernetes, pas d'URL docker-compose en dur assumée ailleurs que
-dans la valeur par défaut). Défauts alignés sur
-`monitoring-stack/docker-compose.yml` : Prometheus `http://prometheus:9090`,
-Loki `http://loki:3100`, Tempo `http://tempo:3200` (port HTTP de l'image
-`grafana/tempo:2.6.1`, `server.http_listen_port`, voir
-`monitoring-stack/tempo/tempo-config.yml`).
+tranchée, inchangée pour ces pings directs) : `PROMETHEUS_URL`/
+`LOKI_URL`/`TEMPO_URL` lues via `os.environ.get(...)` DANS LE CORPS de
+chaque fonction qui en a besoin, jamais figées en constante de module à
+l'import (même intention que KEYCLOAK_ISSUER/KEYCLOAK_JWKS_URL,
+`backend/auth/auth.py`). `REQUESTER_URL` suit la même convention pour le
+gateway (défaut `http://requester:8001`, `docker-compose.yml`).
 
 La plupart de ces routes restent ouvertes sans authentification (absentes
 de `_PROTECTED_PREFIXES`/`_PROTECTED_EXACT_PATHS`, `backend/auth/auth.py`)
@@ -41,11 +53,11 @@ import app
 
 overview_bp = Blueprint("overview", __name__)
 
-# Timeout court pour tout appel vers une datasource de monitoring : même
-# raison que `_GRPC_TIMEOUT_SECONDS` dans routes_telemetry.py - gunicorn
-# tourne avec un seul worker synchrone (backend/Dockerfile, pas de flag
-# --workers), une datasource injoignable/lente ne doit pas faire pendre
-# indéfiniment une requête HTTP de l'app.
+# Timeout court pour tout appel HTTP sortant d'ici (datasource en direct OU
+# gateway requester) : même raison que `_GRPC_TIMEOUT_SECONDS` dans
+# routes_telemetry.py - gunicorn tourne avec un seul worker synchrone
+# (backend/Dockerfile, pas de flag --workers), un appel injoignable/lent ne
+# doit pas faire pendre indéfiniment une requête HTTP de l'app.
 _HTTP_TIMEOUT_SECONDS = 5
 
 # Fenêtre fixe du widget "Santé" (taux d'erreur/latence globale/logs
@@ -56,16 +68,34 @@ _HEALTH_WINDOW_MINUTES = 15
 _VALID_TREND_DIMENSIONS = ("meta_class", "layer", "domain")
 
 
-def _tempo_search(tempo_url, traceql_query, minutes, limit):
-    now = int(time.time())
-    start = now - minutes * 60
-    r = requests.get(
-        f"{tempo_url}/api/search",
-        params={"q": traceql_query, "start": start, "end": now, "limit": limit},
+def _requester_query(datasource, params):
+    """Appelle le gateway `requester` (specs/001-datasource-requester/
+    contracts/query-endpoint.md) et renvoie le JSON brut de la datasource
+    (déballé de l'enveloppe `{cached, result}`) - signature voulue comme un
+    remplacement direct de l'ancien `requests.get(...).json()` dispersé
+    dans ce module, pour minimiser le changement sur la logique de parsing
+    qui suit chaque appel.
+
+    `raise_for_status()` sur la réponse du gateway lui-même : un 502 du
+    gateway (échec de la datasource réelle, FR-006) lève
+    `requests.HTTPError` (sous-classe de `requests.RequestException`) -
+    les blocs `except requests.RequestException` existants plus bas dans
+    ce module continuent de l'attraper sans changement."""
+    requester_url = os.environ.get("REQUESTER_URL", "http://requester:8001")
+    r = requests.post(
+        f"{requester_url}/query",
+        json={"datasource": datasource, "params": params},
         timeout=_HTTP_TIMEOUT_SECONDS,
     )
     r.raise_for_status()
-    return r.json().get("traces") or []
+    return r.json()["result"]
+
+
+def _tempo_search(traceql_query, minutes, limit):
+    now = int(time.time())
+    start = now - minutes * 60
+    result = _requester_query("tempo", {"q": traceql_query, "start": start, "end": now, "limit": limit})
+    return result.get("traces") or []
 
 
 def _attr_value(value):
@@ -92,6 +122,10 @@ def overview_services():
     (pas scrapés par Prometheus) - check direct HTTP `/ready`, convention
     standard des composants Grafana (Loki/Tempo/Mimir).
     """
+    # Pings de vivacité ci-dessous (healthy/ready) : appels DIRECTS, pas via
+    # le gateway requester (voir docstring de module - pas de params, rien
+    # à cacher/lisser). Les requêtes PromQL up{} juste en dessous, elles,
+    # passent bien par le gateway.
     prometheus_url = os.environ.get("PROMETHEUS_URL", "http://prometheus:9090")
     loki_url = os.environ.get("LOKI_URL", "http://loki:3100")
     tempo_url = os.environ.get("TEMPO_URL", "http://tempo:3200")
@@ -100,13 +134,7 @@ def overview_services():
 
     for job in ("node-exporter", "otel-collector"):
         try:
-            r = requests.get(
-                f"{prometheus_url}/api/v1/query",
-                params={"query": f'up{{job="{job}"}}'},
-                timeout=_HTTP_TIMEOUT_SECONDS,
-            )
-            r.raise_for_status()
-            result = r.json().get("data", {}).get("result", [])
+            result = _requester_query("prometheus", {"query": f'up{{job="{job}"}}'}).get("data", {}).get("result", [])
             if not result:
                 services.append({"name": job, "status": "unknown"})
             else:
@@ -155,16 +183,13 @@ def overview_health():
     `monitoring-stack/grafana/provisioning/datasources/tempo.yml`, seule
     requête Loki déjà en place dans ce projet).
     """
-    tempo_url = os.environ.get("TEMPO_URL", "http://tempo:3200")
-    loki_url = os.environ.get("LOKI_URL", "http://loki:3100")
-
     trace_error = None
     total_traces, error_traces = [], []
     avg_latency_ms = None
     error_rate = None
     try:
-        total_traces = _tempo_search(tempo_url, '{resource.service.name=~"miami-vice-.*"}', _HEALTH_WINDOW_MINUTES, 500)
-        error_traces = _tempo_search(tempo_url, '{resource.service.name=~"miami-vice-.*" && status=error}', _HEALTH_WINDOW_MINUTES, 500)
+        total_traces = _tempo_search('{resource.service.name=~"miami-vice-.*"}', _HEALTH_WINDOW_MINUTES, 500)
+        error_traces = _tempo_search('{resource.service.name=~"miami-vice-.*" && status=error}', _HEALTH_WINDOW_MINUTES, 500)
         durations = [t["durationMs"] for t in total_traces if "durationMs" in t]
         avg_latency_ms = round(sum(durations) / len(durations), 1) if durations else None
         error_rate = round(len(error_traces) / len(total_traces), 4) if total_traces else 0.0
@@ -174,13 +199,9 @@ def overview_health():
     log_error = None
     log_error_count = None
     try:
-        r = requests.get(
-            f"{loki_url}/loki/api/v1/query",
-            params={"query": f'count_over_time({{exporter="OTLP"}} |~ `(?i)error` [{_HEALTH_WINDOW_MINUTES}m])'},
-            timeout=_HTTP_TIMEOUT_SECONDS,
-        )
-        r.raise_for_status()
-        result = r.json().get("data", {}).get("result", [])
+        result = _requester_query(
+            "loki", {"query": f'count_over_time({{exporter="OTLP"}} |~ `(?i)error` [{_HEALTH_WINDOW_MINUTES}m])'}
+        ).get("data", {}).get("result", [])
         log_error_count = int(float(result[0]["value"][1])) if result else 0
     except requests.RequestException as e:
         log_error = str(e)
@@ -203,8 +224,6 @@ def overview_logs():
     `{exporter="OTLP"}` (seul label Loki garanti posé par l'otel-collector,
     voir docstring de `overview_health` ci-dessus) - un utilisateur avancé
     peut saisir n'importe quelle expression LogQL dans l'IHM."""
-    loki_url = os.environ.get("LOKI_URL", "http://loki:3100")
-
     query = request.args.get("query") or '{exporter="OTLP"}'
     try:
         minutes = max(1, min(int(request.args.get("minutes", "60")), 7 * 24 * 60))
@@ -219,17 +238,14 @@ def overview_logs():
     start_ns = now_ns - minutes * 60 * 1_000_000_000
 
     try:
-        r = requests.get(
-            f"{loki_url}/loki/api/v1/query_range",
-            params={"query": query, "start": start_ns, "end": now_ns, "limit": limit, "direction": "backward"},
-            timeout=_HTTP_TIMEOUT_SECONDS,
+        result = _requester_query(
+            "loki", {"query": query, "start": start_ns, "end": now_ns, "limit": limit, "direction": "backward"}
         )
-        r.raise_for_status()
     except requests.RequestException as e:
         abort(502, description=f"Loki injoignable ou en erreur : {e}")
 
     entries = []
-    for stream in r.json().get("data", {}).get("result", []):
+    for stream in result.get("data", {}).get("result", []):
         labels = stream.get("stream", {})
         for ts, line in stream.get("values", []):
             entries.append({"timestamp": ts, "line": line, "labels": labels})
@@ -244,8 +260,6 @@ def overview_traces():
     `GET /api/search` côté Tempo). `service` optionnel (filtre exact sur
     `resource.service.name`), sinon les deux services applicatifs
     (`miami-vice-backend`/`miami-vice-frontend`)."""
-    tempo_url = os.environ.get("TEMPO_URL", "http://tempo:3200")
-
     service = (request.args.get("service") or "").strip()
     traceql = f'{{resource.service.name="{service}"}}' if service else '{resource.service.name=~"miami-vice-.*"}'
     try:
@@ -258,7 +272,7 @@ def overview_traces():
         limit = 50
 
     try:
-        traces = _tempo_search(tempo_url, traceql, minutes, limit)
+        traces = _tempo_search(traceql, minutes, limit)
     except requests.RequestException as e:
         abort(502, description=f"Tempo injoignable ou en erreur : {e}")
 
@@ -280,21 +294,13 @@ def overview_trace_detail(trace_id):
     `GET /api/traces/<id>` côté Tempo, JSON - réponse OTLP ExportTrace
     aplatie en une simple liste de spans triée par heure de début, plus
     exploitable côté IHM que la structure resourceSpans/scopeSpans brute)."""
-    tempo_url = os.environ.get("TEMPO_URL", "http://tempo:3200")
-
     try:
-        r = requests.get(
-            f"{tempo_url}/api/traces/{trace_id}",
-            headers={"Accept": "application/json"},
-            timeout=_HTTP_TIMEOUT_SECONDS,
-        )
-        if r.status_code == 404:
-            abort(404, description="Trace introuvable (expirée ou id invalide)")
-        r.raise_for_status()
+        payload = _requester_query("tempo", {"trace_id": trace_id})
     except requests.RequestException as e:
         abort(502, description=f"Tempo injoignable ou en erreur : {e}")
+    if payload.get("_not_found"):
+        abort(404, description="Trace introuvable (expirée ou id invalide)")
 
-    payload = r.json()
     spans = []
     for batch in payload.get("batches", []):
         resource_attrs = {
@@ -331,8 +337,6 @@ def overview_latency():
     de `GET /api/search` Tempo - pas une requête TraceQL "metrics"
     (`compactor`/`metrics_generator` non activé dans
     `monitoring-stack/tempo/tempo-config.yml`)."""
-    tempo_url = os.environ.get("TEMPO_URL", "http://tempo:3200")
-
     service = (request.args.get("service") or "miami-vice-backend").strip() or "miami-vice-backend"
     try:
         minutes = max(1, min(int(request.args.get("minutes", "60")), 7 * 24 * 60))
@@ -341,7 +345,7 @@ def overview_latency():
 
     traceql = f'{{resource.service.name="{service}"}}'
     try:
-        traces = _tempo_search(tempo_url, traceql, minutes, 500)
+        traces = _tempo_search(traceql, minutes, 500)
     except requests.RequestException as e:
         abort(502, description=f"Tempo injoignable ou en erreur : {e}")
 
@@ -387,8 +391,6 @@ def overview_object_counts_trend():
     if not ctx.is_global_admin:
         abort(403, description="Réservé à global-admin")
 
-    prometheus_url = os.environ.get("PROMETHEUS_URL", "http://prometheus:9090")
-
     dimension = request.args.get("dimension", "meta_class")
     if dimension not in _VALID_TREND_DIMENSIONS:
         abort(400, description=f"dimension invalide : {dimension} (attendu : {', '.join(_VALID_TREND_DIMENSIONS)})")
@@ -407,17 +409,12 @@ def overview_object_counts_trend():
 
     promql = f'miami_vice_object_count{{dimension="{dimension}"}}'
     try:
-        r = requests.get(
-            f"{prometheus_url}/api/v1/query_range",
-            params={"query": promql, "start": start, "end": now, "step": step_seconds},
-            timeout=_HTTP_TIMEOUT_SECONDS,
-        )
-        r.raise_for_status()
+        result = _requester_query("prometheus", {"query": promql, "start": start, "end": now, "step": step_seconds})
     except requests.RequestException as e:
         abort(502, description=f"Prometheus injoignable ou en erreur : {e}")
 
     series = []
-    for entry in r.json().get("data", {}).get("result", []):
+    for entry in result.get("data", {}).get("result", []):
         key = entry.get("metric", {}).get("key", "?")
         points = [{"t": int(float(v[0])), "v": float(v[1])} for v in entry.get("values", [])]
         series.append({"key": key, "points": points})

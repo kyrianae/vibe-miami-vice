@@ -29,17 +29,6 @@ from test_model_driven_typing import make_ctx  # noqa: E402
 # GET /api/overview/object_counts/trend
 # ---------------------------------------------------------------------
 
-class _FakePromResponse:
-    def __init__(self, payload):
-        self._payload = payload
-
-    def raise_for_status(self):
-        pass
-
-    def json(self):
-        return self._payload
-
-
 @pytest.fixture
 def client(monkeypatch):
     monkeypatch.setitem(miami_app.app.before_request_funcs, None, [])
@@ -76,28 +65,36 @@ def test_trend_401_without_token(real_client):
 
 
 def test_trend_allowed_for_global_admin(client, monkeypatch):
+    """Depuis plan-mark6.md action 5 (specs/001-datasource-requester/),
+    `overview_object_counts_trend` ne fait plus `requests.get` directement
+    vers Prometheus - il passe par `_requester_query` (gateway `requester`).
+    Monkeypatch au niveau de `_requester_query` plutôt que de `requests.get`
+    : découple ce test du protocole backend<->requester, ne teste que le
+    comportement de la route elle-même (même esprit que les autres tests
+    de ce module, qui ne montent pas un vrai Prometheus)."""
     monkeypatch.setattr(miami_app, "get_auth_context", lambda: make_ctx(is_global_admin=True))
 
     captured = {}
 
-    def fake_get(url, params=None, timeout=None):
-        captured["url"] = url
+    def fake_requester_query(datasource, params):
+        captured["datasource"] = datasource
         captured["params"] = params
-        return _FakePromResponse({
+        return {
             "data": {
                 "result": [
                     {"metric": {"key": "classA"}, "values": [["1000", "3"], ["1300", "5"]]},
                 ]
             }
-        })
+        }
 
-    monkeypatch.setattr(routes_overview.requests, "get", fake_get)
+    monkeypatch.setattr(routes_overview, "_requester_query", fake_requester_query)
 
     resp = client.get("/api/overview/object_counts/trend?dimension=layer&hours=24")
     assert resp.status_code == 200, resp.get_data(as_text=True)
     body = resp.get_json()
     assert body["dimension"] == "layer"
     assert body["series"] == [{"key": "classA", "points": [{"t": 1000, "v": 3.0}, {"t": 1300, "v": 5.0}]}]
+    assert captured["datasource"] == "prometheus"
     assert captured["params"]["query"] == 'miami_vice_object_count{dimension="layer"}'
 
 
