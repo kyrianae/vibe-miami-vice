@@ -87,6 +87,10 @@ services:
       KEYCLOAK_ADMIN_PASSWORD: admin
       FILE_STORAGE_ROOT: /data/files
       SECRET_ENCRYPTION_KEY: ddXSHT-E_tqov4_gqrxSnE9iVpwWAFwnfxhqZ03i6dc=
+      # requester (specs/001-datasource-requester/, plan-mark6.md action 5) :
+      # URL interne docker-compose, jamais de port hôte côté requester lui-même
+      # (voir service ci-dessous) - seul backend/ l'appelle (FR-005).
+      REQUESTER_URL: http://requester:8001
     depends_on:
       db:
         condition: service_healthy
@@ -94,6 +98,23 @@ services:
       - ./backend:/app
       - ./model:/model
       - ./files:/data/files
+
+  # Gateway interne centralisant les requêtes vers Prometheus/Loki/Tempo
+  # (cache TTL + plafond de concurrence par datasource, specs/
+  # 001-datasource-requester/). Volontairement AUCUN port hôte publié :
+  # purement interne, accessible uniquement depuis backend/ via le réseau
+  # docker-compose (même traitement que loki/tempo,
+  # monitoring-stack/docker-compose.yml).
+  requester:
+    build:
+      context: .
+      dockerfile: requester/Dockerfile
+    environment:
+      PROMETHEUS_URL: http://prometheus:9090
+      LOKI_URL: http://loki:3100
+      TEMPO_URL: http://tempo:3200
+    volumes:
+      - ./requester:/app
 
   frontend:
     build:
