@@ -55,6 +55,14 @@ miami-vice/
 │   # Réorganisé en packages par plan-mark3.md action 12 (2026-11-22) — voir
 │   # specifications/02-architecture.md §2bis pour le détail de chaque module.
 │
+├── requester/                  # Gateway interne (cache TTL + lissage de charge pour Prometheus/Loki/Tempo)
+│   ├── app.py                  # POST /query, registre de datasources (plan-mark6.md action 5)
+│   ├── cache.py / concurrency.py
+│   ├── tests/                  # test_*.py (pytest requester/tests/ -v)
+│   └── Dockerfile
+│   # Aucun port hôte publié — accessible uniquement depuis backend/, voir
+│   # specifications/02-architecture.md §6quinquies.
+│
 ├── frontend/                   # React + TypeScript (Vite)
 │   ├── src/
 │   │   ├── api.ts              # Client API (fetch) vers /api/*
@@ -353,6 +361,14 @@ Pas de suite de tests automatisés formelle avec reporting de couverture/CI sur 
 ```bash
 pip install -r backend/requirements-dev.txt
 pytest backend/tests/test_rbac_class_tenant_scope.py -v
+```
+
+Le gateway `requester/` (plan-mark6.md action 5) a sa propre suite,
+indépendante (pas de base/Keycloak, datasources mockées) :
+
+```bash
+pip install -r requester/requirements.txt
+pytest requester/tests/ -v
 ```
 
 ## 📚 Dépendances principales
