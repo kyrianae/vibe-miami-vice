@@ -192,14 +192,18 @@
     s'inversent (ex. idée #1 de `tocheck.md`, datasource ML/ingestion,
     potentiellement multi-tenant et éditable par un admin applicatif
     sans redéploiement).
-- **Question encore ouverte** : si une classe/instance est `config`, où
-  est-elle gérée/éditée dans l'IHM, si ce n'est plus via Navigation
-  (générique) ? Nouvel onglet Configuration dédié (même traitement que
-  Token/Ingestion aujourd'hui) ? — à trancher avant dispatch.
-- **Statut** : 🔷 conçu partiellement (granularité + rapport à Overview
-  tranchés), une question d'IHM encore ouverte avant dispatch — pas
-  urgent, mécanisme général sans cas d'usage concret immédiat qui le
-  consomme.
+- **Édition des instances `config` (tranché, démarche interactive du
+  2026-12-04)** : reste dans **Configuration** — un nouvel onglet dédié
+  (même traitement que Token/Ingestion aujourd'hui), pas via Navigation
+  générique. Cohérent avec la fusion Affichage→Navigation de l'action 8
+  (Navigation devient le lieu des objets **métier**, Configuration celui
+  des objets de **configuration** applicative — partition nette, pas de
+  zone grise entre les deux pages).
+- **Statut** : ✅ conçu (granularité, rapport à Overview, édition en
+  Configuration tous tranchés) — pas urgent à dispatcher, mécanisme
+  général sans cas d'usage concret immédiat qui le consomme (aucune
+  classe réelle n'a encore besoin d'être taguée `config`/`both`
+  aujourd'hui).
 
 ## 5. [Nouvelle fonctionnalité / infra] Container « requester » — centralisation des requêtes datasources + buffering
 
