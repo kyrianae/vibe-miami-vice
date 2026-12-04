@@ -9,6 +9,14 @@
 > ne pas la déclencher maintenant (« on fermera mark 5 », 2026-12-03).
 > Pas de section "## Clôture de Mark 5" ni de déplacement vers
 > `finished plan/` tant que non demandé.
+>
+> **Convention Speckit (pilote depuis 2026-12-04)** : une action pilotée
+> via [GitHub Spec Kit](https://github.com/github/spec-kit)
+> (`specs/<feature>/`, voir `.specify/memory/constitution.md`) affiche
+> ici l'avancement réel de son `tasks.md` (X/Y tâches cochées), pas
+> seulement un statut générique "conçu"/"en cours" — tant que la revue
+> testeur/pessimiste/candide n'a pas rendu son verdict, le statut reste
+> qualifié d'« implémenté, en attente de revue », jamais « fait ».
 
 | # | Action | Statut |
 |---|--------|--------|
@@ -16,7 +24,7 @@
 | 2 | ConfigurationPage.tsx : retrait du titre de page redondant | ✅ fait |
 | 3 | Résorption de la dette documentaire | ✅ fait — 9 features manquantes ajoutées au catalogue/roadmap, 1 lien mort corrigé (05-frontend.md), 1 gap API documenté comme point ouvert reporté (route `/related` absente de 04-api-backend.md) |
 | 4 | Tag config/business/both sur les définitions de classe | ✅ conçu — pas urgent à dispatcher, aucun cas d'usage concret ne le consomme encore |
-| 5 | Container « requester » — centralisation des requêtes datasources + buffering | ✅ conçu, prêt à implémenter — démarche interactive conclue (2026-12-04) |
+| 5 | Container « requester » — centralisation des requêtes datasources + buffering | 🔄 implémenté via Speckit (`specs/001-datasource-requester/`, 27/27 tâches tasks.md), testeur OK — en attente verdict pessimiste/candide |
 | 6 | Tracing bout-en-bout élargi : appels internes + identité par client frontend | ✅ fait |
 | 7 | Sélecteur de classes cibles (joint-1-1/joint-1-n/datasource) : modale à double liste | ✅ fait |
 | 8 | Fusion Affichage → Navigation, retrait de la sidebar à facettes | ✅ conçu, prêt à implémenter — démarche interactive conclue (2026-12-04) |
