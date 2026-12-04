@@ -505,12 +505,18 @@ la bascule générale vers `api@1.10.x`/`3.x`, validé par une installation
 **Backend proxy, nouveau Blueprint `backend/routes/routes_overview.py`**
 (`overview_bp`, importé/enregistré dans `app.py` même bloc que les autres
 Blueprints) : le frontend ne parle jamais directement à Prometheus/Loki/
-Tempo (même convention que `routes_telemetry.py`, §6bis). `PROMETHEUS_URL`/
-`LOKI_URL`/`TEMPO_URL` lues via `os.environ.get(...)` dans le corps de
-chaque fonction qui en a besoin (jamais de constante de module), défauts
-`http://prometheus:9090` / `http://loki:3100` / `http://tempo:3200` (port
-HTTP Tempo = `server.http_listen_port` de `monitoring-stack/tempo/
-tempo-config.yml`). La plupart des routes sont ouvertes sans
+Tempo (même convention que `routes_telemetry.py`, §6bis). **Révisé
+2026-12-04, `plan-mark6.md` action 5 (§6quinquies)** : toute requête
+PromQL/LogQL/TraceQL paramétrée passe désormais par le gateway interne
+`requester` (`_requester_query()`, `REQUESTER_URL`) plutôt que d'appeler
+Prometheus/Loki/Tempo en direct — seuls les pings de vivacité bruts
+(`/-/healthy`, `/ready`, ci-dessous) restent des appels directs, toujours
+via `PROMETHEUS_URL`/`LOKI_URL`/`TEMPO_URL` lues via `os.environ.get(...)`
+dans le corps de chaque fonction qui en a besoin (jamais de constante de
+module), défauts `http://prometheus:9090` / `http://loki:3100` /
+`http://tempo:3200` (port HTTP Tempo = `server.http_listen_port` de
+`monitoring-stack/tempo/tempo-config.yml`). La plupart des routes sont
+ouvertes sans
 authentification (absentes de `_PROTECTED_PREFIXES`/
 `_PROTECTED_EXACT_PATHS`) — exception `GET /api/overview/object_counts/
 trend` (correction post-arbitrage) : ajoutée à `_PROTECTED_EXACT_PATHS`
@@ -710,6 +716,87 @@ métrique créée.
 (nouveau). Aucun changement sur `monitoring-stack/grafana/provisioning/
 dashboards/dashboards.yml` ni sur `monitoring-stack/docker-compose.yml`
 (volume déjà en place, vérifié).
+
+## 6quinquies. Gateway `requester` : centralisation des requêtes datasources
+
+> Ajouté 2026-12-04, `plan-mark6.md` action 5, conçu via
+> [GitHub Spec Kit](https://github.com/github/spec-kit) en pilote
+> (`specs/001-datasource-requester/` — spec.md/plan.md/research.md/
+> data-model.md/contracts/quickstart.md/tasks.md, voir `.specify/memory/
+> constitution.md` pour les principes de gouvernance posés à cette
+> occasion). Démarche interactive du 2026-12-03/04 : périmètre générique
+> (pas limité à Prometheus/Loki/Tempo), buffering = cache TTL + lissage de
+> charge, protocole HTTP interne, accès purement interne.
+
+**Problème résolu** : avant cette action, `routes_overview.py` (§6ter)
+interrogeait directement Prometheus/Loki/Tempo à chaque requête frontend
+ET à chaque tick du job APScheduler horaire (`backend/scheduler.py`) —
+aucune réutilisation de requêtes identiques proches dans le temps
+(plusieurs utilisateurs ouvrant Overview simultanément démultipliaient les
+appels), aucun lissage si plusieurs sources de requêtes se chevauchaient.
+
+**Nouveau service `requester/`** (Flask, gunicorn worker unique — même
+convention que `backend/Dockerfile`, condition nécessaire : le cache et le
+plafond de concurrence sont en mémoire process, plusieurs workers
+fragmenteraient les deux) :
+- `POST /query` (corps `{"datasource": "...", "params": {...}}`, réponse
+  `{"cached": bool, "result": ...}`) — seul endpoint fonctionnel. `GET
+  /health` pour le healthcheck Compose.
+- **Cache** (`requester/cache.py`) : TTL configurable
+  (`REQUESTER_CACHE_TTL_SECONDS`, défaut 45s, lu une seule fois au
+  démarrage du process — pas par appel, à la différence des URLs de
+  datasource), clé = `(datasource, tuple(sorted(params.items())))`. Une
+  entrée en erreur n'est jamais mise en cache (la prochaine requête
+  retente un appel réel).
+- **Lissage de charge** (`requester/concurrency.py`) : un
+  `threading.Semaphore` par datasource, capacité configurable
+  (`REQUESTER_CONCURRENCY_<NOM>`, défaut 4, lue au démarrage — un
+  sémaphore ne peut pas changer de capacité sans être recréé, exception
+  documentée au Principe III de `.specify/memory/constitution.md`). Les
+  appels au-delà du plafond attendent (`acquire()` bloquant), ne sont
+  jamais rejetés.
+- **Registre déclaratif de datasources** (`requester/app.py`,
+  `_REGISTRY`) : `prometheus`/`loki`/`tempo` au lancement, chacun avec son
+  propre adaptateur (`_query_prometheus`/`_query_loki`/`_query_tempo`) qui
+  sait transformer `params` en appel HTTP réel — c'est la seule partie qui
+  connaît la forme de chaque API externe ; cache et concurrence restent
+  génériques. Prometheus et Loki ont chacun deux formes (instant query vs
+  range query, sélectionnées par la présence de `start` dans `params`) ;
+  Tempo a deux formes également (recherche `/api/search` par défaut,
+  drill-down `/api/traces/<id>` si `trace_id` est fourni) — point découvert
+  à l'implémentation, pas anticipé tel quel dans la conception initiale.
+- **Purement interne** : aucun port hôte publié dans `docker-compose.yml`
+  (même traitement que `loki`/`tempo`, §6bis) — seul `backend/` l'appelle,
+  via `REQUESTER_URL` (défaut `http://requester:8001`).
+
+**`backend/routes/routes_overview.py` révisé** (voir §6ter) : nouvelle
+fonction `_requester_query(datasource, params)`, remplacement direct des
+anciens `requests.get(...).json()` dispersés dans le module — déballe
+`{"cached", "result"}` et renvoie `result` tel quel, pour minimiser le
+changement sur la logique de parsing existante. `raise_for_status()` sur
+la réponse du gateway (pas sur la datasource réelle) : un 502 du gateway
+lève `requests.HTTPError`, toujours attrapé par les blocs `except
+requests.RequestException` déjà en place.
+
+**Scope assumé, pas une migration à 100%** : les pings de vivacité bruts
+(`/-/healthy` Prometheus, `/ready` Loki/Tempo dans `overview_services`,
+aucun paramètre) restent des appels **directs** — pas de valeur à les
+faire transiter par un cache/plafond de concurrence pensés pour des
+requêtes analytiques répétées. Documenté explicitement dans le docstring
+de module de `routes_overview.py`, pas une omission.
+
+**Tracing** : aucune instrumentation nouvelle nécessaire — le patch
+`RequestsInstrumentor().instrument()` (§6bis, `backend/telemetry.py`) est
+déjà process-wide, couvre automatiquement les appels sortants de
+`_requester_query()` vers le gateway (vérifié, pas supposé).
+
+**Fichiers** : `requester/` (nouveau : `app.py`, `cache.py`,
+`concurrency.py`, `Dockerfile`, `requirements.txt`, `tests/`),
+`docker-compose.yml` (service `requester`, `REQUESTER_URL` sur
+`backend`), `backend/routes/routes_overview.py`, `backend/tests/
+test_overview_action_7.py` (1 test adapté : monkeypatch de
+`_requester_query` plutôt que de `requests.get`, la route ne faisant plus
+cet appel directement).
 
 ## 7. LDAP (désactivé)
 
