@@ -14,7 +14,7 @@
 |---|--------|--------|
 | 1 | Dashboard Grafana reprenant le contenu d'Overview | 🔷 conçu, en attente de la fin de l'action 7 de `plan-mark5.md` — dépendance levée (`ea4aa0a`), prêt à dispatcher |
 | 2 | ConfigurationPage.tsx : retrait du titre de page redondant | ✅ fait |
-| 3 | Résorption de la dette documentaire | 🔷 conçu (investigation à mener), prêt à dispatcher |
+| 3 | Résorption de la dette documentaire | ✅ fait — 9 features manquantes ajoutées au catalogue/roadmap, 1 lien mort corrigé (05-frontend.md), 1 gap API documenté comme point ouvert reporté (route `/related` absente de 04-api-backend.md) |
 | 4 | Tag config/business/both sur les définitions de classe | 🔷 conçu partiellement — granularité instance + séparation d'Overview tranchées, question d'IHM encore ouverte, pas urgent |
 | 5 | Container « requester » — centralisation des requêtes datasources + buffering | 🔷 conçu dans ses grandes lignes — protocole interne et politiques de cache/lissage encore à préciser |
 | 6 | Tracing bout-en-bout élargi : appels internes + identité par client frontend | ✅ fait |

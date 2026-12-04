@@ -637,7 +637,7 @@ ET édition inline de cellule (les deux, contrairement à `file`/`image`/
   « copié ! » temporaire 1,5s) à côté. Échec de révélation : silencieux
   côté UI (même limite assumée que `FileDownloadButton`, pas de callback
   `addToast` disponible dans ce composant). Aucune édition de la liste
-  brute des règles ici — voir §6.17bis pour l'écran d'administration
+  brute des règles ici — voir §6.18 pour l'écran d'administration
   dédié (réservé global-admin).
 
 **`pages/ConfigurationPage.tsx`** (dette comblée par l'action 13, voir

@@ -176,3 +176,59 @@ Détail technique : §4.4 de [04-api-backend.md](04-api-backend.md).
 Catalogue fonctionnel : §1.1.15 de [01-fonctionnelle.md](01-fonctionnelle.md).
 Détail technique : §4.4/§4.7/§4.9 de [04-api-backend.md](04-api-backend.md).
 
+## 10.20 Champ conditionnel `visible_if` (fait — `plan-mark4.md` action 4)
+
+Catalogue fonctionnel : §1.1.17 de [01-fonctionnelle.md](01-fonctionnelle.md).
+Détail technique : §3.2octies de [03-modele-donnees.md](03-modele-donnees.md),
+§6.16 de [05-frontend.md](05-frontend.md).
+
+## 10.21 Sélection en cascade générique (fait — `plan-mark4.md` action 6)
+
+Catalogue fonctionnel : §1.1.18 de [01-fonctionnelle.md](01-fonctionnelle.md).
+Détail technique : §3.2septies de [03-modele-donnees.md](03-modele-donnees.md),
+§6.10bis de [05-frontend.md](05-frontend.md).
+
+## 10.22 Révélation d'un secret et permissions de visibilité par classe (fait — `plan-mark4.md` action 5)
+
+Catalogue fonctionnel : §1.1.19 de [01-fonctionnelle.md](01-fonctionnelle.md).
+Détail technique : §4.7/§4.13 de [04-api-backend.md](04-api-backend.md),
+§6.9 de [05-frontend.md](05-frontend.md).
+
+## 10.23 Tokens de service Keycloak et scellement dédié des secrets révélés (fait — `plan-mark4.md` action 9)
+
+Catalogue fonctionnel : §1.1.20 de [01-fonctionnelle.md](01-fonctionnelle.md).
+Détail technique : §4.14 de [04-api-backend.md](04-api-backend.md),
+§6.19 de [05-frontend.md](05-frontend.md).
+
+## 10.24 Page Affichage : vue tableau/carte et sidebar dynamique (fait — `plan-mark5.md` actions 1-3)
+
+Catalogue fonctionnel : §1.1.21 de [01-fonctionnelle.md](01-fonctionnelle.md).
+Détail technique : §3.2decies de [03-modele-donnees.md](03-modele-donnees.md),
+§6.20/§6.22 de [05-frontend.md](05-frontend.md).
+
+## 10.25 Mini-graphe incrémental par objet (fait — `plan-mark5.md` action 4)
+
+Catalogue fonctionnel : §1.1.22 de [01-fonctionnelle.md](01-fonctionnelle.md).
+Détail technique : §6.21 de [05-frontend.md](05-frontend.md) (⚠️ route
+`GET /api/read/object/<id>/related` non documentée dans
+[04-api-backend.md](04-api-backend.md), cf. §1.1.22).
+
+## 10.26 Comptages d'objets par classe/layer/meta-classe (fait — `plan-mark5.md` action 9)
+
+Catalogue fonctionnel : §1.1.23 de [01-fonctionnelle.md](01-fonctionnelle.md).
+Détail technique : §4.15 de [04-api-backend.md](04-api-backend.md).
+
+## 10.27 Page Overview : observabilité applicative et statistiques objets (fait — `plan-mark5.md` actions 5+7)
+
+Catalogue fonctionnel : §1.1.24 de [01-fonctionnelle.md](01-fonctionnelle.md).
+Détail technique : §6/§6bis/§6ter de [02-architecture.md](02-architecture.md),
+§4.16 de [04-api-backend.md](04-api-backend.md), §6.23 de
+[05-frontend.md](05-frontend.md).
+
+## 10.28 Registre des tenants et sélecteur de tenant pour global-admin (fait — `plan-mark5.md` action 12)
+
+Catalogue fonctionnel : §1.1.25 de [01-fonctionnelle.md](01-fonctionnelle.md).
+Détail technique : §4.13 de [04-api-backend.md](04-api-backend.md)
+(`GET`/`PUT /api/config/known_tenants`), §6.3 de
+[05-frontend.md](05-frontend.md).
+

@@ -102,8 +102,46 @@
   pour le correctif selon le volume d'écarts réellement trouvés.
 - **Fichiers** : `specifications/*.md` (tous, portée à confirmer après
   investigation), pas de code applicatif attendu.
-- **Statut** : 🔷 conçu (investigation à mener, pas de correctif à
-  deviner avant), prêt à dispatcher.
+- **Statut** : 🔄 en cours — investigation + correctif worker faits,
+  en attente de revue/arbitrage (2026-12-03). Verdict : les specs
+  techniques détaillées (`02-architecture.md` à
+  `06-dependances-anomalies.md`) sont en réalité bien synchronisées
+  action par action (vérifié par recherche croisée systématique) — le
+  vrai écart trouvé est localisé au niveau **catalogue** (`01-
+  fonctionnelle.md` §1.1) et **roadmap** (`07-roadmap.md` §10), restés
+  bloqués depuis `plan-mark4.md` action 7 / `plan-mark3.md` action
+  21bis alors que `plan-mark4.md` actions 4/5/6/9 et les 19 actions de
+  `plan-mark5.md` ont depuis livré de nouvelles fonctionnalités jamais
+  répercutées à ce niveau de synthèse. 9 nouvelles entrées ajoutées de
+  part et d'autre (§1.1.17-§1.1.25 / §10.20-§10.28), plus mise à jour de
+  `specifications/README.md` (index stale : "15 thèmes" alors que 16
+  déjà listés avant cette action, plage roadmap bornée à §10.19bis).
+  Aucun écart trouvé sur les chemins `monitoring-stack/` (déjà corrects
+  partout) ni sur des stubs "à venir"/TODO obsolètes dans 01/07. Gap
+  résiduel identifié mais **non corrigé** (hors portée catalogue/chemin
+  de cette action, nécessiterait une vraie rédaction de contrat API) :
+  la route `GET /api/read/object/<id>/related` (Mark 5 action 4) n'est
+  documentée que côté frontend (`05-frontend.md` §6.21), absente de
+  `04-api-backend.md` — signalé explicitement dans les 2 entrées
+  concernées (§1.1.22 de `01-fonctionnelle.md`, §10.25 de
+  `07-roadmap.md`) avec un ⚠️. Aucun conflit avec les cycles parallèles
+  (actions 1/2/4/6/7) : `02-architecture.md`/`05-frontend.md` non
+  modifiés par ce cycle, zones en cours d'édition ailleurs identifiées
+  via `git diff` et évitées. Détail complet (inventaire + correctifs)
+  dans le rapport worker de ce cycle.
+
+  Point ouvert reporté : route `GET /api/read/object/<id>/related` non
+  documentée dans `specifications/04-api-backend.md` (signalée ⚠️ en
+  §1.1.22 de 01-fonctionnelle.md / §10.25 de 07-roadmap.md) — à traiter
+  dans une action dédiée si souhaité (hors portée catalogue/chemins de
+  l'action 3).
+
+  **Statut final : ✅ fait.** Le cycle worker/testeur/analyste est
+  passé en vert sur le correctif ciblé (05-frontend.md §6.17bis →
+  §6.18) ; seul le point ci-dessus reste ouvert en tant que suivi
+  explicite, non bloquant. Résumé : écarts trouvés (9 features
+  manquantes ajoutées au catalogue/roadmap, 1 lien mort corrigé, 1 gap
+  API documenté comme point ouvert reporté).
 
 ## 4. [Réflexion / conception] Tag config/business/both sur les définitions de classe
 

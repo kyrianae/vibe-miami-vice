@@ -219,3 +219,108 @@ récurrence (exécution unique à la demande uniquement). Détail technique :
 [03-modele-donnees.md](03-modele-donnees.md) §3.2nonies,
 [04-api-backend.md](04-api-backend.md) §4.12,
 [05-frontend.md](05-frontend.md) §6.17.
+
+### 1.1.17 Champ conditionnel (`visible_if`)
+
+Un attribut peut être déclaré visible seulement si un autre attribut de la
+même classe porte une valeur donnée (ou satisfait un calcul simple), plutôt
+que d'afficher en permanence des champs sans rapport avec le cas courant.
+Réduit le bruit visuel d'un formulaire portant beaucoup d'attributs rarement
+tous pertinents à la fois — ex. un champ « raison du refus » qui n'apparaît
+que si `statut = refuse`. Détail technique :
+[03-modele-donnees.md](03-modele-donnees.md) §3.2octies,
+[05-frontend.md](05-frontend.md) §6.16.
+
+### 1.1.18 Sélection en cascade générique
+
+Un attribut de type jointure peut être chaîné à d'autres jointures de la
+même classe (`cascade`), chacune filtrée par la valeur choisie sur la
+précédente, plutôt que de laisser plusieurs sélecteurs indépendants proposer
+des combinaisons incohérentes. Exemple : choisir une Salle restreint
+automatiquement le Bâtiment puis l'Étage proposés à ceux réellement
+compatibles. Détail technique :
+[03-modele-donnees.md](03-modele-donnees.md) §3.2septies,
+[05-frontend.md](05-frontend.md) §6.10bis.
+
+### 1.1.19 Révélation d'un secret et permissions de visibilité par classe
+
+Un attribut `secret` masqué par défaut (§1.1.5) peut être révélé en clair
+via un bouton dédié (« œil ») dans l'IHM, mais seulement si un moteur de
+permission générique (règles par classe, au-delà du simple
+`isGlobalAdmin`) l'autorise pour l'utilisateur courant — évite qu'un secret
+chiffré reste soit totalement inaccessible, soit visible par n'importe quel
+utilisateur authentifié. Détail technique :
+[04-api-backend.md](04-api-backend.md) §4.7/§4.13,
+[05-frontend.md](05-frontend.md) §6.9.
+
+### 1.1.20 Tokens de service Keycloak et scellement dédié des secrets révélés
+
+Un global-admin peut créer, depuis l'IHM, un vrai service account Keycloak
+(flux `client_credentials`) dédié à un usage d'automatisation (scripts,
+intégrations tierces). Chaque token de service reçoit en plus sa propre
+paire de clés RSA : quand ce token révèle un attribut `secret` via l'API
+(§1.1.5/§1.1.19), la valeur en clair n'est jamais renvoyée telle quelle —
+elle est scellée (enveloppe RSA-OAEP + AES-256-GCM) avec la clé publique du
+token appelant, évitant qu'un secret transite en clair sur un canal
+automatisé. Détail technique :
+[04-api-backend.md](04-api-backend.md) §4.14,
+[05-frontend.md](05-frontend.md) §6.19.
+
+### 1.1.21 Page Affichage : vue tableau/carte et sidebar dynamique
+
+Une page dédiée propose une bascule tableau/carte sur une sélection
+d'objets couvrant potentiellement plusieurs classes/meta-classes/domaines à
+la fois, alimentée par un panneau de filtre à facettes propre à cette page
+(dimension Layer/Domaine/Meta-classe, combinaison ET entre dimensions, OU
+au sein d'une même dimension) — distinct de la sidebar historique
+(mono-sélection) utilisée sur Navigation/Configuration/Diagramme. Les
+groupements (`domain`) d'une classe peuvent être cochés/décochés pour
+contrôler ce qui apparaît dans une carte. Détail technique :
+[03-modele-donnees.md](03-modele-donnees.md) §3.2decies,
+[05-frontend.md](05-frontend.md) §6.20/§6.22.
+
+### 1.1.22 Mini-graphe incrémental par objet
+
+Depuis la page Diagramme, un mode alternatif part d'un seul objet
+sélectionné (clic simple dans Navigation) et permet d'étendre
+progressivement son voisinage par clic droit (menu listant les objets liés
+dans les deux sens, jointures entrantes et sortantes), au lieu de charger
+d'un coup le graphe filtré complet. Permet d'explorer un objet précis sans
+le coût (ni le bruit visuel) d'une vue d'ensemble. Détail technique :
+[05-frontend.md](05-frontend.md) §6.21 (⚠️ route backend `GET /api/read/
+object/<id>/related` non documentée dans
+[04-api-backend.md](04-api-backend.md), seulement dans ce §6.21 — gap
+identifié, non traité dans cette action, portée au-delà d'une simple
+correction de catalogue).
+
+### 1.1.23 Comptages d'objets par classe/layer/meta-classe
+
+Un endpoint dédié renvoie le nombre d'objets par `(meta_class, class)`,
+scopé tenant comme les autres routes de lecture, agrégé côté frontend par
+layer/meta-classe et affiché directement dans la sidebar (classes, layers,
+meta-classes) — évite de charger tous les objets d'une classe juste pour en
+connaître le volume. Détail technique :
+[04-api-backend.md](04-api-backend.md) §4.15.
+
+### 1.1.24 Page Overview : observabilité applicative et statistiques objets
+
+Une page accessible à tous (pas de gating RBAC) expose, en 3 sous-onglets
+(Santé/Debug/Stats objets), l'état de l'application elle-même sans sortir
+vers Grafana : services up/down et latences (Prometheus), recherche de
+logs et traces récentes (Loki/Tempo, tracing bout-en-bout backend ET
+frontend), et des comptages/tendances d'objets CMDB (job planifié
+APScheduler émettant des métriques OTel toutes les heures). Le backend
+agit en proxy — le frontend ne parle jamais directement à Prometheus/Loki/
+Tempo. Détail technique : [02-architecture.md](02-architecture.md)
+§6/§6bis/§6ter, [04-api-backend.md](04-api-backend.md) §4.16,
+[05-frontend.md](05-frontend.md) §6.23.
+
+### 1.1.25 Registre des tenants et sélecteur de tenant pour global-admin
+
+Un registre explicite des tenants connus (`known_tenants`, configurable en
+page Configuration) remplace les chaînes de caractères libres précédemment
+non validées ; un global-admin dispose désormais d'un sélecteur de tenant
+à la création d'un objet (absent jusque-là, seul un tenant-admin multi-
+tenant en disposait). Détail technique :
+[04-api-backend.md](04-api-backend.md) §4.13 (`GET`/`PUT /api/config/
+known_tenants`), [05-frontend.md](05-frontend.md) §6.3.
