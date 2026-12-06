@@ -176,13 +176,24 @@ déjà saisis ailleurs. Détail technique :
 
 ### 1.1.13 Recherche globale
 
-Un onglet Recherche interroge en un seul appel tous les objets/attributs
+> **Mis à jour (`plan-mark6.md` action 9, 2026-12-04)** : l'onglet
+> Recherche dédié décrit ci-dessous a été **supprimé**, fusionné dans
+> Navigation sous forme d'un champ Recherche simple — voir §1.1.21
+> (Vue tableau/carte dans Navigation) et [05-frontend.md](05-frontend.md)
+> §6.24. La route API
+> `GET /api/search` reste disponible mais n'est plus consommée par le
+> frontend.
+
+Un onglet Recherche interrogeait en un seul appel tous les objets/attributs
 texte, toutes classes/meta-classes confondues, avec des facettes
 (layers/classes/attributs) permettant d'affiner la liste affichée, et deux
 options (`fuzzy`, recherche approchante ; `history`, inclut les valeurs
-historisées). Permet de retrouver un objet sans connaître d'avance sa
-classe. Détail technique : [04-api-backend.md](04-api-backend.md) §4.10,
-[05-frontend.md](05-frontend.md) §6.14.
+historisées) — permettait de retrouver un objet sans connaître d'avance sa
+classe. **Capacité perdue, assumée** : plus de recherche transverse toutes
+classes confondues sans présélection — le champ Recherche qui remplace cet
+onglet (Navigation) ne filtre que ce qui est déjà sélectionné dans l'arbre
+(classe/layer). Détail technique : [04-api-backend.md](04-api-backend.md)
+§4.10 (route API, inchangée), [05-frontend.md](05-frontend.md) §6.14/§6.24.
 
 ### 1.1.14 Validation à la création de classe
 
@@ -280,9 +291,13 @@ la sidebar mono-sélection de Navigation/Configuration/Diagramme — jugée
 redondante par l'utilisateur (duplication du mécanisme de parcours
 d'objets) et **fusionnée dans Navigation** par `plan-mark6.md` action 8 :
 page et panneau de filtre à facettes supprimés, Navigation reste l'unique
-point d'entrée pour parcourir les objets. Détail technique :
+point d'entrée pour parcourir les objets. **Champ Recherche** (ajout
+`plan-mark6.md` action 9) : un champ texte libre dans le même panneau de
+filtre, après la sélection de classe — filtre substring client-side sur
+les objets déjà sélectionnés (classe/layer courants), remplace la page
+Recherche dédiée (§1.1.13, retirée). Détail technique :
 [03-modele-donnees.md](03-modele-donnees.md) §3.2decies,
-[05-frontend.md](05-frontend.md) §6.2/§6.20/§6.22.
+[05-frontend.md](05-frontend.md) §6.2/§6.20/§6.22/§6.24.
 
 ### 1.1.22 Mini-graphe incrémental par objet
 

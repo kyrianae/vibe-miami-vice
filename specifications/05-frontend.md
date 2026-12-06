@@ -13,7 +13,11 @@
   §6.11, puis à `'overview'` depuis `plan-mark5.md` action 7, §6.23 —
   `'affichage'` avait été ajouté entre les deux par `plan-mark5.md` action 1
   puis **retiré** par `plan-mark6.md` action 8, qui fusionne la page
-  Affichage dans Navigation, §6.2) :
+  Affichage dans Navigation, §6.2 ; `'recherche'` avait été ajouté par
+  `plan-mark3.md` action 21, §6.14, puis **retiré** par `plan-mark6.md`
+  action 9, qui fusionne la page Recherche dans Navigation, §6.24 — type
+  `Page` final : `'configuration' | 'navigation' | 'diagramme' |
+  'dashboard' | 'overview'`) :
   page courante, repli de la sidebar, bascule lecture seule
   (`readOnly`), thème (`'dark' | 'midnight' | 'light'`), meta-classe/
   classe sélectionnées (partagées entre Sidebar et la page affichée), et
@@ -31,18 +35,20 @@
   Thème/`readOnly`/sidebar ouverte restent non persistés : un rechargement
   de page les réinitialise toujours à `dark`, lecture-écriture, sidebar
   ouverte.
-- `components/Navbar.tsx` : titre, **6** boutons de changement de page —
-  ordre depuis l'action 15 (§6.13), complété par l'action 21 (§6.14) puis
-  par `plan-mark5.md` action 7 (§6.23) : Configuration, Navigation,
-  Diagramme, Dashboard, Recherche, Overview (Configuration passée en tête ;
-  Dashboard ajouté par l'action 10b, §6.11 ; Recherche ajouté par
-  l'action 21, §6.14 ; Overview ajouté par `plan-mark5.md` action 7, en
-  dernière position avant le sélecteur de thème, libellé non francisé,
-  aucun gating RBAC particulier) —, sélecteur de thème, interrupteur RO/RW.
-  **Affichage** (7e bouton, ajouté par `plan-mark5.md` action 1 entre
-  Dashboard et Recherche) a été **retiré** par `plan-mark6.md` action 8 —
-  Navigation (§6.2) absorbe désormais la vue tableau/carte, seul point
-  d'entrée pour parcourir les objets.
+- `components/Navbar.tsx` : titre, **5** boutons de changement de page —
+  ordre depuis l'action 15 (§6.13), complété par `plan-mark5.md` action 7
+  (§6.23) : Configuration, Navigation, Diagramme, Dashboard, Overview
+  (Configuration passée en tête ; Dashboard ajouté par l'action 10b,
+  §6.11 ; Overview ajouté par `plan-mark5.md` action 7, en dernière
+  position avant le sélecteur de thème, libellé non francisé, aucun
+  gating RBAC particulier) —, sélecteur de thème, interrupteur RO/RW.
+  **Affichage** (7e bouton à son introduction, ajouté par `plan-mark5.md`
+  action 1 entre Dashboard et Recherche) a été **retiré** par
+  `plan-mark6.md` action 8 — Navigation (§6.2) absorbe désormais la vue
+  tableau/carte, seul point d'entrée pour parcourir les objets.
+  **Recherche** (6e bouton à son introduction, ajouté par l'action 21,
+  §6.14) a été **retiré** par `plan-mark6.md` action 9 — Navigation
+  (§6.2) absorbe désormais la recherche texte, détail §6.24.
 - `components/Sidebar.tsx` : charge `apiReadClasses()` au montage et à
   chaque changement de page, ainsi que `apiCountObjects()` au montage (une
   seule fois, indépendant de `page` — le volume ne dépend pas de la page
@@ -118,13 +124,15 @@
 
   Le choix dans les arbres/chips alimente les pages via les props
   `selectedMetaClass`/`selectedClass`/`selectedLayers` de `App.tsx` ; sur
-  les pages Dashboard, Recherche (depuis l'action 21, §6.14) et Overview
-  (depuis `plan-mark5.md` action 7, §6.23), `<Sidebar>` n'est plus montée du
-  tout (retrait conditionnel, `page !== 'dashboard' && page !== 'recherche'
-  && page !== 'overview'`, plus un simple affichage non filtrant) — la
-  recherche porte sur toutes les classes/meta-classes (pas de filtre
-  pertinent), Overview est une page de lecture seule sans notion de
-  meta_class/class/layers sélectionnée. **Affichage** (`plan-mark5.md`
+  les pages Dashboard et Overview (depuis `plan-mark5.md` action 7, §6.23),
+  `<Sidebar>` n'est plus montée du tout (retrait conditionnel,
+  `page !== 'dashboard' && page !== 'overview'`, plus un simple affichage
+  non filtrant) — Overview est une page de lecture seule sans notion de
+  meta_class/class/layers sélectionnée. La page Recherche (`plan-mark3.md`
+  action 21, §6.14) avait le même traitement d'exclusion tant qu'elle
+  existait — **supprimée** par `plan-mark6.md` action 9, §6.24 (absorbée
+  par Navigation, qui garde donc son `<Sidebar>` normal). **Affichage**
+  (`plan-mark5.md`
   action 1) avait son propre panneau de filtre à facettes intégré
   (`DynamicSidebar.tsx`) — page et composant **supprimés** par
   `plan-mark6.md` action 8 : Navigation (§6.2) reste l'unique mécanisme de
@@ -302,6 +310,25 @@ dépliables par groupe.
   existant (§6.1), désormais seul mécanisme de sélection d'objets dans
   toute l'application. Types `AffichageDimension`/`AffichageCriterion`
   retirés de `types.ts`.
+- **Champ Recherche (ajout 2026-12-04, `plan-mark6.md` action 9 — fusion de
+  l'ex-page Recherche, `plan-mark3.md` action 21, dans Navigation ; détail
+  §6.24)** : un seul champ texte libre (`searchText`), rendu dans le
+  panneau d'en-tête de Navigation **après** les boutons à bascule de
+  sélection de classe (ordre du panneau de filtre : Layer, sidebar — Classe,
+  boutons à bascule — Recherche, dernière étape d'affinage). Filtre
+  **substring insensible à la casse, 100% client**, sur les objets déjà
+  présents dans `filtered` (donc déjà scopés par la sélection
+  meta-classe/classe/layers courante) — **pas** de nouvel appel réseau, pas
+  de mode cross-classe de secours quand rien n'est sélectionné. Réutilise
+  `rowMatchesFilter` existant (même fonction que le filtre par groupe
+  « Filtrer les lignes… », §6.13), appliqué en ET avec ce dernier (les deux
+  coexistent, chacun sur son propre champ) : en vue tableau, combiné par
+  groupe de classe ; en vue carte, appliqué en amont sur la liste d'objets
+  de la classe sélectionnée avant résolution du détail. Réinitialisé
+  (comme `groupFilters`) à chaque changement de sélection meta-classe/
+  classe dans la sidebar. Pas d'options fuzzy/historique (propres à la
+  recherche cross-classe abandonnée, §6.24) — un filtre texte simple
+  suffit, portée déjà réduite à la sélection courante.
 
 ## 6.3 Page Configuration (`pages/ConfigurationPage.tsx`)
 
@@ -1064,66 +1091,20 @@ orthogonal au filtre `meta_class`/`class` existant (mono-sélection) :
   dédiée ; Sidebar y liste déjà toutes les classes sans filtre
   meta-classe).
 
-## 6.14 Page Recherche (`pages/RecherchePage.tsx`, ajout 2026-11-23/24, `plan-mark3.md` action 21)
+## 6.14 Page Recherche : supprimée, fusionnée dans Navigation (`plan-mark6.md` action 9, 2026-12-04)
 
-5e page de l'application (`App.tsx`, type `Page` élargi à `'configuration'
-| 'navigation' | 'diagramme' | 'dashboard' | 'recherche'`), accessible via
-un 5e bouton Navbar (« Recherche », même niveau que Diagramme/Dashboard,
-aucune restriction RBAC). Consomme `GET /api/search` (détail complet :
-§4.10 de [04-api-backend.md](04-api-backend.md)).
+> **Section historique, conservée pour les renvois externes existants**
+> (`01-fonctionnelle.md`, `03-modele-donnees.md`, `07-roadmap.md`).
+> Contenu réel déplacé : voir §6.2 (champ Recherche) et §6.24 (détail de la
+> fusion).
 
-- **Formulaire** : champ texte + 2 switches désactivés par défaut
-  (`fuzzy`, `history`), réutilisant le style `rw-switch`/`rw-label`/
-  `rw-toggle`/`rw-thumb` déjà existant (`Navbar.tsx`, RO/RW) — libellés
-  dédiés (« Exact »/« Fuzzy », « Actifs »/« Historique »).
-- **Facettes** : 3 blocs cliquables (`layers`/`classes`/`attributes`,
-  classes CSS dédiées `search-facet-*` dans `styles.css`). Sélection : OR
-  au sein d'une même catégorie, ET entre catégories différentes. Filtrage
-  100% client sur le jeu de résultats déjà remonté (aucun round-trip par
-  clic de facette) — les COMPTES affichés sur les chips proviennent en
-  revanche du serveur, calculés sur l'ENSEMBLE des lignes matchantes (pas
-  seulement celles déjà remontées dans `results`, potentiellement tronqué
-  à 500 — voir §4.10).
-- **Résultats** : regroupés par objet (une ligne de tableau par objet,
-  listant tous les attributs/valeurs matchant) plutôt qu'une ligne brute
-  par (objet, attribut). Rendu de valeur dédié et lecture seule
-  (`formatSearchValue`) — **pas** de réutilisation de `formatValue`
-  (`NavigationPage.tsx`, vérifié avant réutilisation : ne traduit pas
-  `boolean` en texte lisible, ne gère pas spécifiquement `datasource`, et
-  est de toute façon une closure non extractible) : `boolean` → "Oui"/
-  "Non" ; `file`/`image`/`csv` → nom de fichier extrait du pointeur ;
-  `datasource` → `"→ #<id>"` ; `select`/`string` → valeur brute ; `secret`
-  n'apparaît jamais (exclusion stricte côté serveur, allow-list — §4.10).
-- **Badge actif/historique** (ajout a posteriori, revue action 21) :
-  quand `history=true`, chaque ligne de résultat affiche un badge « actif »
-  ou « historique » (`search-current-badge*`, `styles.css`) à partir du
-  champ `is_current` renvoyé par le serveur — sans ce champ, deux valeurs
-  d'un même attribut (une fermée, une active) matchant toutes les deux
-  étaient indiscernables. Badge non affiché si `history=false` (toutes les
-  lignes sont alors actives par construction).
-- **Suggestions fuzzy** (`fuzzy=true`) : chips « valeurs proches »
-  (`fuzzy_suggestions`), formatage BEST-EFFORT dédié
-  (`formatFuzzySuggestionBestEffort`, ajout a posteriori, revue action
-  21) — contrairement à `formatSearchValue`, le serveur ne renvoie qu'une
-  valeur brute sans meta_class/class/attribute associés pour ces
-  suggestions (pool toutes classes confondues par construction), donc le
-  type réel exact de chaque chip n'est pas connaissable. Détection
-  heuristique sur la FORME de la valeur seule : littéral `"true"`/`"false"`
-  → "Oui"/"Non", forme d'un pointeur fichier (`"<version>:<nom>"`/
-  `"ref:..."`) → nom de fichier extrait ; un faux positif reste possible
-  (valeur `string` légitime qui ressemble par hasard à un pointeur),
-  assumé sans garantie contrairement au rendu de `results`. Clic sur une
-  chip = relance une recherche sur la valeur BRUTE (pas la forme affichée).
-- **Câblage** : `components/Navbar.tsx` (5e bouton) ; `App.tsx` (type
-  `Page` étendu, branche de rendu sans Sidebar ni bouton toggle —
-  `page !== 'dashboard' && page !== 'recherche'`) ; `components/
-  Sidebar.tsx` (type `page` élargi à `'recherche'`, pure signature TS,
-  jamais rendu avec cette valeur) ; `frontend/src/api.ts` (`apiSearch`) +
-  `frontend/src/types.ts` (`SearchResponse`/`SearchResultRow`
-  `is_current` inclus/`SearchFacetCount`/`SearchClassFacetCount`/
-  `SearchAttributeFacetCount`).
+La page Navbar « Recherche » (`pages/RecherchePage.tsx`, `plan-mark3.md`
+action 21 — formulaire facetté, switches fuzzy/historique, recherche
+cross-classe via `GET /api/search`) a été **supprimée** par `plan-mark6.md`
+action 9. Détail de ce qui est repris/abandonné : §6.24.
 
-Détail complet et suivi : `plan-mark3.md` action 21.
+Détail historique complet (comportement avant suppression) : `plan-mark3.md`
+action 21.
 
 ## 6.15 Tests IHM Playwright (`frontend/tests/e2e/`, ajout 2026-11-26, `plan-mark4.md` action 2)
 
@@ -1133,8 +1114,11 @@ et rendu DOM statique ponctuel). Outil : **Playwright** (pas Selenium,
 alternative plus légère choisie explicitement par l'utilisateur — install
 npm seule, pas de driver binaire externe). Portée : smoke test large, un
 test par page principale (Navigation/Configuration/Diagramme/Dashboard/
-Recherche) — charge sans erreur console + un élément clé visible, pas de
-scénario bout-en-bout profond.
+Recherche à l'origine) — charge sans erreur console + un élément clé
+visible, pas de scénario bout-en-bout profond. `recherche.spec.ts` retiré
+par `plan-mark6.md` action 9 (page Recherche supprimée, §6.24) —
+4 tests restants, Navigation couvre désormais aussi la recherche (champ
+texte, §6.2).
 
 - **Fichiers** : `frontend/playwright.config.ts` (config, `testDir`,
   `globalSetup`, `storageState`, 1 worker volontaire), `frontend/tests/
@@ -1271,13 +1255,16 @@ parser d'expression arithmétique.
     bug) : le mécanisme ne couvre que l'affichage/la saisie, pas la purge
     de données déjà présentes dans l'état du formulaire.
   - `RecherchePage.tsx` (résultats de recherche plein texte, `GET
-    /api/search`) n'est **pas filtré** par `visible_if` : ces résultats
-    proviennent directement de lignes retournées par le backend, jamais
+    /api/search`) n'était **pas filtré** par `visible_if` : ces résultats
+    provenaient directement de lignes retournées par le backend, jamais
     d'une itération côté frontend de `ClassDefinition.attributes` -
     structurellement hors du périmètre de branchement de cette action
     (qui porte sur les endroits qui itèrent les attributs d'une classe
-    pour construire un rendu), mais signalé comme fuite d'affichage
-    possible d'une valeur par ailleurs masquée dans les autres vues.
+    pour construire un rendu), signalé à l'époque comme fuite d'affichage
+    possible. **Point devenu sans objet** : `RecherchePage.tsx` supprimée
+    par `plan-mark6.md` action 9 (§6.24) ; le champ Recherche qui la
+    remplace dans `NavigationPage.tsx` (§6.2) réutilise `rowMatchesFilter`,
+    qui respecte déjà `isFieldVisible` (voir ci-dessous).
 
 ## 6.17 Section Ingestion (`pages/ConfigurationPage.tsx`, ajout 2026-11-30, `plan-mark4.md` action 7)
 
@@ -1713,16 +1700,16 @@ vue tableau, jamais le formulaire de création/édition.
 > §6ter.
 
 Nouvelle page Navbar « Overview » (bouton, §6.1 — 7e à l'origine, **6e**
-depuis le retrait de la page Affichage par `plan-mark6.md` action 8),
+depuis le retrait de la page Affichage par `plan-mark6.md` action 8, **5e**
+depuis le retrait de la page Recherche par `plan-mark6.md` action 9),
 ouverte à tous (pas de gating RBAC au niveau de la page). `App.tsx` :
 `page === 'overview'` exclut `Sidebar`/le bouton toggle (même traitement
-que Dashboard/Recherche, §6.1) et rend `<OverviewPage authInfo={authInfo} />`
+que Dashboard, §6.1) et rend `<OverviewPage authInfo={authInfo} />`
 (correction post-arbitrage : `authInfo` désormais transmis, même circuit
 que `ConfigurationPage` — nécessaire pour gater la section « Tendance
 historique » du sous-onglet Stats objets, voir plus bas). `components/
 Sidebar.tsx` : `'overview'` ajouté à l'union de type `page` (jamais monté
-en pratique pour cette valeur, même convention que `'dashboard'`/
-`'recherche'`).
+en pratique pour cette valeur, même convention que `'dashboard'`).
 
 **3 sous-onglets** via `components/Tabs.tsx` (même composant que
 `ConfigurationPage.tsx`, §6.3) :
@@ -1787,3 +1774,52 @@ Tempo depuis le frontend). Nouveaux types `types.ts` :
 `frontend/src/components/Sidebar.tsx`, `frontend/src/api.ts`,
 `frontend/src/types.ts`, `frontend/src/pages/ConfigurationPage.tsx`
 (retrait de l'onglet Monitoring, §6.13).
+
+## 6.24 Page Recherche : fusionnée dans Navigation (`plan-mark6.md` action 9, 2026-12-04)
+
+> Suite directe de l'action 8 (§6.20) — même logique de consolidation.
+
+La page Navbar « Recherche » (`pages/RecherchePage.tsx`, `plan-mark3.md`
+action 21, §6.14 — formulaire facetté layers/classes/attributs, switches
+`fuzzy`/`history`, recherche plein texte **cross-classe** via `GET /api/
+search`) a été **supprimée** : elle portait un troisième mécanisme de
+filtrage à facettes, en plus de l'arbre de Navigation (§6.1) et de
+l'ex-sidebar à facettes d'Affichage (déjà retirée par l'action 8, §6.20) —
+trois surfaces de filtrage différentes pour des besoins proches.
+
+- **Repris, sous forme simplifiée** : un champ texte « Recherche » dans
+  Navigation (détail §6.2), positionné après la sélection de classe (ordre
+  du panneau de filtre : Layer → Classe → Recherche). Filtre substring
+  insensible à la casse, 100% client, sur `filtered` (objets déjà chargés
+  pour la sélection meta-classe/classe/layers courante) — aucun nouvel
+  appel réseau, `apiSearch`/`GET /api/search` non réutilisé par Navigation.
+- **Non repris, portée réduite de manière assumée (pas une régression)** :
+  la recherche plein texte **cross-classe** (chercher partout sans savoir
+  dans quelle classe regarder d'abord, sans classe présélectionnée) **a
+  disparu** — aucun mode de secours cross-classe n'a été ajouté à
+  Navigation quand rien n'est sélectionné dans l'arbre. Confirmé par
+  l'utilisateur comme le comportement voulu.
+- **Non repris, car propre à l'ex-recherche cross-classe** : switches
+  `fuzzy`/`history`, facettes layers/classes/attributs dédiées,
+  suggestions `fuzzy_suggestions`, badge actif/historique — un filtre
+  texte simple sur une classe déjà sélectionnée n'en a pas l'usage.
+- **Backend inchangé** : `GET /api/search` (§4.10 de
+  [04-api-backend.md](04-api-backend.md)) et `apiSearch`/`SearchResponse`/
+  `SearchResultRow`/`SearchFacetCount`/`SearchClassFacetCount`/
+  `SearchAttributeFacetCount` (`frontend/src/api.ts`/`types.ts`) **ne sont
+  pas supprimés** — route et client API hors du périmètre de cette action,
+  simplement plus appelés par aucune page frontend depuis ce retrait.
+- **Sidebar élargie** (`frontend/src/styles.css`, `--sidebar-width` :
+  260px → 320px) : largeur insuffisante pour l'arbre meta-classe/layer de
+  `components/Sidebar.tsx` (§6.1) une fois le panneau de filtre de
+  Navigation lui-même élargi par le champ Recherche et le switch
+  table/carte (action 8) juste à côté.
+- **Câblage** : `pages/RecherchePage.tsx` (supprimé) ; `components/
+  Navbar.tsx` (bouton « Recherche » retiré) ; `App.tsx` (type `Page`
+  réduit à `'configuration' | 'navigation' | 'diagramme' | 'dashboard' |
+  'overview'`, branches de rendu/exclusion Sidebar nettoyées de
+  `'recherche'`) ; `components/Sidebar.tsx` (même réduction du type
+  `page`) ; `pages/NavigationPage.tsx` (champ Recherche, détail §6.2) ;
+  `frontend/src/styles.css` (largeur sidebar).
+
+Détail complet et suivi : `plan-mark6.md` action 9.

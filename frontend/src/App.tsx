@@ -5,11 +5,10 @@ import ConfigurationPage from './pages/ConfigurationPage';
 import NavigationPage from './pages/NavigationPage';
 import DiagramPage from './pages/DiagramPage';
 import DashboardPage from './pages/DashboardPage';
-import RecherchePage from './pages/RecherchePage';
 import OverviewPage from './pages/OverviewPage';
 import { getAuthInfo, type AuthInfo } from './auth';
 
-type Page = 'configuration' | 'navigation' | 'diagramme' | 'dashboard' | 'recherche' | 'overview';
+type Page = 'configuration' | 'navigation' | 'diagramme' | 'dashboard' | 'overview';
 type Theme = 'dark' | 'midnight' | 'light';
 
 // Filtre layers (plan-mark3.md action 14, point 2) : multi-sélection,
@@ -82,13 +81,12 @@ export default function App() {
       <div className="layout">
         {/* Dashboard (plan-mark3.md action 15, point 2) : ni Sidebar ni
             bouton toggle, absence complète du DOM (pas juste open=false) -
-            DashboardPage ne consomme ni meta_class/class/layers. Recherche
-            (action 21) : même traitement, même raison - la recherche porte
-            sur toutes les classes/meta-classes, un filtre Sidebar par
-            classe n'a pas de sens ici. Overview (plan-mark5.md action 7) :
-            même traitement, page de lecture seule sans notion de
-            meta_class/class/layers sélectionnée. */}
-        {page !== 'dashboard' && page !== 'recherche' && page !== 'overview' && (
+            DashboardPage ne consomme ni meta_class/class/layers. Overview
+            (plan-mark5.md action 7) : même traitement, page de lecture
+            seule sans notion de meta_class/class/layers sélectionnée.
+            Recherche (action 21) : page retirée (plan-mark6.md action 9),
+            absorbée par NavigationPage.tsx (garde son Sidebar normal). */}
+        {page !== 'dashboard' && page !== 'overview' && (
           <button
             className={`sidebar-toggle ${sidebarOpen ? 'shifted' : ''}`}
             onClick={() => setSidebarOpen(!sidebarOpen)}
@@ -96,7 +94,7 @@ export default function App() {
             {sidebarOpen ? '◀' : '▶'}
           </button>
         )}
-        {page !== 'dashboard' && page !== 'recherche' && page !== 'overview' && (
+        {page !== 'dashboard' && page !== 'overview' && (
           <Sidebar
             open={sidebarOpen}
             page={page}
@@ -129,8 +127,6 @@ export default function App() {
             />
           ) : page === 'dashboard' ? (
             <DashboardPage readOnly={readOnly} />
-          ) : page === 'recherche' ? (
-            <RecherchePage />
           ) : page === 'overview' ? (
             <OverviewPage authInfo={authInfo} />
           ) : (

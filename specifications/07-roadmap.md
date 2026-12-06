@@ -160,11 +160,11 @@ Détail technique : §3.2quinquies de
 [03-modele-donnees.md](03-modele-donnees.md), §4.9 de
 [04-api-backend.md](04-api-backend.md), §6.9 de [05-frontend.md](05-frontend.md).
 
-## 10.18 Recherche globale (implémenté — `plan-mark3.md` action 21)
+## 10.18 Recherche globale (implémenté — `plan-mark3.md` action 21 ; **page supprimée, fusionnée dans Navigation** par `plan-mark6.md` action 9)
 
 Catalogue fonctionnel : §1.1.13 de [01-fonctionnelle.md](01-fonctionnelle.md).
-Détail technique : §4.10 de [04-api-backend.md](04-api-backend.md), §6.14 de
-[05-frontend.md](05-frontend.md).
+Détail technique : §4.10 de [04-api-backend.md](04-api-backend.md) (route API,
+inchangée), §6.14/§6.24 de [05-frontend.md](05-frontend.md).
 
 ## 10.19 Validation création de classe : meta_class auto, nom de classe unique (implémenté — `plan-mark3.md` action 22)
 

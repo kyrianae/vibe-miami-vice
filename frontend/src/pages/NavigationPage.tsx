@@ -653,6 +653,14 @@ export default function NavigationPage({ selectedMetaClass, selectedClass, readO
   // une case par card, filtre d'affichage pur sur les lignes déjà chargées -
   // ne touche jamais `objects`/`detailCache`.
   const [groupFilters, setGroupFilters] = useState<Record<string, string>>({});
+  // Recherche (plan-mark6.md action 9) : champ unique, positionné après la
+  // sélection de classe dans le panneau de filtre (Layer -> Classe ->
+  // Recherche) - dernière étape d'affinage, uniquement sur ce qui est déjà
+  // sélectionné (`filtered`/`grouped`, objets déjà chargés). Filtre
+  // substring insensible à la casse, combiné en ET avec le filtre par
+  // groupe (groupFilters) déjà existant - jamais de nouvel appel réseau, pas
+  // de mode cross-classe de secours (remplace RecherchePage.tsx, retirée).
+  const [searchText, setSearchText] = useState('');
   // Vue tableau/carte (plan-mark6.md action 8) : persistée en localStorage,
   // réservée au contexte mono-classe (voir rendu ci-dessous, gaté sur
   // `selectedClass`).
@@ -777,6 +785,7 @@ export default function NavigationPage({ selectedMetaClass, selectedClass, readO
     setInlineEdit(null);
     setJointEdit(null);
     setGroupFilters({});
+    setSearchText('');
   }, [selectedMetaClass, selectedClass, classes]);
 
   const availableClasses = selectedMetaClass
@@ -1548,6 +1557,10 @@ export default function NavigationPage({ selectedMetaClass, selectedClass, readO
               'Tous les objets'
             )}
             {' '}<span style={{ fontSize: 13, color: 'var(--color-text-muted)', fontWeight: 400 }}>
+              {/* Compte reflète uniquement le filtre layer/classe en amont (filtered),
+                  pas groupFilters ni searchText (recherche par groupe/texte appliquée plus bas).
+                  Choix assumé par cohérence, pas un oubli : recalculer après ces filtres est
+                  hors périmètre de l'action 9. */}
               — {filtered.length} résultat(s)
             </span>
           </h2>
@@ -1567,6 +1580,23 @@ export default function NavigationPage({ selectedMetaClass, selectedClass, readO
             ))}
           </div>
         )}
+
+        {/* Recherche (plan-mark6.md action 9) : dernière étape d'affinage du
+            panneau de filtre (Layer -> Classe -> Recherche), après la
+            sélection de classe ci-dessus. Filtre client-side uniquement sur
+            ce qui est déjà sélectionné (`filtered`), jamais un nouvel appel
+            réseau - remplace la recherche cross-classe de l'ex-RecherchePage
+            (capacité perdue assumée, cf. plan-mark6.md). */}
+        <div className="form-group" style={{ marginBottom: 16 }}>
+          <label style={{ fontSize: 12 }}>Recherche</label>
+          <input
+            type="text"
+            placeholder="Rechercher dans la sélection courante..."
+            value={searchText}
+            onChange={(e) => setSearchText(e.target.value)}
+            style={{ width: '100%', padding: '4px 8px', fontSize: 13, background: 'var(--color-bg)', color: 'var(--color-text)', border: '1px solid var(--color-border)', borderRadius: 4 }}
+          />
+        </div>
 
         {/* Vue tableau/carte (plan-mark6.md action 8) : réservée à la classe
             actuellement sélectionnée - Navigation reste mono-classe pour ce
@@ -2058,9 +2088,10 @@ export default function NavigationPage({ selectedMetaClass, selectedClass, readO
         const isExpanded = expandedGroups.has(groupKey);
         const isLoading = group.objects.some((o) => loadingIds.has(o.id));
         const groupFilter = (groupFilters[groupKey] || '').trim().toLowerCase();
-        const visibleObjects = groupFilter
-          ? group.objects.filter((obj) => rowMatchesFilter(obj, attrNames, attrDefs, groupFilter))
-          : group.objects;
+        const searchNeedle = searchText.trim().toLowerCase();
+        const visibleObjects = group.objects
+          .filter((obj) => !groupFilter || rowMatchesFilter(obj, attrNames, attrDefs, groupFilter))
+          .filter((obj) => !searchNeedle || rowMatchesFilter(obj, attrNames, attrDefs, searchNeedle));
 
         return (
           <div className="card" key={groupKey}>
@@ -2071,6 +2102,10 @@ export default function NavigationPage({ selectedMetaClass, selectedClass, readO
               <h2 style={{ margin: 0 }}>
                 {!selectedMetaClass && <span className="badge badge-meta" style={{ marginRight: 8 }}>{group.meta_class}</span>}
                 <span className="badge badge-class">{group.class}</span>
+                {/* Compte reflète uniquement le filtre layer/classe en amont (group.objects),
+                    pas groupFilter ni searchText (visibleObjects, calculé juste au-dessus, est
+                    ignoré ici). Choix assumé par cohérence, pas un oubli : recalculer après ces
+                    filtres est hors périmètre de l'action 9. */}
                 <span style={{ fontSize: 13, color: 'var(--color-text-muted)', fontWeight: 400, marginLeft: 12 }}>({group.objects.length})</span>
               </h2>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -2381,7 +2416,11 @@ export default function NavigationPage({ selectedMetaClass, selectedClass, readO
       {view === 'card' && selectedClass && selectedMetaClass && (() => {
         const classDef = getClassDef(selectedMetaClass, selectedClass);
         if (!classDef) return null;
-        const classObjects = filtered.filter((o) => o.class === selectedClass);
+        const rawClassObjects = filtered.filter((o) => o.class === selectedClass);
+        const cardSearchNeedle = searchText.trim().toLowerCase();
+        const classObjects = cardSearchNeedle
+          ? rawClassObjects.filter((o) => rowMatchesFilter(o, classDef.attributes.map((a) => a.name), classDef.attributes, cardSearchNeedle))
+          : rawClassObjects;
         const allCardObjects = classObjects
           .map((o) => detailCache[o.id])
           .filter((d): d is ObjectDetail => d != null);

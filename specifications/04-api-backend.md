@@ -716,8 +716,12 @@ confondues par contenu d'attribut (`attribute_value.value_string`).
   attribut matchant toutes les deux en `history=true` étaient
   indiscernables. `fuzzy_suggestions` toujours présent (liste vide si
   `fuzzy=false` ou aucune suggestion au-dessus du seuil).
-- **IHM** (`frontend/src/pages/RecherchePage.tsx`) : détail complet §6.14
-  de [05-frontend.md](05-frontend.md).
+- **IHM** : page dédiée (`frontend/src/pages/RecherchePage.tsx`)
+  **supprimée** par `plan-mark6.md` action 9 — cette route reste
+  disponible côté API mais n'est plus consommée par le frontend, remplacée
+  par un champ Recherche simple dans Navigation (filtre client-side,
+  n'appelle pas cette route, détail §6.24 de
+  [05-frontend.md](05-frontend.md)).
 
 ## 4.11 Suppression et purge (cycle de vie objets/schéma, `plan-mark2.md` actions 6.1-6.4)
 

@@ -11,8 +11,8 @@ const THEME_LABELS: Record<Theme, string> = {
 };
 
 interface NavbarProps {
-  page: 'configuration' | 'navigation' | 'diagramme' | 'dashboard' | 'recherche' | 'overview';
-  onPageChange: (page: 'configuration' | 'navigation' | 'diagramme' | 'dashboard' | 'recherche' | 'overview') => void;
+  page: 'configuration' | 'navigation' | 'diagramme' | 'dashboard' | 'overview';
+  onPageChange: (page: 'configuration' | 'navigation' | 'diagramme' | 'dashboard' | 'overview') => void;
   readOnly: boolean;
   onToggleReadOnly: (v: boolean) => void;
   theme: Theme;
@@ -95,18 +95,12 @@ export default function Navbar({ page, onPageChange, readOnly, onToggleReadOnly,
       >
         Dashboard
       </button>
-      {/* Recherche globale (plan-mark3.md action 21) : même niveau que
-          Diagramme/Dashboard, pas de restriction RBAC particulière. */}
-      <button
-        className={page === 'recherche' ? 'active' : ''}
-        onClick={() => onPageChange('recherche')}
-      >
-        Recherche
-      </button>
       {/* Overview (plan-mark5.md action 7) : même niveau que Diagramme/
-          Dashboard/Recherche, pas de restriction RBAC particulière.
-          Libellé non francisé (tranché en démarche interactive du
-          2026-12-03). */}
+          Dashboard, pas de restriction RBAC particulière. Libellé non
+          francisé (tranché en démarche interactive du 2026-12-03).
+          Recherche globale (plan-mark3.md action 21) : page retirée
+          (plan-mark6.md action 9), absorbée par le champ Recherche de
+          NavigationPage.tsx (filtre texte sur la sélection courante). */}
       <button
         className={page === 'overview' ? 'active' : ''}
         onClick={() => onPageChange('overview')}

@@ -159,25 +159,23 @@ via `ConfigurationPage.tsx`).
   nécessiterait d'ajouter ces jointures, non construites à ce jour.
 
 - **Recherche globale transverse** (un champ, toutes classes/
-  meta-classes confondues) — route `GET /api/search?q=...&fuzzy=...
-  &history=...` (action 21), page `frontend/src/pages/
-  RecherchePage.tsx` : cherche dans les attributs de tous les objets,
-  toutes classes/meta-classes confondues, sans devoir connaître à
-  l'avance la classe ou le layer porteur de la donnée. Par défaut :
-  attributs actifs seulement (`history=false`), correspondance
-  substring directe (`fuzzy=false`). `history=true` étend la recherche
-  à l'historique complet (y compris valeurs fermées) ; `fuzzy=true`
+  meta-classes confondues) — route backend `GET /api/search?q=...
+  &fuzzy=...&history=...` (action 21), **toujours disponible côté API**
+  mais **plus exposée en IHM** : sa page dédiée (`frontend/src/pages/
+  RecherchePage.tsx`) a été supprimée par `plan-mark6.md` action 9,
+  remplacée par un champ Recherche simple dans Navigation (filtre
+  substring client-side, limité à la classe/meta-classe déjà
+  sélectionnée dans l'arbre — plus de recherche transverse toutes
+  classes confondues sans présélection, capacité perdue assumée).
+  Comportement de la route (inchangé, simplement plus consommée par le
+  frontend) : attributs actifs seulement par défaut (`history=false`),
+  correspondance substring directe (`fuzzy=false`) ; `history=true`
+  étend à l'historique complet (y compris valeurs fermées) ; `fuzzy=true`
   propose des valeurs proches sélectionnables (réutilise `rapidfuzz`,
   action 20). Exclusion explicite du type `secret` (sécurité, pas une
-  simple optimisation). Résultat : facettes layers (statique, action
-  14)/classes/attributs qui filtrent la liste d'objets en dessous,
-  filtrage en ET progressif par sélection de facette successive.
-  Parcours concret : retrouver en un seul champ tous les objets portant
-  une valeur donnée, quelle que soit la classe (ex. un numéro de série
-  recherché aussi bien dans `materiel` que dans un futur inventaire
-  hardware), sans naviguer classe par classe. Détail de conception
-  complet : `specifications/04-api-backend.md` §4.10,
-  `specifications/05-frontend.md` §6.14.
+  simple optimisation). Détail de conception complet : `specifications/
+  04-api-backend.md` §4.10 (route backend, inchangée) ; retrait IHM :
+  `specifications/05-frontend.md` §6.24.
 
 - **Outil de gestion de ticket avec CI large** — `model/ticketing.json`
   déjà livré avec `statut`/`priorite` en type `select` (action 7).

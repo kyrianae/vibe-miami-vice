@@ -1,9 +1,10 @@
 # Tests IHM (Playwright) — smoke tests
 
 Plan-mark4.md action 2. Un test par page principale (Navigation,
-Configuration, Diagramme, Dashboard, Recherche) : charge via le menu
-`Navbar.tsx`, vérifie l'absence d'erreur console et la présence d'un
-élément clé.
+Configuration, Diagramme, Dashboard) : charge via le menu `Navbar.tsx`,
+vérifie l'absence d'erreur console et la présence d'un élément clé.
+`recherche.spec.ts` retiré (plan-mark6.md action 9) : page Recherche
+supprimée, absorbée par `navigation.spec.ts` (NavigationPage.tsx).
 
 ## Pré-requis
 

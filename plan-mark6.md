@@ -574,5 +574,67 @@
   `frontend/src/styles.css` (largeur sidebar), `specifications/
   05-frontend.md` (section Recherche à retirer/fusionner dans la
   section Navigation).
-- **Statut** : ✅ conçu, prêt à implémenter — démarche interactive du
-  2026-12-04 conclue, plus de point ouvert.
+- **Statut** : ✅ fait (2026-12-06) — retrait page Recherche
+  (`RecherchePage.tsx` supprimé, bouton Navbar et branche `App.tsx`
+  retirés, type `Page` réduit dans `types.ts`), champ recherche
+  client-side ajouté dans `NavigationPage.tsx` (positionné après la
+  sélection de classe, filtre sur `filtered`/`classObjects` déjà
+  chargés — pas de nouvel appel réseau, pas de réutilisation
+  d'`apiSearch`), sidebar élargie 260px → 320px. Specs synchronisées
+  (`05-frontend.md`, `01-fonctionnelle.md`, `04-api-backend.md`,
+  `07-roadmap.md`, `use case.md`). 1 itération de correctif mineur :
+  2 commentaires de clarification ajoutés dans `NavigationPage.tsx` sur
+  les compteurs `filtered.length`/`group.objects.length`, qui ignorent
+  volontairement `groupFilters`/`searchText` par cohérence avec
+  l'existant. Testeur ciblé OK, pessimiste/candide OK, testeur-global
+  OK (build frontend OK, backend répond, 5 containers up, zéro
+  régression).
+
+## Clôture de Mark 6
+
+Les 9 actions de `plan-mark6.md` sont closes, aucune abandonnée :
+
+1. **Dashboard Grafana Overview** — ✅ fait. Dashboard unique
+   `monitoring-stack/grafana/dashboards/overview.json` (rows Santé/
+   Debug/Stats objets), réutilise les métriques déjà émises par
+   l'action 7 de Mark 5.
+2. **Retrait titre ConfigurationPage** — ✅ fait. Bloc `<h2>Configuration
+   des définitions</h2>` retiré, onglets démarrent en haut de page.
+3. **Dette documentaire** — ✅ fait. 9 features manquantes ajoutées au
+   catalogue (`01-fonctionnelle.md`) et à la roadmap (`07-roadmap.md`),
+   1 lien mort corrigé, 1 gap API (route `/related`) documenté comme
+   point ouvert reporté (non bloquant).
+4. **Configuration en DB séparée des objets** — ✅ conçu, sans dispatch.
+   Principe tranché (table dédiée type `service_token`/
+   `ingestion_binding`, pas de tag config/business/both sur le modèle
+   générique) : reste un principe applicable le jour où un cas d'usage
+   concret se présente — aucun aujourd'hui, donc pas d'implémentation
+   concrète attendue à ce stade.
+5. **Container « requester »** — ✅ fait. Pilote Speckit
+   (`specs/001-datasource-requester/`), cache TTL + lissage de charge
+   par sémaphore, migration de `routes_overview.py`, 2 itérations
+   (correctif gunicorn sync → gthread pour rendre la concurrence
+   réellement atteignable), 18/18 tests requester + 344/344 backend.
+6. **Tracing bout-en-bout élargi** — ✅ fait. Appels sortants backend
+   instrumentés (`RequestsInstrumentor`), `service.instance.id` côté
+   frontend pour distinguer chaque client web.
+7. **Sélecteur de classes cibles (modale double liste)** — ✅ fait.
+   `DualListModal.tsx` générique, bloc « Classes cibles » de
+   `ConfigurationPage.tsx` passé en chips + modale.
+8. **Fusion Affichage → Navigation** — ✅ fait. Page Affichage et
+   sidebar à facettes (`DynamicSidebar.tsx`) retirées, mode carte +
+   visibilité par domaine repris dans Navigation, garde-fou
+   `MAX_OBJECTS=300` ajouté en 2e itération.
+9. **Fusion Recherche → Navigation** — ✅ fait (ci-dessus). Page
+   Recherche retirée, champ recherche client-side intégré au filtre de
+   Navigation, sidebar élargie à 320px.
+
+Toutes les actions sont closes au statut indiqué ci-dessus — aucune
+n'a été abandonnée en cours de route, y compris l'action 4 qui reste
+volontairement un principe conçu sans implémentation concrète (aucun
+cas d'usage réel ne s'est présenté pendant Mark 6).
+
+`plan-mark7.md` n'existe pas encore à ce jour (2026-12-06) — pas de
+rollover `resume.md` pour l'instant ; la table récapitulative de
+`resume.md` reste celle de Mark 6 en l'état jusqu'à la création d'un
+nouveau plan.
