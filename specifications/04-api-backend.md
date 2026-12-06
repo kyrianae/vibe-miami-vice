@@ -2,8 +2,18 @@
 
 > Fait partie de [`specifications/`](README.md) — voir l'index pour le mapping des sections.
 
-Base URL : `/api`. Toutes les réponses sont en JSON (`jsonify`). Il n'y a
-aucune authentification. Les erreurs de validation (`abort(400/404)`)
+Base URL : `/api`. Toutes les réponses sont en JSON (`jsonify`). Depuis
+plan-mark8.md action 1, **toute route `/api/*` exige un Bearer JWT
+Keycloak valide** (`401` si absent/invalide — `backend/auth/auth.py`,
+`require_auth`), à la seule exception de `/api/telemetry/v1/*` (relais
+OTel pur, doit rester joignable depuis l'écran de connexion avant
+authentification — modèle liste noire, une seule exemption, remplace
+l'ancien modèle liste blanche où seules certaines routes étaient
+protégées explicitement). Les mentions ci-dessous de routes de lecture « ouvertes »
+désignent l'absence de restriction RBAC **entre utilisateurs
+authentifiés** (pas d'exigence de rôle particulier), pas une absence de
+Bearer token — ce dernier reste obligatoire sur toutes ces routes. Les
+erreurs de validation (`abort(400/404)`)
 renvoient le format d'erreur HTML/JSON par défaut de Flask (`{"description":
 ...}` n'est pas garanti — Flask `abort()` produit par défaut une page
 d'erreur standard contenant le message dans son corps ; aucun gestionnaire
@@ -346,7 +356,10 @@ fichier d'un objet hors de son périmètre.
 
 **`GET /api/logos`** — liste les logos actifs (attribut réservé `logo`,
 domaine `display`, type `image`), filtrée par le même `_tenant_read_filter`
-que les routes de lecture d'objet. Chaque entrée expose l'emplacement
+que les routes de lecture d'objet. Protégée comme toute route `/api/*`
+depuis plan-mark8.md action 1 (`401` sans Bearer token valide,
+`backend/auth/auth.py`, `require_auth` — n'était historiquement pas
+protégée par le modèle liste blanche précédent). Chaque entrée expose l'emplacement
 physique déjà aplati (classe/object_id/attribut/version réels, jamais un
 pointeur `ref:` intermédiaire), avec un `display_name` identifiant l'objet
 porteur (`"<classe> #<id>"`) — alimente le sélecteur frontend de
@@ -364,15 +377,24 @@ routes de lecture d'objet — car le SVG généré ne dépend que du **nom** de
 la classe, jamais d'une donnée d'objet : aucune fuite possible, cohérent
 avec les autres routes de lecture de schéma déjà non filtrées tenant
 (`GET /api/read/class`, `GET /api/read/class/<id>`,
-`GET /api/read/<meta_class>`).
+`GET /api/read/<meta_class>`). Protégée comme toute route `/api/*` depuis
+plan-mark8.md action 1 (`401` sans Bearer token valide) — régression
+fonctionnelle initialement signalée (une URL brute `image://...` d'ECharts
+ne porte jamais l'en-tête `Authorization`), **résolue côté frontend** (pas
+de nouvelle exemption backend, modèle liste noire gardé à une seule
+exception `/api/telemetry/v1/*`) : `apiReadClassIconBlob`
+(`frontend/src/api.ts`) récupère le SVG en `fetch` authentifié, transformé
+en Blob/object URL mis en cache par classe (`classIconBlobCache`,
+`DiagramPage.tsx`), identique au mécanisme déjà en place pour les logos
+d'objet.
 
 **`POST /api/admin/sweep_orphan_files`** (`backend/routes/routes_admin.py`) —
 purge les fichiers présents sur `FileStorage` mais jamais indexés par une
 ligne `attribute_value` (crash process entre écriture disque et commit).
-Réservé strictement à `global-admin` : contrôle fait dans le handler via
-`ctx.is_global_admin` (`403` si non admin, y compris anonyme) — à la
-différence de `/api/purge` qui est pré-filtré par `require_auth` (`401` si
-aucun token). **Référence-consciente** : un fichier n'est supprimé que
+Réservé strictement à `global-admin` : `401` sans Bearer token valide comme
+toute route `/api/*` (`require_auth`), puis `403` dans le handler via
+`ctx.is_global_admin` si authentifié mais non admin. **Référence-
+consciente** : un fichier n'est supprimé que
 s'il n'existe NI un pointeur direct propriétaire NI un pointeur `ref:...`
 porté par n'importe quel autre objet/attribut — sans cette seconde
 recherche, purger l'objet qui a initialement reçu l'upload casserait le
@@ -445,13 +467,12 @@ arbitraire.
   mais refusé par `has_permission`) aurait servi d'oracle d'existence
   cross-tenant face au `404` (objet inexistant), permettant à un
   tenant-admin de déduire l'existence d'objets d'autres tenants par scan
-  d'ID. Cette route reste en plus explicitement
-  listée dans `_PROTECTED_REGEXES` (`backend/auth/auth.py`) pour exiger un
-  Bearer token valide même si c'est un `GET` — à la différence des autres
-  `GET /api/read/*`, ouvertes sans authentification obligatoire (`401`
-  sans token/token invalide, `403` si authentifié mais ni global-admin ni
-  couvert par une règle de permission sur un objet visible dans son
-  périmètre tenant). `404` si objet inexistant/supprimé/hors du périmètre
+  d'ID. Cette route exige un Bearer token valide (`401` sans token/token
+  invalide, `backend/auth/auth.py`, `require_auth`) comme toute route
+  `/api/*` depuis plan-mark8.md action 1 ; en plus de ce `401` commun à
+  toutes les routes, un `403` propre à cette route si authentifié mais ni
+  global-admin ni couvert par une règle de permission sur un objet visible
+  dans son périmètre tenant. `404` si objet inexistant/supprimé/hors du périmètre
   tenant de l'appelant, attribut non déclaré ou pas de type `secret` sur
   la classe, ou aucune valeur active — même sémantique « ne pas
   distinguer les cas » que les routes de fichiers. `500` (jamais un succès
@@ -733,9 +754,8 @@ créés — aucune FK entre `object` et `definition`, §3.4 de
 [03-modele-donnees.md](03-modele-donnees.md)). Les quatre routes
 mutantes ci-dessous (`/api/delete/...` et `/api/purge`) exigent toutes un
 Bearer JWT valide (`401` sans token/token invalide, `backend/auth/auth.py`,
-`_PROTECTED_PREFIXES`/`_PROTECTED_EXACT_PATHS`) — à la différence des
-routes de lecture, ouvertes par défaut — en plus du contrôle de rôle
-décrit route par route.
+`require_auth`) — comme toute route `/api/*` depuis plan-mark8.md action 1
+— en plus du contrôle de rôle décrit route par route.
 
 **`DELETE /api/delete/object/<int:object_id>`** (`backend/routes/
 routes_write.py`) — suppression logique d'un objet.
@@ -803,9 +823,10 @@ routes_admin.py`) — suppression physique d'une meta-classe entière.
 - Réponse `200` : `{"status":"ok","meta_class":str}`.
 
 **`POST /api/purge`** (`backend/routes/routes_admin.py`) — purge physique
-différée, réservée **strictement global-admin** (`403` sinon, y compris
-tenant-admin — opération transversale à tous les tenants, aucun scoping
-possible).
+différée, réservée **strictement global-admin** : `401` sans Bearer token
+valide comme toute route `/api/*` (`require_auth`), puis `403` si
+authentifié mais non admin (y compris tenant-admin — opération
+transversale à tous les tenants, aucun scoping possible).
 - Relit `app_config.purge_grace_period_days` **à chaque appel** (jamais
   une constante chargée une fois au démarrage), pour qu'un changement
   administrateur (route ci-dessous) soit pris en compte sans redémarrage.
@@ -829,11 +850,9 @@ possible).
 
 **`GET`/`PUT /api/config/purge_grace_period_days`** (`backend/routes/
 routes_admin.py`) — lecture/écriture de la période de grâce, réservées
-strictement global-admin (`403` sinon, y compris tenant-admin) ; ces deux
-méthodes du même chemin sont protégées **par chemin seul** (`401` sans
-token, même pour un `GET`) — à la différence de
-`/api/config/default_layers` (documentée juste ci-dessous), volontairement
-laissée ouverte en lecture anonyme.
+strictement global-admin : `401` sans Bearer token valide comme toute
+route `/api/*` (`require_auth`, même pour un `GET`), puis `403` dans le
+handler si authentifié mais non admin (y compris tenant-admin).
 - `GET` : `{"value": int}`, lu depuis la table `app_config` (clé
   `purge_grace_period_days`, seedée à **30** jours par `sql/init.sql`).
 - `PUT` : corps `{"value": N}` ; `400` si absent, si `N` n'est pas un
@@ -851,20 +870,26 @@ d'affichage, pas un mécanisme RBAC/sécurité, cf. `frontend/src/types.ts`,
 commentaire au-dessus de `ClassDef.layers`). RBAC volontairement
 **asymétrique** entre les deux méthodes de ce même chemin, à la différence
 de `purge_grace_period_days` ci-dessus :
-- `GET` : **aucun check d'auth/admin**, lecture ouverte même anonyme — ce
-  chemin est volontairement absent de `_PROTECTED_EXACT_PATHS`/
-  `_PROTECTED_PREFIXES` (`backend/auth/auth.py`), qui protègent par chemin
-  seul (donc les deux méthodes à la fois) : l'y ajouter forcerait un `401`
-  systématique même sur le `GET` sans token, cassant la lecture anonyme
-  requise par `Sidebar.tsx`. Réponse : `{"value": string[]}`, lu depuis
+- `GET` : **aucun check de rôle particulier** au-delà du `401` commun à
+  toute route `/api/*` (`require_auth`, plan-mark8.md action 1) — ouvert à
+  tout rôle authentifié (pure métadonnée d'affichage UI consommée par
+  `Sidebar.tsx`, jamais un mécanisme de sécurité). Avant plan-mark8.md
+  action 1, ce `GET` était en plus ouvert sans aucun token (lecture
+  anonyme) — ce n'est plus le cas : `Sidebar.tsx` n'est de toute façon
+  jamais monté avant authentification (`App.tsx` gate tout rendu, §6.x de
+  [05-frontend.md](05-frontend.md)), donc aucune régression fonctionnelle.
+  Réponse : `{"value": string[]}`, lu depuis
   `app_config` (clé `default_layers`, valeur JSON — liste de strings —
   seedée par `sql/init.sql` à `["applicatif","infra","organisationnel",
   "fonctionnel","metier"]`). `500` si la clé est absente de `app_config`
   (ne devrait pas arriver).
-- `PUT` : réservé **strictement global-admin**, mais contrôlé uniquement
-  dans le handler (`ctx.is_global_admin`), pas par le chemin — donc `403`
-  sans droit/token, jamais `401` (différence assumée vis-à-vis de
-  `purge_grace_period_days`, pas un oubli). Corps `{"value": [...]}` ;
+- `PUT` : réservé **strictement global-admin** : `401` sans Bearer token
+  valide comme toute route `/api/*` (`require_auth`), puis `403` dans le
+  handler (`ctx.is_global_admin`) si authentifié mais non admin — même
+  séquence que `purge_grace_period_days` ci-dessus désormais (plus de
+  différence de gating entre les deux routes depuis plan-mark8.md action
+  1, seul le check de rôle dans le handler distingue encore GET/PUT de
+  `default_layers`). Corps `{"value": [...]}` ;
   `400` si absent, si `value` n'est pas une liste, si la liste est vide, ou
   si un seul élément n'est pas une chaîne non vide après `trim()` (rejet
   immédiat de tout l'appel, pas un filtrage silencieux des éléments
@@ -883,13 +908,14 @@ de `purge_grace_period_days` ci-dessus :
 Nouveau module `backend/routes/routes_ingestion.py` (blueprint
 `ingestion_bp`, enregistré dans `app.py`), CRUD sur la table dédiée
 `ingestion_binding` (§3.2nonies de [03-modele-donnees.md](03-modele-donnees.md))
-+ exécution manuelle unique à la demande. **Les 5 routes** sont protégées
-par préfixe entier `/api/ingestion/` (`backend/auth/auth.py`,
-`_PROTECTED_PREFIXES`) — `401` systématique sans Bearer JWT valide, comme
-`/api/write/`/`/api/delete/` — **et** gardées dans le handler par le même
-mécanisme que `write_object` (`ctx.is_tenant_readonly` → `403`), y compris
-le `GET` liste (contrairement aux routes `/api/read/*`, ouvertes en lecture
-anonyme) : un binding n'est accessible à aucun rôle en lecture seule.
++ exécution manuelle unique à la demande. **Les 5 routes** exigent un
+Bearer JWT valide (`401` systématique sans token/token invalide,
+`backend/auth/auth.py`, `require_auth`) comme toute route `/api/*` —
+**et** sont en plus gardées dans le handler par le même mécanisme que
+`write_object` (`ctx.is_tenant_readonly` → `403`), y compris le `GET`
+liste (contrairement aux routes `/api/read/*`, ouvertes en lecture à tout
+rôle authentifié) : un binding n'est accessible à aucun rôle en lecture
+seule.
 
 **`GET /api/ingestion/bindings`** — liste tous les bindings, triés par
 `id`. Réponse : tableau d'objets `{id, name, target_meta_class,
@@ -1025,10 +1051,10 @@ routes_admin.py`) — réservées **strictement global-admin, y compris en
 lecture** (`403` sinon, y compris tenant-admin) — à la différence de
 `/api/config/default_layers` (§4.11), volontairement asymétrique : la
 liste brute des règles (qui peut révéler quoi, sous quelles conditions)
-est un contenu sensible, jamais exposé à un non-admin. Chemin protégé **par
-chemin seul** dans `_PROTECTED_EXACT_PATHS` (`backend/auth/auth.py`),
-comme `purge_grace_period_days` : `401` systématique sans Bearer token
-valide, même pour ce `GET`.
+est un contenu sensible, jamais exposé à un non-admin. `401` systématique
+sans Bearer token valide, même pour ce `GET` — comme toute route `/api/*`
+(`backend/auth/auth.py`, `require_auth`) — **puis** `403` dans le handler
+si authentifié mais pas global-admin.
 - `GET` : `{"value": PermissionRule[]}`, lu depuis `app_config` (clé
   `permission_rules`). `500` si la clé est absente (ne devrait pas arriver,
   seedée par `sql/init.sql`).
@@ -1052,12 +1078,13 @@ action 12, `backend/routes/routes_admin.py`) — registre des tenants connus
 pur string libre, jamais validé contre un registre). Réservées
 **strictement global-admin, y compris en lecture**, même traitement que
 `/api/config/permission_rules` ci-dessus (pas `/api/config/default_layers`,
-lecture ouverte) : seul un global-admin consomme ce registre (section
-Général de `ConfigurationPage.tsx` + sélecteur tenant à la création
-d'objet dans `NavigationPage.tsx`, cf. §6.3/§5.x de
-[05-frontend.md](05-frontend.md)). Chemin protégé **par chemin seul** dans
-`_PROTECTED_EXACT_PATHS` (`backend/auth/auth.py`) : `401` systématique
-sans Bearer token valide, même pour ce `GET`.
+lecture ouverte à tout rôle authentifié) : seul un global-admin consomme ce
+registre (section Général de `ConfigurationPage.tsx` + sélecteur tenant à
+la création d'objet dans `NavigationPage.tsx`, cf. §6.3/§5.x de
+[05-frontend.md](05-frontend.md)). `401` systématique sans Bearer token
+valide, même pour ce `GET` — comme toute route `/api/*` (`backend/auth/
+auth.py`, `require_auth`) — **puis** `403` dans le handler si authentifié
+mais pas global-admin.
 - `GET` : `{"value": string[]}`, lu depuis `app_config` (clé
   `known_tenants`). `500` si la clé est absente (seedée vide `[]` par
   `sql/init.sql`).
@@ -1108,10 +1135,9 @@ rapport worker pour challenge éventuel) : cohérente avec le seul autre
 endpoint de configuration aussi sensible, `/api/config/permission_rules`
 (§4.13) — un tenant-admin ne doit en particulier jamais pouvoir créer un
 service account avec le rôle `global-admin`. `401` systématique sans
-Bearer token valide (`_PROTECTED_PREFIXES`, `backend/auth/auth.py`,
-nouveau préfixe `/api/service_tokens`), `403` si authentifié mais non
-global-admin (garde applicative `_require_global_admin` dans chaque
-handler).
+Bearer token valide (`backend/auth/auth.py`, `require_auth`, comme toute
+route `/api/*`), `403` si authentifié mais non global-admin (garde
+applicative `_require_global_admin` dans chaque handler).
 
 **Correctif nécessaire à `backend/auth/auth.py`** (déviation assumée par
 rapport au plan, qui annonçait « aucun changement à `auth.py` » en
@@ -1251,10 +1277,12 @@ Filtrage RBAC multi-tenant **identique** à `GET /api/read/objects`
 tenants = '' OR string_to_array(tenants, ',') && %s::text[])` appliqué
 avant le `GROUP BY` — un comptage ne doit jamais fuiter le volume d'un
 tenant hors du périmètre de l'appelant, même sous forme agrégée. Route
-ouverte comme les autres `/api/read/*`/`/api/count/*` (pas de `401` sans
-token, cf. `_PROTECTED_PREFIXES`/`_PROTECTED_REGEXES`,
-`backend/auth/auth.py`) — le Bearer token, quand présent, reste attaché
-côté frontend (`fetchJson`) pour permettre le filtrage tenant.
+protégée comme toute route `/api/*` depuis plan-mark8.md action 1 (`401`
+sans Bearer token valide, `backend/auth/auth.py`, `require_auth`) — pas de
+restriction de rôle particulière au-delà de ce `401` (ouverte en lecture à
+tout rôle authentifié, comme les autres `/api/read/*`/`/api/count/*`) ; le
+Bearer token sert ensuite au filtrage tenant (`fetchJson` l'attache
+systématiquement côté frontend).
 
 ## 4.16 Proxy Overview : Prometheus/Loki/Tempo (ajout 2026-12-03, `plan-mark5.md` action 7)
 
@@ -1264,22 +1292,25 @@ côté frontend (`fetchJson`) pour permettre le filtrage tenant.
 > `backend/scheduler.py`) dans `specifications/02-architecture.md` §6ter.
 
 Nouveau Blueprint `backend/routes/routes_overview.py` (`overview_bp`).
-La plupart des routes sont ouvertes sans authentification (absentes de
-`_PROTECTED_PREFIXES`/`_PROTECTED_EXACT_PATHS`/`_PROTECTED_REGEXES`,
-`backend/auth/auth.py`) — même traitement que `/api/read/*` et
-`/api/telemetry/*` (§6bis de [02-architecture.md](02-architecture.md)) :
+Toutes les routes de ce blueprint exigent un Bearer JWT valide (`401` sans
+token/token invalide, `backend/auth/auth.py`, `require_auth`) comme toute
+route `/api/*` depuis plan-mark8.md action 1 — **seule** `/api/telemetry/
+v1/*` reste exemptée (§6bis de [02-architecture.md](02-architecture.md)),
+pas ce blueprint (contrairement au modèle précédent où ces routes étaient
+volontairement ouvertes, « observabilité d'infra » — ce n'est plus le cas :
 le frontend ne parle jamais directement à Prometheus/Loki/Tempo, toujours
-via ce proxy. **Exception, `GET /api/overview/object_counts/trend`**
-(correction post-arbitrage, `plan-mark5.md` action 7) : réservée strictement
-global-admin — `401` sans Bearer token valide (ajoutée à
-`_PROTECTED_EXACT_PATHS`), puis `403` dans le handler si le token valide
-n'est pas global-admin (`app.get_auth_context()`, même pattern que
-`GET /api/config/known_tenants`/`permission_rules`, §4.x) — cette route
-réexpose en JSON un agrégat GLOBAL tous tenants confondus des volumes
-d'objets (dérivé de la table `object`), contrairement aux autres routes de
-ce blueprint qui ne portent que de l'observabilité d'infra. Les autres
-routes ci-dessous (services/health/logs/traces/latency) restent ouvertes
-à tous, aucun gating RBAC. `PROMETHEUS_URL`/`LOKI_URL`/`TEMPO_URL` lues via
+via ce proxy, mais le proxy lui-même exige désormais d'être authentifié).
+**En plus de ce `401` commun, `GET /api/overview/object_counts/trend`**
+(correction post-arbitrage, `plan-mark5.md` action 7) reste réservée
+strictement global-admin — `403` dans le handler si le token valide n'est
+pas global-admin (`app.get_auth_context()`, même pattern que `GET /api/
+config/known_tenants`/`permission_rules`) — cette route réexpose en JSON un
+agrégat GLOBAL tous tenants confondus des volumes d'objets (dérivé de la
+table `object`), contrairement aux autres routes de ce blueprint qui ne
+portent que de l'observabilité d'infra. Les autres routes ci-dessous
+(services/health/logs/traces/latency) n'ont aucun gating RBAC
+supplémentaire au-delà du `401` commun à tout `/api/*` — tout rôle
+authentifié y accède. `PROMETHEUS_URL`/`LOKI_URL`/`TEMPO_URL` lues via
 `os.environ.get(...)` dans le corps de chaque fonction (jamais de
 constante de module à l'import), défauts `http://prometheus:9090`/
 `http://loki:3100`/`http://tempo:3200`. Timeout court (5s,

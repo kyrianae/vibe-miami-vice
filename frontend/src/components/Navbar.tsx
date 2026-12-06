@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { apiLogin, getAuthToken, setAuthToken, setOnForcedLogout } from '../api';
+import { getAuthToken, clearTokens } from '../api';
 import { getAuthInfo, type AuthInfo } from '../auth';
 
 type Theme = 'dark' | 'midnight' | 'light';
@@ -17,16 +17,17 @@ interface NavbarProps {
   onToggleReadOnly: (v: boolean) => void;
   theme: Theme;
   onThemeChange: (t: Theme) => void;
-  onAuthChange: (info: AuthInfo) => void;
+  onAuthChange: (info: AuthInfo | null) => void;
 }
 
+// Navbar n'est désormais montée que quand déjà authentifié (App.tsx gate le
+// rendu, plan-mark8.md action 1) - plus besoin de distinguer loggedIn/non,
+// ni de porter le formulaire de connexion (déplacé vers LoginScreen.tsx) ni
+// le callback de déconnexion forcée (branché dans App.tsx désormais, seul
+// endroit qui survit à un logout pour pouvoir redémonter l'écran de
+// connexion).
 export default function Navbar({ page, onPageChange, readOnly, onToggleReadOnly, theme, onThemeChange, onAuthChange }: NavbarProps) {
-  const [loggedIn, setLoggedIn] = useState<boolean>(() => !!getAuthToken());
   const [authInfo, setAuthInfo] = useState<AuthInfo>(() => getAuthInfo(getAuthToken()));
-  const [showLogin, setShowLogin] = useState(false);
-  const [username, setUsername] = useState('');
-  const [password, setPassword] = useState('');
-  const [error, setError] = useState<string | null>(null);
 
   // Synchronise l'état RBAC décodé vers App au montage (y compris pour un
   // utilisateur déjà connecté via un token persisté en localStorage).
@@ -35,45 +36,15 @@ export default function Navbar({ page, onPageChange, readOnly, onToggleReadOnly,
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const updateAuthInfo = (info: AuthInfo) => {
-    setAuthInfo(info);
-    onAuthChange(info);
-  };
-
-  const handleLogin = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError(null);
-    try {
-      await apiLogin(username, password);
-      setLoggedIn(true);
-      setShowLogin(false);
-      setPassword('');
-      updateAuthInfo(getAuthInfo(getAuthToken()));
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Erreur de connexion');
-    }
-  };
-
   const handleLogout = () => {
-    setAuthToken(null);
-    setLoggedIn(false);
-    updateAuthInfo(getAuthInfo(null));
+    // Nettoyage complet (access_token ET refresh_token), identique à
+    // forceLogout() (api.ts) : une déconnexion manuelle ne doit pas laisser
+    // le refresh_token en clair dans localStorage (plan-mark8.md action 1,
+    // correctif).
+    clearTokens();
+    setAuthInfo(getAuthInfo(null));
+    onAuthChange(null);
   };
-
-  // Déconnexion forcée (plan-mark7.md action 1) : api.ts appelle ce
-  // callback quand un rafraîchissement de token échoue définitivement
-  // (refresh_token lui-même invalide/expiré) - même chemin que la
-  // déconnexion manuelle ci-dessus (handleLogout a déjà vidé/videra
-  // l'access_token côté localStorage via api.ts, ici on resynchronise
-  // juste l'état React).
-  useEffect(() => {
-    setOnForcedLogout(() => {
-      setLoggedIn(false);
-      updateAuthInfo(getAuthInfo(null));
-    });
-    return () => setOnForcedLogout(null);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
   return (
     <nav className="navbar">
@@ -139,46 +110,8 @@ export default function Navbar({ page, onPageChange, readOnly, onToggleReadOnly,
         </div>
         <span className={`rw-label ${!readOnly ? 'rw-active' : ''}`}>RW</span>
       </div>
-      <div className="auth-box" style={{ position: 'relative' }}>
-        {loggedIn ? (
-          <button onClick={handleLogout}>Déconnexion</button>
-        ) : (
-          <button onClick={() => setShowLogin((v) => !v)}>Connexion</button>
-        )}
-        {showLogin && !loggedIn && (
-          <form
-            onSubmit={handleLogin}
-            style={{
-              position: 'absolute',
-              top: '100%',
-              right: 0,
-              background: 'var(--bg-secondary, #222)',
-              padding: '0.75rem',
-              borderRadius: '4px',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '0.5rem',
-              zIndex: 10,
-              minWidth: '200px',
-            }}
-          >
-            <input
-              type="text"
-              placeholder="Utilisateur"
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
-              autoFocus
-            />
-            <input
-              type="password"
-              placeholder="Mot de passe"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-            />
-            <button type="submit">Se connecter</button>
-            {error && <span style={{ color: 'red', fontSize: '0.85em' }}>{error}</span>}
-          </form>
-        )}
+      <div className="auth-box">
+        <button onClick={handleLogout}>Déconnexion</button>
       </div>
     </nav>
   );

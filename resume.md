@@ -24,4 +24,4 @@
 
 | # | Action | Statut |
 |---|--------|--------|
-| 1 | Verrouillage complet des routes API + écran de connexion obligatoire | ✅ conçu, prêt à implémenter |
+| 1 | Verrouillage complet des routes API + écran de connexion obligatoire | ✅ fait |

@@ -53,7 +53,7 @@ function setRefreshToken(token: string | null): void {
   }
 }
 
-function clearTokens(): void {
+export function clearTokens(): void {
   setAuthToken(null);
   setRefreshToken(null);
 }
@@ -88,7 +88,7 @@ function isExpiredOrExpiringSoon(token: string): boolean {
 // Keycloak - déconnexion forcée), ou si un simple hoquet réseau a empêché le
 // refresh (dans ce dernier cas pas de déconnexion - cf. refreshTokenOnce,
 // correctif itération 2) : l'appelant retentera naturellement plus tard.
-async function getValidAuthToken(): Promise<string | null> {
+export async function getValidAuthToken(): Promise<string | null> {
   const token = getAuthToken();
   if (!token) return null;
   if (!isExpiredOrExpiringSoon(token)) return token;
@@ -133,12 +133,10 @@ async function authorizedFetch(url: string, init?: RequestInit): Promise<Respons
 
 // Attache systématiquement l'en-tête Authorization: Bearer <token> (depuis
 // le localStorage) quand un token est présent, y compris pour les routes de
-// lecture : action 7 ne l'exigeait que pour les écritures (protégées côté
-// backend), mais action 11 (RBAC multi-tenant) en a besoin aussi en lecture
-// pour que le backend puisse filtrer les objets par tenant quand l'identité
-// de l'appelant est connue. Les routes /api/read/* restent ouvertes côté
-// backend (pas de 401 si le token est absent) : attacher ce header ne
-// change donc rien pour un visiteur non connecté.
+// lecture. Depuis plan-mark8.md action 1 (liste noire côté backend), toutes
+// les routes /api/* exigent un token valide sauf /api/telemetry/v1/* - ce
+// header est donc désormais indispensable, pas seulement utile au filtrage
+// tenant (plan-mark5.md action 11).
 async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await authorizedFetch(url, init);
   if (!res.ok) {
@@ -193,8 +191,9 @@ export const apiReadObjectRelated = (objectId: number) =>
   }>(`${BASE}/read/object/${objectId}/related`);
 
 // Comptage d'objets groupé par (meta_class, class) (plan-mark5.md action 9) :
-// alimente les volumétries de Sidebar.tsx. Ouvert comme les autres routes de
-// lecture (RBAC tenant appliqué côté backend, cf. _tenant_read_filter).
+// alimente les volumétries de Sidebar.tsx. Protégé comme toute route /api/*
+// (plan-mark8.md action 1) - RBAC tenant appliqué ensuite côté backend
+// (cf. _tenant_read_filter).
 export const apiCountObjects = () =>
   fetchJson<ObjectCountEntry[]>(`${BASE}/count/objects`);
 
@@ -208,9 +207,9 @@ export const apiSuggest = (metaClass: string, cls: string, attribute: string, q:
   );
 
 // Recherche globale (plan-mark3.md action 21, specifications/
-// 07-roadmap.md §10.18) : GET /api/search, ouverte comme les autres routes
-// de lecture (RBAC tenant appliqué côté backend). `fuzzy`/`history` omis si
-// false (défaut serveur identique).
+// 07-roadmap.md §10.18) : GET /api/search, protégée comme toute route /api/*
+// (plan-mark8.md action 1 ; RBAC tenant appliqué ensuite côté backend).
+// `fuzzy`/`history` omis si false (défaut serveur identique).
 export const apiSearch = (q: string, fuzzy: boolean, history: boolean) => {
   const params = new URLSearchParams({ q });
   if (fuzzy) params.set('fuzzy', 'true');
@@ -302,11 +301,11 @@ export const apiWriteObjectFile = async (objectId: number, attribute: string, fi
   return res.json() as Promise<{ status: string; object_id: number; attribute: string; version: number; filename: string; value: string }>;
 };
 
-// READ - Fichiers : routes /api/read/object/*/file/* non protégées côté
-// backend (pas de 401 sans token), mais le filtrage tenant dépend du Bearer
-// identique à fetchJson - un <img src=...>/<a href=...> direct ne porterait
-// pas ce header, d'où un fetch explicite + Blob (URL.createObjectURL côté
-// appelant) plutôt qu'une simple URL statique.
+// READ - Fichiers : routes /api/read/object/*/file/* protégées comme toute
+// route /api/* (plan-mark8.md action 1) - un <img src=...>/<a href=...>
+// direct ne porterait pas l'en-tête Authorization, d'où un fetch explicite
+// + Blob (URL.createObjectURL côté appelant) plutôt qu'une simple URL
+// statique, identique à fetchJson.
 export const apiReadObjectFileBlob = async (objectId: number, attribute: string, version?: number) => {
   const url = `${BASE}/read/object/${objectId}/file/${attribute}${version != null ? `?version=${version}` : ''}`;
   const res = await authorizedFetch(url);
@@ -322,19 +321,32 @@ export const apiReadObjectFileBlob = async (objectId: number, attribute: string,
 };
 
 // Logo par référence (plan-mark3.md action 4, point 2/3) : URL brute de
-// lecture d'un fichier d'objet, pour un usage <img>/ECharts `image://` qui
-// ne peut pas attacher l'en-tête Authorization (cf. apiReadObjectFileBlob
-// ci-dessus) - acceptable ici (DiagramPage.tsx), la spec tolère
-// explicitement une icône cassée le temps d'un rendu si le tenant de
-// l'appelant anonyme ne couvre pas l'objet.
+// lecture d'un fichier d'objet - non appelée en pratique (DiagramPage.tsx
+// utilise apiReadObjectFileBlob + blob URL à la place, cf. resolvedLogos).
+// Depuis plan-mark8.md action 1, /api/read/object/*/file/* exige un Bearer
+// (liste noire) : une URL brute <img src=...> ne porterait pas ce header
+// et échouerait désormais systématiquement (401), pas seulement en cas de
+// tenant non couvert comme avant - ne pas appeler cette fonction tant que
+// la route n'est pas exemptée ou qu'un autre mécanisme d'auth n'existe.
 export const apiObjectFileUrl = (objectId: number, attribute: string) =>
   `${BASE}/read/object/${objectId}/file/${attribute}`;
 
 // Icône de secours auto-générée par classe (plan-mark3.md action 4, point
 // 1bis) : dernier recours avant la couleur de palette, jamais appelée si
-// une icône du jeu fixe (classIcons.tsx) est choisie manuellement.
-export const apiClassIconUrl = (metaClass: string, cls: string) =>
-  `${BASE}/class_icon/${metaClass}/${cls}`;
+// une icône du jeu fixe (classIcons.tsx) est choisie manuellement. Depuis
+// plan-mark8.md action 1, /api/class_icon/* exige un Bearer (liste noire) :
+// une URL brute via ECharts `image://` ne porte pas l'en-tête Authorization,
+// donc résolu en Blob authentifié (comme apiReadObjectFileBlob/logoBlobCache
+// pour les logos d'objet) plutôt qu'en nouvelle exemption backend - voir
+// classIconBlobCache/resolvedClassIcons, DiagramPage.tsx.
+export const apiReadClassIconBlob = async (metaClass: string, cls: string) => {
+  const res = await authorizedFetch(`${BASE}/class_icon/${metaClass}/${cls}`);
+  if (!res.ok) {
+    const body = await res.text();
+    throw new Error(`${res.status}: ${body}`);
+  }
+  return res.blob();
+};
 
 // Liste des logos actifs réutilisables (plan-mark3.md action 4, point 2) :
 // alimente le sélecteur "réutiliser un logo existant" de NavigationPage.tsx.
@@ -383,10 +395,12 @@ export const apiSetPurgeGracePeriod = (value: number) =>
     }
   );
 
-// Config - layers par défaut (plan-mark3.md action 18). GET ouvert (pure
-// métadonnée d'affichage UI, pas un mécanisme RBAC/sécurité - cf.
-// types.ts, commentaire sur ClassDef.layers) : fetchJson suffit, pas
-// besoin de fetchJsonAuth. PUT réservé global-admin côté backend.
+// Config - layers par défaut (plan-mark3.md action 18). GET sans contrainte
+// RBAC particulière (pure métadonnée d'affichage UI, pas un mécanisme de
+// sécurité - cf. types.ts, commentaire sur ClassDef.layers), mais protégé
+// comme toute route /api/* depuis plan-mark8.md action 1 (401 sans token) :
+// fetchJson suffit (fetchJsonAuth est un simple alias, cf. plus haut). PUT
+// réservé global-admin côté backend (403, pas seulement 401).
 export const apiGetDefaultLayers = () =>
   fetchJson<{ value: string[] }>(`${BASE}/config/default_layers`);
 
@@ -497,7 +511,8 @@ export const apiRunIngestionBinding = async (id: number, file: File) => {
 
 // Tokens de service Keycloak (plan-mark4.md action 9) : CRUD + rotation/
 // expiration, réservé STRICTEMENT global-admin (401 systématique sans
-// token, cf. backend/auth/auth.py _PROTECTED_PREFIXES) - même esprit que
+// token comme toute route /api/*, cf. backend/auth/auth.py require_auth,
+// PUIS 403 check is_global_admin) - même esprit que
 // apiGetPermissionRules/apiSetPermissionRules ci-dessus.
 export const apiListServiceTokens = () =>
   fetchJsonAuth<ServiceToken[]>(`${BASE}/service_tokens`);
@@ -634,9 +649,11 @@ export async function apiRefreshToken(): Promise<boolean> {
 
 // Page Overview (plan-mark5.md action 7) : proxy backend exclusif vers
 // Prometheus/Loki/Tempo (`backend/routes/routes_overview.py`) - jamais
-// d'appel direct depuis ce fichier vers ces datasources. Ouvertes comme les
-// autres routes de lecture (pas de Bearer requis, fetchJson l'attache quand
-// même si présent, cf. commentaire de fetchJson plus haut).
+// d'appel direct depuis ce fichier vers ces datasources. Protégées comme
+// toute route /api/* depuis plan-mark8.md action 1 (Bearer requis,
+// fetchJson l'attache systématiquement, cf. commentaire plus haut) - ces
+// routes étaient auparavant volontairement ouvertes ("observabilité
+// d'infra"), ce n'est plus le cas.
 export const apiOverviewServices = () =>
   fetchJson<OverviewServiceStatus[]>(`${BASE}/overview/services`);
 

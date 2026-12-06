@@ -54,10 +54,11 @@ Depuis `plan-mark3.md` action 12 (2026-11-22), `backend/` **n'est plus
 plat** : les modules ci-dessus (hors `app.py`) sont répartis en 5 packages
 Python (déplacement mécanique, aucun changement de comportement) :
 - `backend/auth/` : `auth.py` (hook d'authentification Keycloak,
-  `require_auth`, `get_jwk_client`, et depuis l'action 8 la liste
-  `_PROTECTED_REGEXES` qui force un Bearer token même sur certaines routes
-  `GET /api/read/...` normalement ouvertes — voir §4.7 de
-  [04-api-backend.md](04-api-backend.md)), `rbac.py` (`AuthContext`,
+  `require_auth`, `get_jwk_client`. Depuis `plan-mark8.md` action 1,
+  modèle liste noire : **toute route `/api/*` exige un Bearer token valide**
+  à la seule exception du préfixe `_EXEMPT_PREFIX = "/api/telemetry/v1/"` —
+  voir §4 de [04-api-backend.md](04-api-backend.md) pour le détail
+  route par route), `rbac.py` (`AuthContext`,
   `get_auth_context`, filtrage/validation tenant —
   `_tenant_read_filter`, `_check_class_tenant_write_permission`, etc.).
 - `backend/data/` : `db.py` (`get_db`, `close_db`, `load_schema`).
@@ -367,11 +368,16 @@ réutilisé entre requêtes (`grpc.insecure_channel`), vers
 `otel-collector:4317` (`TraceServiceStub`/`LogsServiceStub`) - la réponse
 protobuf du collector est renvoyée telle quelle au frontend. Un otel-
 collector injoignable ou en erreur gRPC donne un `502` (pas de blocage
-indéfini - timeout de 10s sur l'appel gRPC). Ces deux routes sont
-volontairement **absentes** de `_PROTECTED_PREFIXES`/
-`_PROTECTED_EXACT_PATHS` (`backend/auth/auth.py`) : la télémétrie doit
-fonctionner même pour un visiteur anonyme non authentifié, même principe
-que `/api/read/*` ouvert par défaut.
+indéfini - timeout de 10s sur l'appel gRPC). Ces deux routes sont la
+**seule exemption** du modèle liste noire de `require_auth`
+(`backend/auth/auth.py`, `_EXEMPT_PREFIX = "/api/telemetry/v1/"` -
+`plan-mark8.md` action 1, remplace l'ancien modèle liste blanche où elles
+étaient simplement absentes de `_PROTECTED_PREFIXES`/
+`_PROTECTED_EXACT_PATHS`) : la télémétrie doit fonctionner même pour un
+visiteur anonyme non authentifié, notamment depuis l'écran de connexion
+lui-même (§6.x de [05-frontend.md](05-frontend.md)), avant toute
+authentification - toutes les autres routes `/api/*` exigent désormais un
+Bearer token valide, y compris `/api/read/*`.
 
 **Instrumentation bout-en-bout** (clic frontend -> requête SQL backend) :
 - **Backend** : `backend/telemetry.py` (`init_telemetry(app)`, appelé
@@ -516,16 +522,16 @@ via `PROMETHEUS_URL`/`LOKI_URL`/`TEMPO_URL` lues via `os.environ.get(...)`
 dans le corps de chaque fonction qui en a besoin (jamais de constante de
 module), défauts `http://prometheus:9090` / `http://loki:3100` /
 `http://tempo:3200` (port HTTP Tempo = `server.http_listen_port` de
-`monitoring-stack/tempo/tempo-config.yml`). La plupart des routes sont
-ouvertes sans
-authentification (absentes de `_PROTECTED_PREFIXES`/
-`_PROTECTED_EXACT_PATHS`) — exception `GET /api/overview/object_counts/
-trend` (correction post-arbitrage) : ajoutée à `_PROTECTED_EXACT_PATHS`
-(`401` sans Bearer token valide) + check explicite `ctx.is_global_admin`
-dans le handler (`403` sinon, même pattern que `GET /api/config/
-known_tenants`/`permission_rules`) — cette route réexpose en JSON un
-agrégat GLOBAL tous tenants confondus des volumes d'objets, contrairement
-aux autres routes de ce blueprint (observabilité d'infra pure).
+`monitoring-stack/tempo/tempo-config.yml`). Toutes les routes de ce
+blueprint exigent un Bearer token valide (`401` sans token, `require_auth`,
+`backend/auth/auth.py`) comme toute route `/api/*` depuis `plan-mark8.md`
+action 1 — exception `GET /api/overview/object_counts/trend` (correction
+post-arbitrage) : en plus de ce `401` commun, check explicite
+`ctx.is_global_admin` dans le handler (`403` sinon, même pattern que
+`GET /api/config/known_tenants`/`permission_rules`) — cette route réexpose
+en JSON un agrégat GLOBAL tous tenants confondus des volumes d'objets,
+contrairement aux autres routes de ce blueprint (observabilité d'infra
+pure, sans restriction de rôle particulière au-delà du `401` commun).
 
 Choix de requêtes documentés en commentaire dans `routes_overview.py` :
 - Services up/down : PromQL instantané `up{job="node-exporter"}`/

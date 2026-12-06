@@ -76,4 +76,46 @@
   d'authentification à corriger — elle documente actuellement le modèle
   liste blanche), `specifications/05-frontend.md` (nouvel écran de
   connexion).
-- **Statut** : ✅ conçu, prêt à implémenter — plus de point ouvert.
+- **Statut** : ✅ fait — 2 itérations (1 correction ciblée après arbitrage
+  pessimiste+candide : régression class_icon fixée par blob authentifié,
+  nettoyage refresh_token au logout manuel), testeur-global OK avec
+  vérification curl en conditions réelles (`/api/read/objects` sans
+  token → 401, `/api/telemetry/v1/traces` sans token → pas 401, avec
+  token valide → 200).
+
+## Clôture de Mark 8
+
+L'unique action de `plan-mark8.md` est close, aucune abandonnée :
+
+1. **Verrouillage complet des routes API + écran de connexion
+   obligatoire** — ✅ fait. Backend : `require_auth()`
+   (`backend/auth/auth.py`) inversé d'un modèle liste blanche (routes
+   protégées explicitement listées) vers un modèle liste **noire**
+   (routes exemptées explicitement listées, tout le reste exige un token
+   valide) — seule exemption conservée : `/api/telemetry/v1/*` (relais
+   OTel pur, zéro donnée métier, pensé pour tracer les soucis sur l'écran
+   de connexion lui-même avant authentification). Frontend : écran de
+   connexion obligatoire (`frontend/src/components/LoginScreen.tsx`,
+   logo Miami Vice) monté en gate total dans `App.tsx` — aucune
+   page/Navbar/contenu rendu tant qu'un token valide n'est confirmé ; le
+   callback de déconnexion forcée (construit en action 1 de Mark 7) est
+   déplacé vers `App.tsx` pour ramener l'app sur l'écran de connexion
+   complet, plus seulement un lien « Connexion » dans la Navbar.
+   Correctifs post-arbitrage (2e itération, suite à l'analyse critique
+   pessimiste+candide) : régression des icônes de secours de classe
+   fixée en résolvant via blob authentifié plutôt qu'URL brute, nettoyage
+   du `refresh_token` stocké au logout manuel. RBAC entre rôles
+   authentifiés inchangé comme prévu — seule la barrière
+   authentifié/anonyme change, aucune autre politique n'a été élargie ni
+   réduite par rapport au périmètre tranché en démarche interactive.
+   2 itérations du cycle worker→testeur→pessimiste/candide,
+   testeur-global OK avec vérification en conditions réelles (curl :
+   `/api/read/objects` sans token → 401, `/api/telemetry/v1/traces` sans
+   token → pas 401, avec token valide → 200).
+
+1/1 action close, aucune abandonnée.
+
+`plan-mark9.md` n'existe pas encore à ce jour (2026-12-06) — pas de
+rollover `resume.md` pour l'instant ; la table récapitulative de
+`resume.md` reste celle de Mark 8 en l'état jusqu'à la création d'un
+nouveau plan.

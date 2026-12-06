@@ -1,11 +1,13 @@
 import { useState, useEffect } from 'react';
 import Navbar from './components/Navbar';
 import Sidebar from './components/Sidebar';
+import LoginScreen from './components/LoginScreen';
 import ConfigurationPage from './pages/ConfigurationPage';
 import NavigationPage from './pages/NavigationPage';
 import DiagramPage from './pages/DiagramPage';
 import DashboardPage from './pages/DashboardPage';
 import OverviewPage from './pages/OverviewPage';
+import { getValidAuthToken, setOnForcedLogout } from './api';
 import { getAuthInfo, type AuthInfo } from './auth';
 
 type Page = 'configuration' | 'navigation' | 'diagramme' | 'dashboard' | 'overview';
@@ -47,10 +49,47 @@ export default function App() {
   // ObjectGraphExplorer.tsx en vue "incrémentale".
   const [selectedObjectId, setSelectedObjectId] = useState<number | null>(null);
   const [authInfo, setAuthInfo] = useState<AuthInfo>(() => getAuthInfo(null));
+  // Écran de connexion obligatoire (plan-mark8.md action 1) : null = aucun
+  // token encore vérifié (chargement initial), false = non authentifié,
+  // true = token valide confirmé. Distinct de authInfo seul - un visiteur
+  // anonyme et un utilisateur authentifié sans rôle RBAC reconnu produisent
+  // le même AuthInfo par défaut (fail-closed, getAuthInfo), donc authInfo ne
+  // suffit pas à décider si l'app doit se monter.
+  const [authenticated, setAuthenticated] = useState<boolean | null>(null);
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
   }, [theme]);
+
+  useEffect(() => {
+    let cancelled = false;
+    getValidAuthToken().then((token) => {
+      if (cancelled) return;
+      if (token) {
+        setAuthInfo(getAuthInfo(token));
+        setAuthenticated(true);
+      } else {
+        setAuthenticated(false);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Déconnexion forcée (plan-mark7.md action 1) : api.ts appelle ce
+  // callback quand un rafraîchissement de token échoue définitivement
+  // (refresh_token lui-même invalide/expiré). Branché ici (pas dans
+  // Navbar.tsx, qui monte/démonte avec l'authentification) pour pouvoir
+  // redémonter l'écran de connexion complet, pas seulement réafficher un
+  // lien "Connexion" dans la Navbar comme avant plan-mark8.md action 1.
+  useEffect(() => {
+    setOnForcedLogout(() => {
+      setAuthenticated(false);
+      setAuthInfo(getAuthInfo(null));
+    });
+    return () => setOnForcedLogout(null);
+  }, []);
 
   // Persistance localStorage (plan-mark3.md action 14, point 2) : écrite à
   // chaque changement ; vide = clé supprimée (pas de "[]" qui traînerait
@@ -75,9 +114,35 @@ export default function App() {
     }
   }, [page, authInfo.isTenantReadonly]);
 
+  if (authenticated !== true) {
+    return (
+      <LoginScreen
+        onLoginSuccess={(info) => {
+          setAuthInfo(info);
+          setAuthenticated(true);
+        }}
+      />
+    );
+  }
+
   return (
     <>
-      <Navbar page={page} onPageChange={setPage} readOnly={readOnly} onToggleReadOnly={setReadOnly} theme={theme} onThemeChange={setTheme} onAuthChange={setAuthInfo} />
+      <Navbar
+        page={page}
+        onPageChange={setPage}
+        readOnly={readOnly}
+        onToggleReadOnly={setReadOnly}
+        theme={theme}
+        onThemeChange={setTheme}
+        onAuthChange={(info) => {
+          if (info === null) {
+            setAuthenticated(false);
+            setAuthInfo(getAuthInfo(null));
+          } else {
+            setAuthInfo(info);
+          }
+        }}
+      />
       <div className="layout">
         {/* Dashboard (plan-mark3.md action 15, point 2) : ni Sidebar ni
             bouton toggle, absence complète du DOM (pas juste open=false) -

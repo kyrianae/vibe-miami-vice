@@ -602,7 +602,7 @@ Wrapper `fetch` minimal (`fetchJson`), pas d'Axios, erreurs levées comme
 | `apiReadObjectFileBlob(objectId, attribute, version?)` | `GET /api/read/object/:id/file/:attribute[?version=N]` (ajout Mark 3 action 3) |
 | `apiSetObjectFileReference(...)` | `POST /api/write/object/:id/file/:attribute/reference` (ajout Mark 3 action 4) |
 | `apiListLogos()` | `GET /api/logos` (ajout Mark 3 action 4) |
-| `apiClassIconUrl(metaClass, cls)` | construit l'URL `GET /api/class_icon/:meta_class/:class` (pas de `fetch`, utilisée directement comme `src`/`symbol`, ajout Mark 3 action 4) |
+| `apiReadClassIconBlob(metaClass, cls)` | `GET /api/class_icon/:meta_class/:class` en `fetch` authentifié → `Blob` (ajout Mark 3 action 4, remplace l'ancienne `apiClassIconUrl` en URL brute lors du correctif plan-mark8.md action 1 — route protégée par Bearer depuis, une URL brute ne porte pas l'en-tête) |
 
 ## 6.7 Récapitulatif des anomalies frontend
 
@@ -684,7 +684,11 @@ explicite pour le `symbol` d'un nœud :
 2. **Icône de classe choisie manuellement** (`classDef.icon`,
    `findClassIcon` + `classIconDataUri`, `frontend/src/classIcons.tsx`).
 3. **Icône de secours générée par le backend**
-   (`GET /api/class_icon/<meta_class>/<class>`, `apiClassIconUrl`, §4.6).
+   (`GET /api/class_icon/<meta_class>/<class>`, résolue par fetch
+   authentifié `apiReadClassIconBlob` → object URL mise en cache par classe
+   `classIconBlobCache`/`resolvedClassIcons`, même raison que le logo
+   ci-dessus — correctif plan-mark8.md action 1, remplace l'ancienne
+   `apiClassIconUrl` en URL brute, §4.6).
 4. **Couleur de palette par classe** (§6.4, fallback final — aucun
    `symbol` n'est alors assigné, ECharts applique son rendu de nœud par
    défaut coloré).
@@ -1823,3 +1827,86 @@ trois surfaces de filtrage différentes pour des besoins proches.
   `frontend/src/styles.css` (largeur sidebar).
 
 Détail complet et suivi : `plan-mark6.md` action 9.
+
+## 6.25 Écran de connexion obligatoire (`components/LoginScreen.tsx`, ajout 2026-12-06, `plan-mark8.md` action 1)
+
+> Suite directe de `plan-mark7.md` action 1 (mécanisme de refresh token/
+> déconnexion forcée côté `frontend/src/api.ts` — `getValidAuthToken`,
+> `apiRefreshToken`, `authorizedFetch`, `setOnForcedLogout`), réutilisé tel
+> quel ici, jamais réimplémenté. Correctif direct au constat utilisateur
+> (capture d'écran, 2026-12-05/06) : un visiteur sans aucun token accédait
+> aux objets/classes réels via la page Navigation alors que le bouton
+> Navbar affichait « Connexion » — cf. §4 d'[04-api-backend.md](04-api-backend.md)
+> pour le volet backend (inversion liste blanche → liste noire,
+> `backend/auth/auth.py`).
+
+**`App.tsx`** gate désormais tout le rendu applicatif derrière un état
+d'authentification explicite, **distinct** de `authInfo` (un visiteur
+anonyme et un utilisateur authentifié sans rôle RBAC reconnu produisent le
+même `AuthInfo` par défaut — `getAuthInfo`, fail-closed — donc `authInfo`
+seul ne suffit pas à décider si l'app doit se monter) :
+- `authenticated: boolean | null` — `null` = vérification initiale en
+  cours (bref, pas d'écran distinct dédié), `false` = non authentifié,
+  `true` = token valide confirmé.
+- Au montage, `useEffect` appelle `getValidAuthToken()` (export ajouté par
+  cette action — la fonction existait déjà, non exportée, depuis
+  `plan-mark7.md` action 1) : token non-null → `authenticated = true` +
+  `authInfo` recalculé (`getAuthInfo(token)`) ; `null` → `authenticated =
+  false`.
+- `setOnForcedLogout(...)` est désormais branché dans `App.tsx` (pas
+  `Navbar.tsx`, qui monte/démonte avec l'authentification — mauvais
+  endroit pour porter un callback global) : remet `authenticated = false`
+  et `authInfo` anonyme, ce qui redémonte l'écran de connexion complet —
+  avant cette action, un token de refresh définitivement rejeté ne faisait
+  que réafficher un lien « Connexion » dans la Navbar, laissant les pages
+  applicatives déjà chargées visibles.
+- Tant que `authenticated !== true`, **seul** `<LoginScreen
+  onLoginSuccess={...} />` est rendu — ni `Navbar`, ni `Sidebar`, ni aucune
+  page (`ConfigurationPage`/`NavigationPage`/`DiagramPage`/
+  `DashboardPage`/`OverviewPage`).
+- `onLoginSuccess(info: AuthInfo)` : `authenticated = true` + `authInfo =
+  info`.
+
+**`components/LoginScreen.tsx`** (nouveau) — écran minimal : logo « Miami
+Vice » stylisé en texte/CSS (aucun asset image dans le projet — choix du
+worker, à challenger si besoin) + formulaire de connexion, rien d'autre.
+Formulaire **déplacé** depuis `Navbar.tsx` (état `username`/`password`/
+`error`, fonction `handleLogin`, appel `apiLogin` puis
+`getAuthInfo(getAuthToken())`) — pas dupliqué, l'ancien bloc `auth-box`
+avec toggle Connexion/formulaire a été retiré de `Navbar.tsx` au même
+passage. Styles dédiés dans `frontend/src/styles.css` (`.login-screen`,
+`.login-box`, `.login-logo`, `.login-form`, `.login-error`), réutilisant
+les variables de thème existantes (`--color-bg`/`--color-surface`/
+`--color-accent`/...).
+
+**`components/Navbar.tsx`** — n'est désormais monté **que** quand déjà
+authentifié (gate `App.tsx` ci-dessus), donc plus de distinction
+`loggedIn`/non à porter : le bouton « Déconnexion » est affiché
+directement, sans toggle « Connexion » ni formulaire. Prop `onAuthChange`
+retypée `(info: AuthInfo | null) => void` — `null` signale un logout
+(manuel, bouton Déconnexion) et fait, côté `App.tsx`, repasser
+`authenticated` à `false` en plus de mettre `authInfo` à jour (sinon
+`Navbar` resterait monté avec un `authInfo` anonyme après déconnexion,
+incohérent avec l'invariant « aucune page/Navbar montée si pas
+authentifié »).
+
+**Portée non élargie** : aucun changement RBAC entre utilisateurs
+authentifiés (rôles `global-admin`/`tenant-admin`/`tenant-readonly`
+inchangés, fail-closed déjà en place inchangé) — uniquement la barrière
+authentifié/anonyme total.
+
+**Régression signalée puis résolue (correctif ciblé post-revue)** : les
+URLs d'image brutes de secours de classe (`GET /api/class_icon/...`,
+utilisées en `image://` ECharts par `DiagramPage.tsx`) ne pouvaient pas
+porter l'en-tête `Authorization` une fois la route protégée comme toute
+route `/api/*` (§4.6 de [04-api-backend.md](04-api-backend.md)). Résolu
+sans nouvelle exemption backend : `apiReadClassIconBlob` (fetch authentifié
+→ Blob → object URL, mis en cache par classe) remplace l'ancienne
+`apiClassIconUrl` en URL brute — voir §6.8 ci-dessus.
+
+**Fichiers** : `frontend/src/App.tsx`, `frontend/src/components/
+Navbar.tsx`, `frontend/src/components/LoginScreen.tsx` (nouveau),
+`frontend/src/api.ts` (`getValidAuthToken` exportée), `frontend/src/
+styles.css`.
+
+Détail complet et suivi : `plan-mark8.md` action 1.

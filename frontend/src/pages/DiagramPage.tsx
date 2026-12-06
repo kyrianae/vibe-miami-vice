@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback, useRef, useMemo } from 'react';
 import * as echarts from 'echarts';
-import { apiReadObjects, apiReadObject, apiReadClasses, apiReadObjectFileBlob, apiClassIconUrl } from '../api';
+import { apiReadObjects, apiReadObject, apiReadClasses, apiReadObjectFileBlob, apiReadClassIconBlob } from '../api';
 import { findClassIcon, classIconDataUri } from '../classIcons';
 import ObjectGraphExplorer from '../components/ObjectGraphExplorer';
 import type { ObjectSummary, ObjectDetail, ClassInfo, AttributeDefinition } from '../types';
@@ -25,6 +25,27 @@ function getCachedLogoBlob(objectId: number, pointer: string) {
     entry = apiReadObjectFileBlob(objectId, 'logo');
     entry.catch(() => { logoBlobCache.delete(key); });
     logoBlobCache.set(key, entry);
+  }
+  return entry;
+}
+
+// Cache des blobs d'icône de secours résolus par classe (plan-mark8.md
+// action 1, correctif régression class_icon) : même pattern que
+// logoBlobCache ci-dessus, mais clé "<meta_class>:<class>" plutôt que par
+// objet - le fallback auto-généré est identique pour tous les objets d'une
+// même classe, donc un seul fetch partagé suffit pour toute la classe au
+// lieu d'un par nœud. /api/class_icon/* exige désormais un Bearer (liste
+// noire) : une URL brute `image://` ne peut jamais le porter, d'où ce fetch
+// explicite + Blob (URL.createObjectURL), identique au cas logo.
+const classIconKey = (metaClass: string, cls: string) => `${metaClass}:${cls}`;
+const classIconBlobCache = new Map<string, Promise<Blob>>();
+function getCachedClassIconBlob(metaClass: string, cls: string) {
+  const key = classIconKey(metaClass, cls);
+  let entry = classIconBlobCache.get(key);
+  if (!entry) {
+    entry = apiReadClassIconBlob(metaClass, cls);
+    entry.catch(() => { classIconBlobCache.delete(key); });
+    classIconBlobCache.set(key, entry);
   }
   return entry;
 }
@@ -357,6 +378,57 @@ export default function DiagramPage({ selectedMetaClass, selectedClass, readOnly
     };
   }, []);
 
+  // Icônes de secours de classe résolues en object URL (plan-mark8.md
+  // action 1, correctif régression class_icon) : par classe, pas par objet
+  // (cf. classIconBlobCache ci-dessus). Jamais invalidé sur changement de
+  // filtre (contrairement à resolvedLogos) : le fallback auto-généré d'une
+  // classe ne change pas en session, inutile de révoquer/refetcher.
+  const [resolvedClassIcons, setResolvedClassIcons] = useState<Map<string, string>>(new Map());
+  const resolvedClassIconsRef = useRef<Map<string, string>>(new Map());
+
+  // Classes nécessitant le fallback auto-généré (pas d'icône manuelle,
+  // cf. priorité de rendu §6.4 ci-dessous) parmi les objets actuellement
+  // affichés - évite de précharger les 56 classes du modèle alors que
+  // seules quelques-unes sont visibles.
+  const fallbackIconClassKeys = useMemo(() => {
+    const keys = new Set<string>();
+    for (const obj of filteredObjects) {
+      const classDef = classes.find((c) => c.meta_class === obj.meta_class && c.class === obj.class);
+      if (!classDef || findClassIcon(classDef.icon)) continue;
+      keys.add(classIconKey(classDef.meta_class, classDef.class));
+    }
+    return keys;
+  }, [filteredObjects, classes]);
+
+  useEffect(() => {
+    let cancelled = false;
+    for (const key of fallbackIconClassKeys) {
+      if (resolvedClassIconsRef.current.has(key)) continue;
+      const [metaClass, cls] = key.split(':');
+      getCachedClassIconBlob(metaClass, cls).then((blob) => {
+        if (cancelled) return;
+        setResolvedClassIcons((prev) => {
+          if (prev.has(key)) return prev;
+          const url = URL.createObjectURL(blob);
+          const next = new Map(prev);
+          next.set(key, url);
+          resolvedClassIconsRef.current = next;
+          return next;
+        });
+      }).catch(() => {});
+    }
+    return () => { cancelled = true; };
+  }, [fallbackIconClassKeys]);
+
+  // Révocation finale au démontage : les icônes de classe sont gardées en
+  // cache toute la session (pas de révocation sur changement de filtre,
+  // voir ci-dessus).
+  useEffect(() => {
+    return () => {
+      for (const url of resolvedClassIconsRef.current.values()) URL.revokeObjectURL(url);
+    };
+  }, []);
+
   // Build graph data
   const graphData = useMemo(() => {
     const visibleIds = new Set(filteredObjects.map((o) => o.id));
@@ -464,17 +536,21 @@ export default function DiagramPage({ selectedMetaClass, selectedClass, readOnly
         symbol = `image://${resolvedLogo.url}`;
       } else {
         // Pas (encore) de logo résolu : icône de classe choisie
-        // manuellement, puis icône de secours auto-générée (route non
-        // filtrée par tenant, URL brute correcte ici - voir
-        // routes_read.py), puis repli couleur. Couvre aussi bien l'absence
-        // de logo que le cas transitoire "logo actif mais blob pas encore
-        // arrivé" (bug 2, correction post-revue) : jamais d'URL brute
-        // cassée affichée pour un logo tenant-scoped.
+        // manuellement, puis icône de secours auto-générée résolue en blob
+        // authentifié (resolvedClassIcons, plan-mark8.md action 1 - /api/
+        // class_icon/* exige un Bearer, une URL brute ne le porte pas),
+        // puis repli couleur. Couvre aussi bien l'absence de logo que le
+        // cas transitoire "logo actif mais blob pas encore arrivé" (bug 2,
+        // correction post-revue) ou "icône de classe pas encore résolue" :
+        // jamais d'URL brute cassée affichée.
         const manualIcon = findClassIcon(classDef?.icon);
         if (manualIcon) {
           symbol = `image://${classIconDataUri(manualIcon.svg)}`;
         } else if (classDef) {
-          symbol = `image://${apiClassIconUrl(classDef.meta_class, classDef.class)}`;
+          const resolvedClassIconUrl = resolvedClassIcons.get(classIconKey(classDef.meta_class, classDef.class));
+          if (resolvedClassIconUrl) {
+            symbol = `image://${resolvedClassIconUrl}`;
+          }
         }
       }
 
@@ -621,7 +697,7 @@ export default function DiagramPage({ selectedMetaClass, selectedClass, readOnly
     }
 
     return { nodes: aggregatedNodes, links: aggregatedLinks, categories, tooMany: false as const, nodeCount: aggregatedNodes.length };
-  }, [filteredObjects, objects, details, resolveDisplayName, classColorMap, classes, activeLogoPointers, resolvedLogos, expandedAggregateParents]);
+  }, [filteredObjects, objects, details, resolveDisplayName, classColorMap, classes, activeLogoPointers, resolvedLogos, resolvedClassIcons, expandedAggregateParents]);
 
   // Initialize and update chart
   useEffect(() => {

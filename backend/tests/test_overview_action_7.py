@@ -98,13 +98,24 @@ def test_trend_allowed_for_global_admin(client, monkeypatch):
     assert captured["params"]["query"] == 'miami_vice_object_count{dimension="layer"}'
 
 
-def test_other_overview_routes_stay_open_anonymous(real_client):
-    """Non régression : les routes d'observabilité pure (services) restent
-    ouvertes à tous, pas de 401 (contrairement au trend ci-dessus) - pas de
-    vrai Prometheus en test, mais requests.RequestException (connexion
-    refusée) est déjà rattrapée par overview_services (statuts "unknown"),
-    donc 200 attendu, jamais 401."""
+def test_other_overview_routes_401_without_token(real_client):
+    """plan-mark8.md action 1 (liste noire) : les routes d'observabilité
+    de ce blueprint (ex. services) exigent désormais un Bearer token valide
+    comme toute route /api/*, à la différence de l'ancien modèle liste
+    blanche où elles étaient ouvertes à tous sans token."""
     resp = real_client.get("/api/overview/services")
+    assert resp.status_code == 401, resp.get_data(as_text=True)
+
+
+def test_other_overview_routes_open_to_any_authenticated_role(client, monkeypatch):
+    """Aucune restriction de rôle particulière au-delà du 401 commun : un
+    simple tenant-readonly authentifié accède à /api/overview/services
+    (contrairement à /api/overview/object_counts/trend, réservée
+    global-admin ci-dessus) - pas de vrai Prometheus en test, mais
+    requests.RequestException (connexion refusée) est déjà rattrapée par
+    overview_services (statuts "unknown"), donc 200 attendu."""
+    monkeypatch.setattr(miami_app, "get_auth_context", lambda: make_ctx(is_tenant_readonly=True, tenants=["tenant1"]))
+    resp = client.get("/api/overview/services")
     assert resp.status_code == 200, resp.get_data(as_text=True)
 
 
