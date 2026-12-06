@@ -1,14 +1,17 @@
 import json
+import os
 import re
 
 import psycopg2.errors
 import psycopg2.extras
 from flask import Blueprint, jsonify, request, abort
+from werkzeug.exceptions import HTTPException
 
 import app
 from files.file_storage import LocalFileStorage
 from auth.rbac import _check_existing_class_tenant_scope
 from auth.permissions import _PERMISSION_ACTIONS, _PERMISSION_FIELDS, _PERMISSION_OPS
+from routes.routes_write import create_or_update_object
 
 admin_bp = Blueprint("admin", __name__)
 
@@ -604,3 +607,240 @@ def delete_metaclass(meta_class):
     except Exception as e:
         conn.rollback()
         raise e
+
+
+# ---------------------
+# Seed de données de démonstration (plan-mark9.md action 1)
+# ---------------------
+
+_SEED_DEMO_META_CLASS_RE = re.compile(r"^[A-Za-z0-9_\-]+$")
+
+
+def _find_class_def(classes, class_name):
+    for cls in classes or []:
+        if cls.get("class") == class_name:
+            return cls
+    return None
+
+
+def _extract_stable_attr(class_def):
+    """Dérive le nom de l'attribut stable d'une classe à partir de son
+    `displayname` (ex. "{{nom}}" -> "nom", "{{descripteur}}" -> "descripteur")
+    plutôt qu'une table de correspondance codée en dur par classe - générique,
+    fonctionne pour n'importe quelle classe du modèle démo tant que son
+    displayname est un gabarit à un seul attribut. Retourne None si le
+    gabarit n'est pas de cette forme simple (pas de classe de ce genre dans
+    demo_vin/demo_kafka aujourd'hui)."""
+    displayname = (class_def or {}).get("displayname") or ""
+    m = re.fullmatch(r"\{\{(\w+)\}\}", displayname)
+    return m.group(1) if m else None
+
+
+def _find_existing_object_id(cur, meta_class, class_name, stable_attr, stable_value):
+    """Recherche un objet actif de `class_name` (dans `meta_class`) portant
+    `stable_value` sur son attribut stable actif - sert à la fois la
+    vérification d'idempotence (skip si déjà présent) et la résolution des
+    joints (cepage/region/note -> object_id par leur nom/descripteur).
+    `ORDER BY o.id ASC` avant `LIMIT 1` : en cas de doublon pré-existant
+    (même valeur créée manuellement plusieurs fois avant un seed), choix
+    déterministe du plus ancien objet, jamais un ordre Postgres non
+    garanti."""
+    cur.execute(
+        """SELECT o.id FROM object o
+           JOIN attribute a ON a.object_id = o.id AND a.name = %s
+           JOIN attribute_value av ON av.attribute_id = a.id AND av.valid_to IS NULL
+           WHERE o.meta_class = %s AND o.class = %s AND o.deleted_at IS NULL
+             AND av.value_string = %s
+           ORDER BY o.id ASC
+           LIMIT 1""",
+        (stable_attr, meta_class, class_name, str(stable_value)),
+    )
+    row = cur.fetchone()
+    return row[0] if row else None
+
+
+@admin_bp.route("/api/admin/seed_demo/<string:meta_class>", methods=["POST"])
+def seed_demo(meta_class):
+    """Seed des objets de démonstration (plan-mark9.md action 1) : charge
+    `model/<meta_class>.objects.json` - fichier séparé du schéma
+    (`model/<meta_class>.json`), jamais une clé ajoutée à celui-ci
+    (`model/schema.json` a `additionalProperties: false` à la racine, une
+    nouvelle clé y casserait la validation JSON Schema de `/api/init`) - et
+    crée les objets manquants, dans l'ordre où ils sont listés dans le
+    fichier (les classes référencées en joint, ex. cepage/region/note,
+    doivent précéder les classes qui les référencent, ex. bouteille, pour
+    être déjà résolues au moment voulu).
+
+    Idempotent (tranché dans le plan) : un objet déjà présent - même valeur
+    sur son attribut stable (`nom`/`descripteur`, dérivé du `displayname` de
+    sa classe, voir `_extract_stable_attr`) - est compté `deja_present`,
+    jamais recréé ni dupliqué.
+
+    Réservé strictement à global-admin, même garde que `/api/purge`/
+    `/api/admin/sweep_orphan_files`.
+
+    `meta_class` (segment d'URL) jamais utilisé tel quel dans un chemin de
+    fichier : validé contre `_SEED_DEMO_META_CLASS_RE` (lettres/chiffres/_/-
+    uniquement) avant de construire `filepath`, aucune traversée de chemin
+    (`/`, `..`) possible.
+
+    Si le fichier `.objects.json` n'existe pas pour ce `meta_class` : 404
+    explicite. Si le schéma du `meta_class` lui-même n'est pas chargé en
+    base (`/api/init` ou onglet Modèle non fait au préalable - hors scope de
+    cet endpoint, qui ne le déclenche jamais) : court-circuit avant la
+    boucle, une unique erreur globale dans `erreurs` (pas une entrée par
+    objet du fichier, ce qui produirait jusqu'à N lignes redondantes pour la
+    même cause). Si c'est une CLASSE RÉFÉRENCÉE par le `meta_class` (schéma
+    chargé, mais une classe précise manque, ex. jointure vers une classe pas
+    encore définie) qui pose problème : pas de court-circuit global, une
+    erreur claire par objet concerné dans `erreurs`, le reste du fichier
+    continue d'être traité.
+
+    Réutilise `create_or_update_object` (routes_write.py) comme seul chemin
+    de création d'objet (même pattern que l'ingestion CSV,
+    routes_ingestion.py `run_binding`) : jamais de duplication de la
+    validation/création d'attributs. Un objet en échec de création (ex.
+    attribut invalide) est rollback puis reporté dans `erreurs`, sans
+    annuler les objets déjà créés/commités dans les itérations précédentes
+    (commit objet par objet, pas une transaction unique pour tout le
+    fichier).
+    """
+    ctx = app.get_auth_context()
+    if not ctx.is_global_admin:
+        abort(403, description="Réservé à global-admin")
+
+    if not _SEED_DEMO_META_CLASS_RE.match(meta_class):
+        abort(400, description=f"meta_class invalide : {meta_class!r}")
+
+    model_dir = os.environ.get("MODEL_DIR", "/model")
+    filepath = os.path.join(model_dir, f"{meta_class}.objects.json")
+    if not os.path.isfile(filepath):
+        abort(404, description=f"Pas de jeu de données de démo pour le meta_class '{meta_class}'")
+
+    with open(filepath) as f:
+        dataset = json.load(f)
+    objects = dataset.get("objects") or []
+
+    conn = app.get_db()
+    with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+        cur.execute("SELECT data FROM definition WHERE meta_class = %s", (meta_class,))
+        defn = cur.fetchone()
+
+    if defn is None:
+        return jsonify({
+            "meta_class": meta_class,
+            "crees": 0,
+            "deja_presents": 0,
+            "erreurs": [{
+                "objet": meta_class,
+                "message": f"schéma '{meta_class}' non chargé en base - chargez-le via /api/init ou l'onglet Modèle avant de seeder ses objets",
+            }],
+        }), 200
+
+    classes = defn["data"].get("classes", [])
+
+    crees = 0
+    deja_presents = 0
+    erreurs = []
+
+    for idx, obj in enumerate(objects, start=1):
+        class_name = obj.get("class")
+        attrs = obj.get("attributes") or {}
+        label = f"{class_name}#{idx}"
+
+        class_def = _find_class_def(classes, class_name)
+        if class_def is None:
+            erreurs.append({
+                "objet": label,
+                "message": f"classe '{class_name}' non définie en base pour le meta_class '{meta_class}' (schéma pas chargé ?)",
+            })
+            continue
+
+        stable_attr = _extract_stable_attr(class_def)
+        if stable_attr is None or stable_attr not in attrs:
+            erreurs.append({
+                "objet": label,
+                "message": f"attribut stable introuvable pour la classe '{class_name}' (displayname ou valeur manquante)",
+            })
+            continue
+
+        label = f"{class_name} '{attrs[stable_attr]}'"
+
+        with conn.cursor() as cur:
+            existing_id = _find_existing_object_id(cur, meta_class, class_name, stable_attr, attrs[stable_attr])
+        if existing_id is not None:
+            deja_presents += 1
+            continue
+
+        attr_defs_by_name = {
+            a.get("name"): a for a in class_def.get("attributes", []) if isinstance(a, dict)
+        }
+
+        resolved_attributes = {}
+        resolution_failed = False
+        for attr_name, raw_value in attrs.items():
+            attr_def = attr_defs_by_name.get(attr_name)
+            if attr_def is None:
+                erreurs.append({
+                    "objet": label,
+                    "message": f"attribut '{attr_name}' non déclaré dans le modèle de la classe '{class_name}'",
+                })
+                resolution_failed = True
+                break
+
+            if attr_def.get("type") in ("joint-1-1", "joint-1-n"):
+                target_classes = attr_def.get("classes") or []
+                raw_list = raw_value if isinstance(raw_value, list) else [raw_value]
+                resolved_joint_ids = []
+                for ref_value in raw_list:
+                    resolved_id = None
+                    for target_class_name in target_classes:
+                        target_class_def = _find_class_def(classes, target_class_name)
+                        target_stable_attr = _extract_stable_attr(target_class_def)
+                        if target_stable_attr is None:
+                            continue
+                        with conn.cursor() as cur:
+                            resolved_id = _find_existing_object_id(
+                                cur, meta_class, target_class_name, target_stable_attr, ref_value
+                            )
+                        if resolved_id is not None:
+                            break
+                    if resolved_id is None:
+                        erreurs.append({
+                            "objet": label,
+                            "message": f"attribut '{attr_name}' : référence '{ref_value}' introuvable parmi {target_classes!r} (classe créée avant celle-ci dans le fichier ?)",
+                        })
+                        resolution_failed = True
+                        break
+                    resolved_joint_ids.append({"joint_id": resolved_id})
+                if resolution_failed:
+                    break
+                resolved_attributes[attr_name] = (
+                    resolved_joint_ids if attr_def.get("type") == "joint-1-n" else resolved_joint_ids[0]
+                )
+            else:
+                resolved_attributes[attr_name] = raw_value
+
+        if resolution_failed:
+            continue
+
+        body = {"meta_class": meta_class, "class": class_name, "attributes": resolved_attributes}
+        try:
+            create_or_update_object(ctx, conn, body)
+        except HTTPException as e:
+            conn.rollback()
+            erreurs.append({"objet": label, "message": e.description or str(e)})
+            continue
+        except Exception as e:
+            conn.rollback()
+            erreurs.append({"objet": label, "message": str(e)})
+            continue
+        conn.commit()
+        crees += 1
+
+    return jsonify({
+        "meta_class": meta_class,
+        "crees": crees,
+        "deja_presents": deja_presents,
+        "erreurs": erreurs,
+    }), 200

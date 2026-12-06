@@ -25,4 +25,4 @@
 
 | # | Action | Statut |
 |---|--------|--------|
-| 1 | Onglet « Démo » dans Configuration : seed de données de démonstration en un clic | ✅ conçu, prêt à implémenter |
+| 1 | Onglet « Démo » dans Configuration : seed de données de démonstration en un clic | ✅ fait |

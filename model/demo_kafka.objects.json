@@ -1,0 +1,46 @@
+{
+    "meta_class": "demo_kafka",
+    "objects": [
+        {"class": "vm", "attributes": {"nom": "vm-kafka-01", "ip": "10.10.0.11"}},
+        {"class": "vm", "attributes": {"nom": "vm-db-01", "ip": "10.10.0.21"}},
+        {"class": "vm", "attributes": {"nom": "vm-db-02", "ip": "10.10.0.22"}},
+
+        {"class": "type_donnee", "attributes": {"nom": "commandes"}},
+        {"class": "type_donnee", "attributes": {"nom": "paiements"}},
+        {"class": "type_donnee", "attributes": {"nom": "logs_applicatifs"}},
+
+        {
+            "class": "base_donnees",
+            "attributes": {
+                "nom": "db-commandes",
+                "moteur": "PostgreSQL",
+                "vm": "vm-db-01"
+            }
+        },
+        {
+            "class": "base_donnees",
+            "attributes": {
+                "nom": "db-paiements",
+                "moteur": "PostgreSQL",
+                "vm": "vm-db-02"
+            }
+        },
+
+        {
+            "class": "bus_kafka",
+            "attributes": {
+                "nom": "bus-prod",
+                "vm": "vm-kafka-01",
+                "types_donnees": ["commandes", "paiements"]
+            }
+        },
+        {
+            "class": "bus_kafka",
+            "attributes": {
+                "nom": "bus-observabilite",
+                "vm": "vm-kafka-01",
+                "types_donnees": ["logs_applicatifs"]
+            }
+        }
+    ]
+}

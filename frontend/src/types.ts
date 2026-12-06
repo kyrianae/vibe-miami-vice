@@ -448,3 +448,18 @@ export interface OverviewTrendResponse {
   hours: number;
   series: OverviewTrendSeries[];
 }
+
+// Seed de données de démonstration (plan-mark9.md action 1, onglet « Démo »
+// de ConfigurationPage.tsx, réservé global-admin) : réponse de
+// POST /api/admin/seed_demo/<meta_class>.
+export interface SeedDemoError {
+  objet: string;
+  message: string;
+}
+
+export interface SeedDemoResponse {
+  meta_class: string;
+  crees: number;
+  deja_presents: number;
+  erreurs: SeedDemoError[];
+}

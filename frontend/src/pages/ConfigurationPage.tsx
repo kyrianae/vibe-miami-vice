@@ -9,8 +9,9 @@ import {
   apiGetKnownTenants, apiSetKnownTenants,
   apiListServiceTokens, apiCreateServiceToken, apiUpdateServiceTokenExpiration,
   apiDeleteServiceToken, apiRotateServiceToken,
+  apiSeedDemo,
 } from '../api';
-import type { MetaClassDefinition, ClassDefinition, AttributeDefinition, ClassInfo, IngestionBinding, FieldMapping, PermissionRule, PermissionCondition, ServiceToken } from '../types';
+import type { MetaClassDefinition, ClassDefinition, AttributeDefinition, ClassInfo, IngestionBinding, FieldMapping, PermissionRule, PermissionCondition, ServiceToken, SeedDemoResponse } from '../types';
 import type { AuthInfo } from '../auth';
 import { CLASS_ICONS, classIconDataUri } from '../classIcons';
 import Tabs, { type TabDefinition } from '../components/Tabs';
@@ -952,6 +953,25 @@ export default function ConfigurationPage({ selectedMetaClass, authInfo, onSelec
       addToast('success', `Initialisé : ${res.loaded.join(', ')}`);
       apiReadClasses().then(setAllClasses).catch(() => {});
     } catch (e: unknown) {
+      addToast('error', e instanceof Error ? e.message : 'Erreur');
+    }
+  };
+
+  // Seed de données de démonstration (plan-mark9.md action 1) : un résultat
+  // par meta_class de démo ('loading' pendant l'appel), affiché sous le
+  // bouton correspondant - ne déclenche jamais le chargement du schéma
+  // (apiInit), hors scope de cette action.
+  const [seedDemoResults, setSeedDemoResults] = useState<Record<string, SeedDemoResponse | 'loading'>>({});
+
+  const handleSeedDemo = async (metaClass: string) => {
+    setSeedDemoResults((prev) => ({ ...prev, [metaClass]: 'loading' }));
+    try {
+      const res = await apiSeedDemo(metaClass);
+      setSeedDemoResults((prev) => ({ ...prev, [metaClass]: res }));
+      addToast(res.erreurs.length > 0 ? 'error' : 'success',
+        `${metaClass} : ${res.crees} créé(s), ${res.deja_presents} déjà présent(s), ${res.erreurs.length} erreur(s)`);
+    } catch (e: unknown) {
+      setSeedDemoResults((prev) => { const next = { ...prev }; delete next[metaClass]; return next; });
       addToast('error', e instanceof Error ? e.message : 'Erreur');
     }
   };
@@ -2008,6 +2028,57 @@ export default function ConfigurationPage({ selectedMetaClass, authInfo, onSelec
         </>
       ),
     },
+    ...(authInfo.isGlobalAdmin ? [{
+      id: 'demo',
+      label: 'Démo',
+      content: (
+        <>
+                {/* Seed de données de démonstration (plan-mark9.md action 1) -
+                    global-admin uniquement, même traitement que les onglets Rôle/
+                    Token ci-dessus. Un bouton par modèle de démo existant (pas de
+                    bouton générique "tout seeder") : réutilise les schémas déjà
+                    présents (demo_vin/demo_kafka), qui doivent être chargés au
+                    préalable (onglet Modèle ou apiInit) - cette action ne le fait
+                    jamais elle-même, voir routes_admin.py seed_demo. */}
+                  <div className="card">
+                    <h2 style={{ margin: 0, marginBottom: 4 }}>Données de démonstration</h2>
+                    <p style={{ margin: '0 0 12px', fontSize: 12, color: 'var(--color-text-muted)' }}>
+                      Crée un jeu d'objets illustratif pour un modèle de démo déjà chargé en base (onglet Modèle).
+                      Idempotent : un second clic ne recrée jamais de doublon, seuls les objets manquants sont ajoutés.
+                    </p>
+
+                    {(['demo_vin', 'demo_kafka'] as const).map((metaClass) => {
+                      const result = seedDemoResults[metaClass];
+                      return (
+                        <div key={metaClass} style={{ border: '1px solid var(--color-border)', borderRadius: 6, padding: 10, marginBottom: 10 }}>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                            <strong>{metaClass}</strong>
+                            <button className="btn btn-primary" style={{ fontSize: 12 }}
+                              disabled={result === 'loading'}
+                              onClick={() => handleSeedDemo(metaClass)}
+                            >{result === 'loading' ? 'Seed en cours...' : `Seeder ${metaClass}`}</button>
+                          </div>
+                          {result && result !== 'loading' && (
+                            <div style={{ marginTop: 8, fontSize: 12 }}>
+                              <span style={{ color: result.erreurs.length > 0 ? '#ef4444' : 'var(--color-text-muted)' }}>
+                                {result.crees} créé(s), {result.deja_presents} déjà présent(s), {result.erreurs.length} erreur(s)
+                              </span>
+                              {result.erreurs.length > 0 && (
+                                <ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>
+                                  {result.erreurs.map((err, i) => (
+                                    <li key={i}>{err.objet} : {err.message}</li>
+                                  ))}
+                                </ul>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+        </>
+      ),
+    }] : []),
   ];
 
   return (

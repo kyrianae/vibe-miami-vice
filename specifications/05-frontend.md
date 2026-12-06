@@ -363,20 +363,24 @@ la page :
 - **Rôle** : section « Règles de permission » (§6.18).
 - **Token** : section « Tokens de service » (§6.19).
 - **Ingestion** : section « Ingestion » (§6.17).
+- **Démo** (ajout `plan-mark9.md` action 1, 2026-12-06) : section « Données
+  de démonstration » (§6.26).
 
 L'onglet **Monitoring** (placeholder « Monitoring applicatif — à venir »)
 a été **retiré** par `plan-mark5.md` action 7 (2026-12-03, démarche
 interactive) : le monitoring applicatif est finalement remonté en page
 Navbar dédiée « Overview » (§6.23), pas un onglet de Configuration — « le
 titre dans configuration ne veut plus rien dire » (décision utilisateur).
-`tabs` repasse donc à 5 entrées.
+`tabs` repasse donc à 5 entrées (6 depuis l'ajout de l'onglet Démo,
+`plan-mark9.md` action 1).
 
-Les onglets Rôle et Token n'apparaissent dans la liste (et donc dans la
-rangée de boutons) que si `authInfo.isGlobalAdmin` — même condition de
-visibilité qu'avant la restructuration, désormais appliquée au niveau du
-tab plutôt qu'au niveau de chaque bloc. Général/Modèle/Ingestion sont
-toujours présents (le bloc purge/layers de l'onglet Général reste, lui,
-individuellement gardé par `authInfo.isGlobalAdmin`).
+Les onglets Rôle, Token et Démo n'apparaissent dans la liste (et donc dans
+la rangée de boutons) que si `authInfo.isGlobalAdmin` — même condition de
+visibilité qu'avant la restructuration pour Rôle/Token, désormais appliquée
+au niveau du tab plutôt qu'au niveau de chaque bloc, et reprise à
+l'identique pour Démo. Général/Modèle/Ingestion sont toujours présents (le
+bloc purge/layers de l'onglet Général reste, lui, individuellement gardé
+par `authInfo.isGlobalAdmin`).
 
 Éditeur du schéma (CRUD des meta-classes/classes/attributs) :
 - Si une meta-classe est sélectionnée dans la sidebar : charge sa
@@ -1910,3 +1914,35 @@ Navbar.tsx`, `frontend/src/components/LoginScreen.tsx` (nouveau),
 styles.css`.
 
 Détail complet et suivi : `plan-mark8.md` action 1.
+
+## 6.26 Onglet « Démo » : seed de données de démonstration (`pages/ConfigurationPage.tsx`, ajout 2026-12-06, `plan-mark9.md` action 1)
+
+Onglet « Démo » de `ConfigurationPage` (§6.3), filtré par
+`authInfo.isGlobalAdmin` comme les onglets Rôle/Token. Contenu : une carte
+« Données de démonstration » avec **un bouton par modèle de démo
+existant** (`demo_vin`, `demo_kafka` — pas un bouton générique « tout
+seeder »), chacun appelant `apiSeedDemo(metaClass)` (`POST /api/admin/
+seed_demo/<meta_class>`, §4.17 de [04-api-backend.md](04-api-backend.md)).
+
+Ne déclenche jamais le chargement du schéma (`apiInit`/`POST /api/init`) :
+suppose que le meta_class de démo visé est déjà chargé en base (onglet
+Modèle) — sinon le résumé affiché liste une erreur par objet concerné,
+sans faire planter l'appel.
+
+État `seedDemoResults` (`Record<string, SeedDemoResponse | 'loading'>`,
+une entrée par `metaClass`) : le bouton affiche « Seed en cours... » et se
+désactive pendant l'appel ; une fois la réponse reçue, un résumé texte
+(`crees`/`deja_presents`/`erreurs.length`) s'affiche sous le bouton, avec
+le détail de chaque erreur (`objet`/`message`) en liste si `erreurs` n'est
+pas vide — même pattern d'affichage que la section Ingestion (§6.17,
+résultat de `apiRunIngestionBinding`). Toast `addToast` (succès si aucune
+erreur, sinon erreur) en complément, résumé chiffré dans le texte du
+toast.
+
+**Fichiers** : `frontend/src/api.ts` (`apiSeedDemo`), `frontend/src/
+types.ts` (`SeedDemoResponse`/`SeedDemoError`), `frontend/src/pages/
+ConfigurationPage.tsx` (onglet « Démo », état `seedDemoResults`, handler
+`handleSeedDemo`), `backend/routes/routes_admin.py` (`seed_demo`, §4.17),
+`model/demo_vin.objects.json`/`model/demo_kafka.objects.json` (nouveaux,
+jeux de données de démo — séparés du schéma `model/<meta_class>.json`,
+jamais chargés par `/api/init`).

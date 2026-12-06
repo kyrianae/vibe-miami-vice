@@ -1,0 +1,58 @@
+{
+    "meta_class": "demo_vin",
+    "objects": [
+        {"class": "cepage", "attributes": {"nom": "Pinot Noir"}},
+        {"class": "cepage", "attributes": {"nom": "Chardonnay"}},
+        {"class": "cepage", "attributes": {"nom": "Syrah"}},
+        {"class": "cepage", "attributes": {"nom": "Cabernet Sauvignon"}},
+
+        {"class": "region", "attributes": {"nom": "Bourgogne"}},
+        {"class": "region", "attributes": {"nom": "Rhône"}},
+        {"class": "region", "attributes": {"nom": "Bordeaux"}},
+
+        {"class": "note", "attributes": {"descripteur": "Fruits rouges"}},
+        {"class": "note", "attributes": {"descripteur": "Tanins soyeux"}},
+        {"class": "note", "attributes": {"descripteur": "Notes boisées"}},
+        {"class": "note", "attributes": {"descripteur": "Finale épicée"}},
+
+        {
+            "class": "bouteille",
+            "attributes": {
+                "nom": "Clos des Lambrays 2018",
+                "cepage": "Pinot Noir",
+                "millesime": 2018,
+                "producteur": "Domaine des Lambrays",
+                "appellation": "Morey-Saint-Denis",
+                "region": "Bourgogne",
+                "prix_eur": 85.0,
+                "notes": ["Fruits rouges", "Tanins soyeux"]
+            }
+        },
+        {
+            "class": "bouteille",
+            "attributes": {
+                "nom": "Hermitage Blanc 2019",
+                "cepage": "Chardonnay",
+                "millesime": 2019,
+                "producteur": "Maison Chapoutier",
+                "appellation": "Hermitage",
+                "region": "Rhône",
+                "prix_eur": 55.0,
+                "notes": ["Notes boisées"]
+            }
+        },
+        {
+            "class": "bouteille",
+            "attributes": {
+                "nom": "Château Margaux Second Vin 2017",
+                "cepage": "Cabernet Sauvignon",
+                "millesime": 2017,
+                "producteur": "Château Margaux",
+                "appellation": "Margaux",
+                "region": "Bordeaux",
+                "prix_eur": 120.0,
+                "notes": ["Tanins soyeux", "Finale épicée"]
+            }
+        }
+    ]
+}

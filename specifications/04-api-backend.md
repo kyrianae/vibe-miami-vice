@@ -1383,3 +1383,65 @@ seul worker synchrone (`backend/Dockerfile`).
   str, "hours": int, "series": [{"key": str, "points": [{"t": int,
   "v": float}, ...]}, ...]}` (une série par valeur du label `key`, triées
   par `key`). `502` si Prometheus injoignable/en erreur.
+
+## 4.17 Seed de données de démonstration (ajout 2026-12-06, `plan-mark9.md` action 1)
+
+**`POST /api/admin/seed_demo/<meta_class>`** (`backend/routes/
+routes_admin.py`) — crée les objets manquants d'un jeu de données de
+démonstration à partir de `model/<meta_class>.objects.json`, fichier
+**séparé** du schéma (`model/<meta_class>.json`) : jamais une clé ajoutée
+à celui-ci (`model/schema.json` a `additionalProperties: false` à la
+racine, une clé additionnelle y casserait la validation JSON Schema de
+`/api/init`). Deux jeux fournis aujourd'hui : `model/demo_vin.objects.json`
+(classes `cepage`/`region`/`note`/`bouteille`) et `model/
+demo_kafka.objects.json` (classes `vm`/`type_donnee`/`base_donnees`/
+`bus_kafka` — `reverse_proxy` volontairement omis, sa cible `cibles`
+référence la classe `application` d'un autre meta_class, `cmdb`, hors
+scope de cette action illustrative).
+
+- Réservé **strictement global-admin** (même garde que `/api/purge`/
+  `/api/admin/sweep_orphan_files`) : `403` sinon.
+- `meta_class` (segment d'URL) validé contre `^[A-Za-z0-9_\-]+$` avant de
+  construire un chemin de fichier (`400` sinon) — jamais de traversée de
+  chemin possible via `/`/`..`.
+- `404` si `model/<meta_class>.objects.json` n'existe pas (pas de jeu de
+  données de démo pour ce meta_class).
+- Ne déclenche **jamais** le chargement du schéma lui-même (`/api/init`
+  reste un préalable manuel, onglet Modèle ou `apiInit`). Deux cas
+  distingués (correctif itération 2) :
+  - le schéma du `meta_class` lui-même n'est pas chargé en base (aucune
+    ligne `definition`) → court-circuit avant tout traitement d'objet,
+    réponse `200` avec une **unique** erreur globale dans `erreurs`
+    (`"objet": <meta_class>`), jamais une ligne par objet du fichier ;
+  - une classe **référencée** par le `meta_class` (schéma chargé, mais
+    une classe précise — ex. cible d'un joint ou classe d'un objet du
+    fichier — manque) : erreur claire reportée pour CET objet précis
+    dans `erreurs`, pas de court-circuit, les autres objets du fichier
+    continuent d'être traités.
+- Chaque objet du fichier `.objects.json` est traité **dans l'ordre où il
+  est listé** (les classes référencées en joint, ex. `cepage`/`region`/
+  `note`, doivent précéder les classes qui les référencent, ex.
+  `bouteille`, pour être déjà résolues au moment voulu) :
+  - existence vérifiée via l'attribut **stable** de la classe, dérivé du
+    `displayname` du modèle (`"{{nom}}"` → `nom`, `"{{descripteur}}"` →
+    `descripteur`) — objet déjà présent (même valeur active sur cet
+    attribut) → compté `deja_present`, jamais recréé ni dupliqué
+    (idempotence réelle : un second appel sur le même `meta_class` ne
+    produit plus aucun `crees`) ;
+  - sinon, les attributs de type `joint-1-1`/`joint-1-n` sont résolus en
+    `object_id` en recherchant, parmi les classes cibles déclarées, un
+    objet déjà créé portant la valeur textuelle fournie sur son propre
+    attribut stable (référence introuvable → erreur claire pour cet objet
+    précis, les autres objets du fichier continuent d'être traités) —
+    résolution déterministe (correctif itération 2, `ORDER BY o.id ASC`) :
+    en cas de doublon pré-existant (même valeur créée manuellement
+    plusieurs fois avant un seed), c'est systématiquement le plus ancien
+    objet qui est choisi ;
+  - création déléguée à `create_or_update_object` (`routes_write.py`,
+    même fonction que `POST /api/write/object` et l'ingestion CSV) —
+    jamais de duplication de la validation/création d'attributs. Commit
+    objet par objet (même pattern que `run_binding`, §4.12) : un objet en
+    échec de création est `rollback` puis reporté dans `erreurs`, sans
+    annuler les objets déjà créés dans les itérations précédentes.
+- Réponse `200` : `{"meta_class": str, "crees": int, "deja_presents":
+  int, "erreurs": [{"objet": str, "message": str}, ...]}`.

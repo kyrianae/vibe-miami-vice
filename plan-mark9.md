@@ -69,4 +69,43 @@
   (nouvel onglet « Démo », gating global-admin), `frontend/src/api.ts`
   (fonction d'appel du nouvel endpoint), `specifications/04-api-backend.md`
   (nouvel endpoint), `specifications/05-frontend.md` (nouvel onglet).
-- **Statut** : ✅ conçu, prêt à implémenter — plus de point ouvert.
+- **Statut** : ✅ fait (2026-12-06). Endpoint `POST /api/admin/seed_demo/<meta_class>`
+  (`routes_admin.py`), fichiers `model/demo_vin.objects.json` (14 objets) et
+  `model/demo_kafka.objects.json` (10 objets), onglet « Démo » dans
+  `ConfigurationPage.tsx` (gating global-admin). 2 itérations de correctifs :
+  court-circuit si schéma non chargé, déterminisme de la résolution de jointure
+  (`ORDER BY`). Test backend `test_seed_demo_action_1.py` créé, régression sur
+  `test_model_files_schema_validation_action_17.py` corrigée. 359/359 tests
+  backend passants, build frontend OK. Specifications `04-api-backend.md` et
+  `05-frontend.md` à jour.
+
+## Clôture de Mark 9
+
+Mark 9 ne contenait qu'une seule action, désormais ✅ fait et seule
+entrée du tableau `resume.md`. Plan clos intégralement, 1/1 action
+livrée, rien laissé de côté.
+
+- **Livré** : onglet « Démo » dans Configuration (gating global-admin),
+  avec un bouton par modèle de démo existant (`demo_vin`, `demo_kafka`)
+  pour seeder leurs objets en un clic, de façon idempotente (skip si
+  déjà présent via attribut stable).
+  - Données de démo : `model/demo_vin.objects.json` (14 objets),
+    `model/demo_kafka.objects.json` (10 objets) — fichiers séparés des
+    schémas, non validés par `model/schema.json`, lus uniquement par
+    l'endpoint de seed.
+  - Backend : nouvel endpoint `POST /api/admin/seed_demo/<meta_class>`
+    dans `backend/routes/routes_admin.py`, réutilisant la logique
+    d'écriture de `routes_write.py` (pas dupliquée), retournant le
+    détail objets créés/déjà présents (skip) pour affichage du résumé
+    côté IHM.
+  - Frontend : onglet « Démo » dans `ConfigurationPage.tsx`, fonction
+    d'appel dans `frontend/src/api.ts`.
+  - Tests : `test_seed_demo_action_1.py` créé ; régression corrigée sur
+    `test_model_files_schema_validation_action_17.py` ; 359/359 tests
+    backend passants ; build frontend OK.
+  - Specifications à jour : `specifications/04-api-backend.md` (nouvel
+    endpoint), `specifications/05-frontend.md` (nouvel onglet).
+- **Rien d'abandonné** : aucun point de l'action 1 laissé de côté ou
+  reporté. Le seul prérequis explicitement non géré (chargement
+  préalable du schéma de démo via `/api/init` ou l'onglet Modèle) était
+  tranché comme hors périmètre dès la conception, pas une omission.

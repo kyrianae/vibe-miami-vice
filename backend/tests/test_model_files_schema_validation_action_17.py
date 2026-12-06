@@ -19,9 +19,13 @@ def test_every_repo_model_file_matches_schema():
     jsonschema.Draft7Validator.check_schema(schema)
     validator = jsonschema.Draft7Validator(schema)
 
+    # model/*.objects.json = fichiers de données de seed démo (plan-mark9.md
+    # action 1), format volontairement différent du schéma de meta-classe,
+    # non validés par model/schema.json et non chargés par /api/init.
     model_files = sorted(
         f for f in glob.glob(os.path.join(MODEL_DIR, "*.json"))
         if os.path.basename(f) != "schema.json"
+        and not os.path.basename(f).endswith(".objects.json")
     )
     assert model_files, "aucun fichier model/*.json trouvé"
 

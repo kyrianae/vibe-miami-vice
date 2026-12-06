@@ -18,6 +18,7 @@ import type {
   OverviewLogsResponse,
   OverviewTracesResponse,
   OverviewTraceDetail,
+  SeedDemoResponse,
   OverviewLatencyResponse,
   OverviewTrendDimension,
   OverviewTrendResponse,
@@ -380,6 +381,13 @@ export const apiDeleteObject = (id: number) =>
 // Init
 export const apiInit = () =>
   fetchJsonAuth<{ status: string; loaded: string[] }>(`${BASE}/init`, { method: 'POST' });
+
+// Seed de données de démonstration (plan-mark9.md action 1, global-admin
+// uniquement - onglet Démo de ConfigurationPage.tsx). Ne déclenche jamais le
+// chargement du schéma (`apiInit`) : nécessite que le meta_class soit déjà
+// chargé en base, sinon `erreurs` liste une entrée par objet concerné.
+export const apiSeedDemo = (metaClass: string) =>
+  fetchJsonAuth<SeedDemoResponse>(`${BASE}/admin/seed_demo/${metaClass}`, { method: 'POST' });
 
 // Config - purge physique différée (plan-mark2.md action 6.2, global-admin uniquement)
 export const apiGetPurgeGracePeriod = () =>
