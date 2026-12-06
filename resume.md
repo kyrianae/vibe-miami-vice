@@ -1,15 +1,15 @@
 # Résumé — avancement du plan en cours
 
 > Vue rapide, juste le tableau récapitulatif. Détail complet de chaque
-> action (Problème/Correctif/Effort/Fichiers/Statut) : `plan-mark7.md`.
-> Mark 6 est clos (`plan-mark6.md`, section "## Clôture de Mark 6",
-> 9/9 actions, aucune abandonnée). Mark 4 est clos (`finished plan/
-> plan-mark4.md`). **Mark 5 est fonctionnellement terminé** (19/19
-> actions ✅ fait, voir `plan-mark5.md`) **mais sa clôture formelle
-> reste volontairement différée** — l'utilisateur a explicitement
-> demandé de ne pas la déclencher (« on fermera mark 5 », 2026-12-03),
-> pas de section "## Clôture de Mark 5" ni de déplacement vers
-> `finished plan/` tant que non demandé.
+> action (Problème/Correctif/Effort/Fichiers/Statut) : `plan-mark8.md`.
+> Mark 7 est clos (`plan-mark7.md`, section "## Clôture de Mark 7", 1/1
+> action). Mark 6 est clos (`plan-mark6.md`). Mark 4 est clos
+> (`finished plan/plan-mark4.md`). **Mark 5 est fonctionnellement
+> terminé** (19/19 actions ✅ fait, voir `plan-mark5.md`) **mais sa
+> clôture formelle reste volontairement différée** — l'utilisateur a
+> explicitement demandé de ne pas la déclencher (« on fermera mark 5 »,
+> 2026-12-03), pas de section "## Clôture de Mark 5" ni de déplacement
+> vers `finished plan/` tant que non demandé.
 >
 > **Convention Speckit (pilote depuis 2026-12-04)** : une action pilotée
 > via [GitHub Spec Kit](https://github.com/github/spec-kit)
@@ -24,4 +24,4 @@
 
 | # | Action | Statut |
 |---|--------|--------|
-| 1 | Rafraîchissement de token côté frontend + 401 honnête sur token invalide côté backend | ✅ fait |
+| 1 | Verrouillage complet des routes API + écran de connexion obligatoire | ✅ conçu, prêt à implémenter |
