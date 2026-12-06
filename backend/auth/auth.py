@@ -172,8 +172,8 @@ def require_auth():
     d'écriture/suppression explicitement listées (401 si absent/invalide).
 
     Évolution action 11 (RBAC multi-tenant) : les routes /api/read/* restent
-    ouvertes sans authentification obligatoire (pas de 401 si le token est
-    absent ou invalide), MAIS si un Bearer valide est fourni, il est quand
+    ouvertes sans authentification obligatoire (pas de 401 si AUCUN token
+    n'est fourni), MAIS si un Bearer valide est fourni, il est quand
     même décodé et stocké dans g.auth_claims, pour permettre aux endpoints
     de lecture d'appliquer un filtrage par tenant quand l'identité de
     l'appelant est connue (voir get_auth_context()/_tenant_read_filter()
@@ -182,6 +182,14 @@ def require_auth():
     restrictif possible (fail-closed, voir le choix documenté là-bas) - pas
     de 401 ici (la route de lecture reste accessible), mais aucun droit
     étendu n'est accordé.
+
+    Évolution plan-mark7.md action 1 : un token FOURNI mais rejeté
+    (signature/expiration/issuer invalide, ou azp inattendu) renvoie
+    désormais un 401 inconditionnel, y compris sur une route de lecture
+    ouverte - distinct du cas "aucun token" ci-dessus qui reste anonyme/
+    ouvert sans changement. Seul le cas JWKS Keycloak injoignable
+    (jwt.PyJWKClientError, panne d'infra plutôt que token rejeté) reste
+    gated par `protected` comme avant.
     """
     protected = _requires_auth(request.path)
 
@@ -210,9 +218,14 @@ def require_auth():
             options={"verify_aud": False},
         )
     except jwt.PyJWTError as e:
-        if protected:
-            abort(401, description=f"Token invalide ou expiré : {e}")
-        return
+        # Token FOURNI mais rejeté (signature/expiration/issuer invalide,
+        # plan-mark7.md action 1) : 401 inconditionnel, y compris sur une
+        # route de lecture ouverte - distinct du cas "aucun token" (ligne
+        # 191-194 ci-dessus) qui reste anonyme/ouvert. Ne pas confondre
+        # avec jwt.PyJWKClientError ci-dessous (JWKS Keycloak injoignable,
+        # panne d'infra plutôt que token rejeté) : hors scope de ce
+        # correctif, comportement inchangé (gated par `protected`).
+        abort(401, description=f"Token invalide ou expiré : {e}")
     except jwt.PyJWKClientError as e:
         if protected:
             abort(401, description=f"Impossible de vérifier le token (JWKS Keycloak injoignable ou kid inconnu) : {e}")
@@ -220,8 +233,8 @@ def require_auth():
 
     azp = claims.get("azp")
     if azp not in ("miami-vice-direct", "miami-vice-service") and not _is_active_service_token_client(azp):
-        if protected:
-            abort(401, description="Token émis pour un client inattendu")
-        return
+        # Token FOURNI mais azp inattendu (plan-mark7.md action 1) : même
+        # traitement que PyJWTError ci-dessus, 401 inconditionnel.
+        abort(401, description="Token émis pour un client inattendu")
 
     g.auth_claims = claims

@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { apiLogin, getAuthToken, setAuthToken } from '../api';
+import { apiLogin, getAuthToken, setAuthToken, setOnForcedLogout } from '../api';
 import { getAuthInfo, type AuthInfo } from '../auth';
 
 type Theme = 'dark' | 'midnight' | 'light';
@@ -59,6 +59,21 @@ export default function Navbar({ page, onPageChange, readOnly, onToggleReadOnly,
     setLoggedIn(false);
     updateAuthInfo(getAuthInfo(null));
   };
+
+  // Déconnexion forcée (plan-mark7.md action 1) : api.ts appelle ce
+  // callback quand un rafraîchissement de token échoue définitivement
+  // (refresh_token lui-même invalide/expiré) - même chemin que la
+  // déconnexion manuelle ci-dessus (handleLogout a déjà vidé/videra
+  // l'access_token côté localStorage via api.ts, ici on resynchronise
+  // juste l'état React).
+  useEffect(() => {
+    setOnForcedLogout(() => {
+      setLoggedIn(false);
+      updateAuthInfo(getAuthInfo(null));
+    });
+    return () => setOnForcedLogout(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   return (
     <nav className="navbar">

@@ -22,10 +22,12 @@ import type {
   OverviewTrendDimension,
   OverviewTrendResponse,
 } from './types';
+import { decodeJwtPayload } from './auth';
 
 const BASE = '/api';
 
 const AUTH_TOKEN_STORAGE_KEY = 'miami-vice-auth-token';
+const REFRESH_TOKEN_STORAGE_KEY = 'miami-vice-refresh-token';
 
 export function getAuthToken(): string | null {
   return localStorage.getItem(AUTH_TOKEN_STORAGE_KEY);
@@ -39,6 +41,96 @@ export function setAuthToken(token: string | null): void {
   }
 }
 
+function getRefreshToken(): string | null {
+  return localStorage.getItem(REFRESH_TOKEN_STORAGE_KEY);
+}
+
+function setRefreshToken(token: string | null): void {
+  if (token) {
+    localStorage.setItem(REFRESH_TOKEN_STORAGE_KEY, token);
+  } else {
+    localStorage.removeItem(REFRESH_TOKEN_STORAGE_KEY);
+  }
+}
+
+function clearTokens(): void {
+  setAuthToken(null);
+  setRefreshToken(null);
+}
+
+// Callback de déconnexion forcée (plan-mark7.md action 1) : enregistré par
+// Navbar.tsx (même chemin que la déconnexion manuelle, cf. handleLogout) -
+// déclenché quand un rafraîchissement de token échoue définitivement
+// (refresh_token lui-même invalide/expiré). Pas de système d'évènements
+// custom : un simple callback suffit, un seul abonné (Navbar) à la fois.
+let onForcedLogout: (() => void) | null = null;
+
+export function setOnForcedLogout(cb: (() => void) | null): void {
+  onForcedLogout = cb;
+}
+
+function forceLogout(): void {
+  clearTokens();
+  onForcedLogout?.();
+}
+
+function isExpiredOrExpiringSoon(token: string): boolean {
+  const payload = decodeJwtPayload(token);
+  const exp = payload && typeof payload.exp === 'number' ? payload.exp : null;
+  if (exp == null) return false;
+  return Date.now() >= exp * 1000 - 60_000;
+}
+
+// Garantit un access_token non expiré (ou proche de l'expiration) avant de
+// l'attacher à une requête (détection proactive, plan-mark7.md action 1).
+// Retourne null si aucun token n'est stocké (visiteur anonyme, inchangé), si
+// le rafraîchissement a définitivement échoué (refresh_token rejeté par
+// Keycloak - déconnexion forcée), ou si un simple hoquet réseau a empêché le
+// refresh (dans ce dernier cas pas de déconnexion - cf. refreshTokenOnce,
+// correctif itération 2) : l'appelant retentera naturellement plus tard.
+async function getValidAuthToken(): Promise<string | null> {
+  const token = getAuthToken();
+  if (!token) return null;
+  if (!isExpiredOrExpiringSoon(token)) return token;
+  const outcome = await refreshTokenOnce();
+  if (outcome === 'invalid') {
+    forceLogout();
+    return null;
+  }
+  if (outcome === 'network-error') return token;
+  return getAuthToken();
+}
+
+function withBearer(init: RequestInit | undefined, token: string | null): RequestInit {
+  const headers = new Headers(init?.headers);
+  if (token) headers.set('Authorization', `Bearer ${token}`);
+  return { ...init, headers };
+}
+
+// Point d'entrée unique d'attache du Bearer (plan-mark7.md action 1) :
+// détection proactive (getValidAuthToken ci-dessus) avant l'envoi, puis
+// filet réactif - si la requête obtient quand même un 401 (token rejeté
+// entre-temps côté backend), un seul refresh + un seul replay sont
+// tentés, jamais de boucle. Tous les appels authentifiés de ce fichier
+// (JSON comme multipart/blob) passent par ici plutôt que de dupliquer la
+// logique de refresh à chaque call site.
+async function authorizedFetch(url: string, init?: RequestInit): Promise<Response> {
+  const token = await getValidAuthToken();
+  const res = await fetch(url, withBearer(init, token));
+  if (res.status !== 401) return res;
+
+  const outcome = await refreshTokenOnce();
+  if (outcome !== 'ok') {
+    if (token && outcome === 'invalid') forceLogout();
+    return res;
+  }
+  const retryRes = await fetch(url, withBearer(init, getAuthToken()));
+  if (retryRes.status === 401) {
+    forceLogout();
+  }
+  return retryRes;
+}
+
 // Attache systématiquement l'en-tête Authorization: Bearer <token> (depuis
 // le localStorage) quand un token est présent, y compris pour les routes de
 // lecture : action 7 ne l'exigeait que pour les écritures (protégées côté
@@ -48,12 +140,7 @@ export function setAuthToken(token: string | null): void {
 // backend (pas de 401 si le token est absent) : attacher ce header ne
 // change donc rien pour un visiteur non connecté.
 async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
-  const token = getAuthToken();
-  const headers = new Headers(init?.headers);
-  if (token) {
-    headers.set('Authorization', `Bearer ${token}`);
-  }
-  const res = await fetch(url, { ...init, headers });
+  const res = await authorizedFetch(url, init);
   if (!res.ok) {
     const body = await res.text();
     throw new Error(`${res.status}: ${body}`);
@@ -181,17 +268,13 @@ export const apiWriteObjectCreateMultipart = async (
   metadata: { meta_class: string; class: string; attributes: Record<string, unknown>; tenants?: string[] | null },
   files: Record<string, File>
 ) => {
-  const token = getAuthToken();
-  const headers = new Headers();
-  if (token) headers.set('Authorization', `Bearer ${token}`);
   const formData = new FormData();
   formData.append('metadata', JSON.stringify(metadata));
   for (const [attrName, file] of Object.entries(files)) {
     formData.append(attrName, file);
   }
-  const res = await fetch(`${BASE}/write/object`, {
+  const res = await authorizedFetch(`${BASE}/write/object`, {
     method: 'POST',
-    headers,
     body: formData,
   });
   if (!res.ok) {
@@ -206,14 +289,10 @@ export const apiWriteObjectCreateMultipart = async (
 // apiWriteObject JSON, cf. NavigationPage.tsx) - la création avec
 // fichier(s) passe par apiWriteObjectCreateMultipart ci-dessus.
 export const apiWriteObjectFile = async (objectId: number, attribute: string, file: File) => {
-  const token = getAuthToken();
-  const headers = new Headers();
-  if (token) headers.set('Authorization', `Bearer ${token}`);
   const formData = new FormData();
   formData.append('file', file);
-  const res = await fetch(`${BASE}/write/object/${objectId}/file/${attribute}`, {
+  const res = await authorizedFetch(`${BASE}/write/object/${objectId}/file/${attribute}`, {
     method: 'POST',
-    headers,
     body: formData,
   });
   if (!res.ok) {
@@ -229,11 +308,8 @@ export const apiWriteObjectFile = async (objectId: number, attribute: string, fi
 // pas ce header, d'où un fetch explicite + Blob (URL.createObjectURL côté
 // appelant) plutôt qu'une simple URL statique.
 export const apiReadObjectFileBlob = async (objectId: number, attribute: string, version?: number) => {
-  const token = getAuthToken();
-  const headers = new Headers();
-  if (token) headers.set('Authorization', `Bearer ${token}`);
   const url = `${BASE}/read/object/${objectId}/file/${attribute}${version != null ? `?version=${version}` : ''}`;
-  const res = await fetch(url, { headers });
+  const res = await authorizedFetch(url);
   if (!res.ok) {
     const body = await res.text();
     throw new Error(`${res.status}: ${body}`);
@@ -406,14 +482,10 @@ export const apiDeleteIngestionBinding = (id: number) =>
 // reportée dans `errors` (row = numéro de ligne de DONNÉES, 1-based, hors
 // en-tête) sans jamais abandonner le reste de l'import.
 export const apiRunIngestionBinding = async (id: number, file: File) => {
-  const token = getAuthToken();
-  const headers = new Headers();
-  if (token) headers.set('Authorization', `Bearer ${token}`);
   const formData = new FormData();
   formData.append('file', file);
-  const res = await fetch(`${BASE}/ingestion/bindings/${id}/run`, {
+  const res = await authorizedFetch(`${BASE}/ingestion/bindings/${id}/run`, {
     method: 'POST',
-    headers,
     body: formData,
   });
   if (!res.ok) {
@@ -486,9 +558,78 @@ export async function apiLogin(username: string, password: string): Promise<stri
     const text = await res.text();
     throw new Error(`Échec de connexion (${res.status}): ${text}`);
   }
-  const data = (await res.json()) as { access_token: string };
+  const data = (await res.json()) as { access_token: string; refresh_token?: string };
   setAuthToken(data.access_token);
+  setRefreshToken(data.refresh_token ?? null);
   return data.access_token;
+}
+
+// Résultat distingué d'une tentative de rafraîchissement (itération 2,
+// correctif 2) : 'invalid' = Keycloak a répondu mais a explicitement rejeté
+// le refresh_token (ex. 400 invalid_grant, res.ok === false) - le
+// refresh_token est réellement mort, déconnexion forcée justifiée.
+// 'network-error' = le fetch lui-même a levé une exception (DNS, timeout,
+// coupure réseau) avant toute réponse HTTP - rien ne prouve que le
+// refresh_token soit invalide, ne pas vider les tokens ni forcer la
+// déconnexion, laisser l'appelant retenter plus tard.
+type RefreshOutcome = 'ok' | 'invalid' | 'network-error';
+
+async function apiRefreshTokenInternal(): Promise<RefreshOutcome> {
+  const refreshToken = getRefreshToken();
+  if (!refreshToken) return 'invalid';
+  const body = new URLSearchParams({
+    grant_type: 'refresh_token',
+    client_id: 'miami-vice-direct',
+    refresh_token: refreshToken,
+  });
+  let res: Response;
+  try {
+    res = await fetch(KEYCLOAK_TOKEN_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body,
+    });
+  } catch {
+    return 'network-error';
+  }
+  if (!res.ok) return 'invalid';
+  const data = (await res.json()) as { access_token: string; refresh_token?: string };
+  setAuthToken(data.access_token);
+  setRefreshToken(data.refresh_token ?? null);
+  return 'ok';
+}
+
+// Déduplication des refreshs concurrents (itération 2, correctif 1) : si
+// plusieurs requêtes partent en parallèle (ex. Promise.all au chargement de
+// panels) au moment où le token expire, un seul appel Keycloak doit partir -
+// Keycloak fait tourner le refresh_token à chaque usage (rotation), un
+// second appel concurrent avec le même refresh_token déjà consommé
+// recevrait invalid_grant alors que la session est en réalité valide. Tous
+// les appelants concurrents attendent la même promesse in-flight ; elle est
+// remise à null une fois résolue (succès ou échec) pour permettre un futur
+// refresh.
+let inFlightRefresh: Promise<RefreshOutcome> | null = null;
+
+function refreshTokenOnce(): Promise<RefreshOutcome> {
+  if (!inFlightRefresh) {
+    inFlightRefresh = apiRefreshTokenInternal().finally(() => {
+      inFlightRefresh = null;
+    });
+  }
+  return inFlightRefresh;
+}
+
+// Rafraîchissement de token (plan-mark7.md action 1) : grant_type
+// refresh_token, même KEYCLOAK_TOKEN_URL que apiLogin, pas de client_secret
+// (miami-vice-direct est publicClient). Conservée exportée en booléen pour
+// d'éventuels appelants externes ; passe par refreshTokenOnce (dédup) comme
+// getValidAuthToken/authorizedFetch, donc jamais de double appel Keycloak
+// concurrent même si elle est invoquée en parallèle d'un refresh déjà
+// déclenché ailleurs. Ne lève jamais - un 'network-error' est aplati ici en
+// `false` (seuls les appelants internes ont besoin de la distinction fine
+// pour décider ou non d'une déconnexion forcée, cf. RefreshOutcome).
+export async function apiRefreshToken(): Promise<boolean> {
+  return (await refreshTokenOnce()) === 'ok';
 }
 
 // Page Overview (plan-mark5.md action 7) : proxy backend exclusif vers

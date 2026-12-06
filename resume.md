@@ -24,4 +24,4 @@
 
 | # | Action | Statut |
 |---|--------|--------|
-| 1 | Rafraîchissement de token côté frontend + 401 honnête sur token invalide côté backend | ✅ conçu, prêt à implémenter |
+| 1 | Rafraîchissement de token côté frontend + 401 honnête sur token invalide côté backend | ✅ fait |

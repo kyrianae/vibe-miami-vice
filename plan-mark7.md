@@ -93,4 +93,41 @@
   en lecture ouverte), tests backend concernés (`backend/tests/`, à
   identifier — probablement un fichier RBAC existant à étendre plutôt
   qu'un nouveau fichier dédié, à vérifier à l'implémentation).
-- **Statut** : ✅ conçu, prêt à implémenter — plus de point ouvert.
+- **Statut** : ✅ fait — implémenté en 2 itérations : 1re itération,
+  refresh token frontend proactif+réactif centralisé dans `api.ts`, 401
+  backend sur token présent-mais-rejeté dans `require_auth()`, test
+  backend dédié `backend/tests/test_auth_token_rejection_action1.py` ;
+  2e itération, correctifs dédup des refresh concurrents + distinction
+  réseau-transitoire/refresh-invalide (suite à l'analyse critique de
+  l'orchestrateur). 348 tests backend passed, build frontend OK,
+  testeur-global OK.
+
+## Clôture de Mark 7
+
+L'unique action de `plan-mark7.md` est close, aucune abandonnée :
+
+1. **Rafraîchissement de token frontend + 401 honnête backend** — ✅
+   fait. Frontend : `apiLogin()` capture et stocke désormais le
+   `refresh_token` Keycloak en plus de l'`access_token` ; nouvelle
+   fonction `apiRefreshToken()` centralisée dans `api.ts`, avec
+   détection proactive (décodage `exp` avant chaque requête
+   authentifiée, marge 60s) et filet réactif (retry une seule fois sur
+   401), dédup des refreshs concurrents (une seule requête de refresh en
+   vol, les appels simultanés attendent la même promesse), échec de
+   refresh → déconnexion propre (`Navbar.tsx`, `setAuthToken(null)`).
+   Backend : `require_auth()` renvoie désormais un 401 distinct sur un
+   token **présent mais rejeté** (signature/expiration/issuer/azp
+   invalide), même sur une route de lecture ouverte — le cas « aucun
+   token fourni » reste inchangé, strictement anonyme. Test dédié
+   `backend/tests/test_auth_token_rejection_action1.py`. 2 itérations
+   (1re : implémentation des deux volets ; 2e : correctifs dédup des
+   refreshs concurrents + distinction réseau-transitoire/refresh-
+   invalide, suite à l'analyse critique de l'orchestrateur). 348 tests
+   backend passed, build frontend OK, testeur-global OK.
+
+1/1 action close, aucune abandonnée.
+
+`plan-mark8.md` n'existe pas encore à ce jour (2026-12-06) — pas de
+rollover `resume.md` pour l'instant ; la table récapitulative de
+`resume.md` reste celle de Mark 7 en l'état jusqu'à la création d'un
+nouveau plan.

@@ -20,7 +20,10 @@ export interface AuthInfo {
 
 const RBAC_ROLES = ['global-admin', 'tenant-admin', 'tenant-readonly'];
 
-function decodeJwtPayload(token: string): Record<string, unknown> | null {
+// Exportée (plan-mark7.md action 1) : réutilisée côté api.ts pour lire la
+// claim `exp` et décider proactivement d'un rafraîchissement de token, en
+// plus de l'usage RBAC ci-dessous.
+export function decodeJwtPayload(token: string): Record<string, unknown> | null {
   try {
     const base64Url = token.split('.')[1];
     if (!base64Url) return null;
