@@ -18,6 +18,6 @@
 
 | # | Action | Statut |
 |---|--------|--------|
-| 1 | Brancher le jeu de démo « gémologie » dans l'onglet Démo | 🔲 à faire |
+| 1 | Brancher le jeu de démo « gémologie » dans l'onglet Démo | ✅ fait |
 | 2 | Fonctionnalité « liste d'images externes par classe » | 🔲 à faire — démarche interactive à ouvrir |
 | 3 | Sidebar utilisable sur Diagramme + sélection multi-classes | 🔲 à faire — démarche interactive à ouvrir |

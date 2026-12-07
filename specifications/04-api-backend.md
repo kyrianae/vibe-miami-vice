@@ -1407,12 +1407,14 @@ démonstration à partir de `model/<meta_class>.objects.json`, fichier
 **séparé** du schéma (`model/<meta_class>.json`) : jamais une clé ajoutée
 à celui-ci (`model/schema.json` a `additionalProperties: false` à la
 racine, une clé additionnelle y casserait la validation JSON Schema de
-`/api/init`). Deux jeux fournis aujourd'hui : `model/demo_vin.objects.json`
-(classes `cepage`/`region`/`note`/`bouteille`) et `model/
+`/api/init`). Trois jeux fournis aujourd'hui : `model/demo_vin.objects.json`
+(classes `cepage`/`region`/`note`/`bouteille`), `model/
 demo_kafka.objects.json` (classes `vm`/`type_donnee`/`base_donnees`/
 `bus_kafka` — `reverse_proxy` volontairement omis, sa cible `cibles`
 référence la classe `application` d'un autre meta_class, `cmdb`, hors
-scope de cette action illustrative).
+scope de cette action illustrative), et `model/demo_gemologie.objects.json`
+(ajout 2026-12-07, `plan-mark11.md` action 1, classes `famille_pierre`/
+`pierre`, tenant `DemoGemologie`).
 
 - Réservé **strictement global-admin** (même garde que `/api/purge`/
   `/api/admin/sweep_orphan_files`) : `403` sinon.
@@ -1465,7 +1467,8 @@ scope de cette action illustrative).
   `{"meta_class": "demo_vin", "tenants": ["DemoVin"], "objects": [...]}`)
   — un seul tenant par fichier dans les jeux fournis aujourd'hui
   (`demo_vin.objects.json` → `DemoVin`, `demo_kafka.objects.json` →
-  `DemoKafka`), mais une liste pour rester cohérent avec le format déjà
+  `DemoKafka`, `demo_gemologie.objects.json` → `DemoGemologie`), mais une
+  liste pour rester cohérent avec le format déjà
   attendu par `_determine_object_tenants`/`_normalize_tenants_input`
   (`auth/rbac.py`). Si présente : **auto-enregistrée dans
   `app_config.known_tenants`** (`GET`/`PUT /api/config/known_tenants`,

@@ -1966,7 +1966,8 @@ Détail complet et suivi : `plan-mark8.md` action 1.
 Onglet « Démo » de `ConfigurationPage` (§6.3), filtré par
 `authInfo.isGlobalAdmin` comme les onglets Rôle/Token. Contenu : une carte
 « Données de démonstration » avec **un bouton par modèle de démo
-existant** (`demo_vin`, `demo_kafka` — pas un bouton générique « tout
+existant** (`demo_vin`, `demo_kafka`, `demo_gemologie` — ajout
+2026-12-07, `plan-mark11.md` action 1 — pas un bouton générique « tout
 seeder »), chacun appelant `apiSeedDemo(metaClass)` (`POST /api/admin/
 seed_demo/<meta_class>`, §4.17 de [04-api-backend.md](04-api-backend.md)).
 
@@ -1989,9 +1990,9 @@ toast.
 types.ts` (`SeedDemoResponse`/`SeedDemoError`), `frontend/src/pages/
 ConfigurationPage.tsx` (onglet « Démo », état `seedDemoResults`, handler
 `handleSeedDemo`), `backend/routes/routes_admin.py` (`seed_demo`, §4.17),
-`model/demo_vin.objects.json`/`model/demo_kafka.objects.json` (nouveaux,
-jeux de données de démo — séparés du schéma `model/<meta_class>.json`,
-jamais chargés par `/api/init`).
+`model/demo_vin.objects.json`/`model/demo_kafka.objects.json`/
+`model/demo_gemologie.objects.json` (jeux de données de démo — séparés
+du schéma `model/<meta_class>.json`, jamais chargés par `/api/init`).
 
 ## 6.27 Sélecteur de tenant de travail (`components/Navbar.tsx`/`App.tsx`/`api.ts`, ajout 2026-12-07, `plan-mark10.md` action 1)
 

@@ -43,7 +43,7 @@
   `demo_gemologie.json` (schéma valide confirmé en préparation) sans
   casser le chargement des deux autres modèles de démo.
 - **Fichiers** : `frontend/src/pages/ConfigurationPage.tsx`.
-- **Statut** : 🔲 à faire.
+- **Statut** : ✅ fait — ConfigurationPage.tsx étendu (demo_gemologie), specs 04/05 synchronisées, testeur/pessimiste/candide/testeur-global OK, 1 itération, validé 2026-12-07.
 
 ## 2. Fonctionnalité « liste d'images externes par classe »
 
@@ -60,34 +60,56 @@
   à une classe ou à une classe parente — `model/demo_gemologie.images.json`
   existe comme donnée de préparation mais n'est lu par aucun code
   (ni `/api/init`, ni aucune route, ni aucun composant frontend).
-- **Correctif** : **démarche interactive à mener avant conception** —
-  plusieurs choix structurants ne sont pas tranchés et ne doivent pas
-  être décidés seuls par le worker :
-  - Où vit la définition des images : une clé du schéma de classe
-    (`model/<meta_class>.json`, à l'instar de `displayname`/`layers`),
-    une table dédiée en base (cohérent avec le garde-fou
-    "configuration séparée des objets, jamais par nom" tranché en
-    Mark6 action 4), ou un attribut d'objet de type nouveau
-    (`type: "image-url"`, liste) ?
-  - Associable à la classe elle-même (toutes les instances partagent la
-    même liste) et/ou à un attribut de valeur d'objet (image propre à
-    CET objet) ? La demande mentionne « par classe ou classe parente »
-    — pas par objet individuel.
-  - Affichage : où dans l'UI (fiche objet en modale, vue carte,
-    Navigation) ?
-  - Contrainte de sécurité : une URL externe affichée doit être
-    joignable depuis le navigateur client (pas de proxy backend
-    obligatoire) — valider qu'aucune donnée sensible ne transite par
-    l'URL elle-même (pas de token dans l'URL), et décider si une
-    liste blanche de domaines est nécessaire (le projet a déjà un
-    précédent de validation stricte d'entrée utilisateur, cf.
-    `is_valid_tenant_name()` en Mark10).
-- **Effort** : indéterminé avant les décisions ci-dessus — prévoir une
-  conception (orchestrateur + utilisateur) avant tout dispatch worker.
-- **Fichiers** : à déterminer (potentiellement `model/schema.json`,
-  nouvelle route backend, `NavigationPage.tsx`/modale objet).
-- **Statut** : 🔲 à faire — démarche interactive à ouvrir avant
-  conception.
+- **Correctif (tranché en démarche interactive, 2026-12-07)** :
+  nouveau type d'attribut `"image-url-list"` dans `model/schema.json`
+  (enum `attributes[].type`), au même rang que les types existants
+  `string`/`select`/`csv`/`image` (ce dernier déjà pris : pointeur vers
+  un fichier **uploadé** en `FileStorage` — sémantique différente, pas
+  réutilisable pour une URL externe, d'où le nom distinct). Décisions :
+  - **Stockage** : pas de nouvelle table, pas de clé hors schéma — même
+    mécanisme que les attributs scalaires existants
+    (`attribute`/`attribute_value.value_string`). Plusieurs URLs dans un
+    seul attribut en réutilisant le champ `separator` déjà prévu par le
+    schéma (aujourd'hui réservé à `csv`) : défaut `"\n"` si absent (pas
+    `","`, une URL peut légitimement contenir une virgule), valeur
+    stockée = URLs jointes par ce séparateur, éclatées côté lecture.
+  - **Portée** : attribut de classe comme n'importe quel autre — défini
+    une fois dans `model/<meta_class>.json`, porté par chaque objet de
+    cette classe (ou d'une classe héritant du même attribut). Couvre
+    « par classe ou classe parente » : la définition vit au niveau
+    classe, la valeur réelle par objet (un objet peut avoir sa propre
+    liste, ou laisser vide). Pas de liste partagée hors objet — cohérent
+    avec le garde-fou config/objets (Mark6 action 4) : une liste
+    "globale par classe" aurait nécessité une référence par nom, ce
+    qu'on évite justement.
+  - **Le type EST le flag** : pas de booléen séparé à côté — la seule
+    présence de `type: "image-url-list"` sur un attribut suffit à
+    déclencher le rendu galerie (même convention que `layer_map`/
+    `cascade`, "sans objet pour les autres types").
+  - **Affichage** : dans tous les cas dans la modale fiche objet
+    (`NavigationPage.tsx`), quelle que soit la vue d'origine
+    (tableau ou carte) — galerie de vignettes, une par URL, lien externe
+    au clic. Pas d'affichage directement sur la carte/le tableau (hors
+    scope, non demandé).
+  - **Validation** : chaque URL doit commencer par `http://` ou
+    `https://` (sanity minimale, pas de résolution/fetch serveur —
+    aucun risque SSRF puisque le navigateur client charge l'image
+    directement, jamais le backend). Pas de liste blanche de domaines
+    pour l'instant (non demandé, pas de donnée sensible dans l'URL
+    elle-même à ce stade) — à revoir si un futur usage l'exige.
+- **Effort** : moyen — nouveau type d'attribut traversant schéma +
+  validation backend (`routes_write.py`, même famille que le traitement
+  `csv`) + rendu frontend (modale objet, `NavigationPage.tsx`) + mise à
+  jour de `model/demo_gemologie.json` pour exposer un attribut
+  `photos` de ce type sur `pierre` (consommant enfin
+  `model/demo_gemologie.images.json`, qui devient alors la source du
+  seed de données plutôt qu'un fichier mort).
+- **Fichiers** : `model/schema.json`, `model/demo_gemologie.json`,
+  `model/demo_gemologie.objects.json` (ajout des valeurs `photos` par
+  pierre, dérivées de `.images.json`), `backend/routes/routes_write.py`
+  (validation du nouveau type), `frontend/src/pages/NavigationPage.tsx`
+  (rendu galerie dans la modale).
+- **Statut** : 🔄 en cours — dispatché 2026-12-07, implémentation en cours.
 
 ## 3. Sidebar utilisable sur la page Diagramme + sélection multi-classes
 

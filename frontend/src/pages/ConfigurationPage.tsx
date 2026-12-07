@@ -2037,7 +2037,7 @@ export default function ConfigurationPage({ selectedMetaClass, authInfo, onSelec
                     global-admin uniquement, même traitement que les onglets Rôle/
                     Token ci-dessus. Un bouton par modèle de démo existant (pas de
                     bouton générique "tout seeder") : réutilise les schémas déjà
-                    présents (demo_vin/demo_kafka), qui doivent être chargés au
+                    présents (demo_vin/demo_kafka/demo_gemologie), qui doivent être chargés au
                     préalable (onglet Modèle ou apiInit) - cette action ne le fait
                     jamais elle-même, voir routes_admin.py seed_demo. */}
                   <div className="card">
@@ -2047,7 +2047,7 @@ export default function ConfigurationPage({ selectedMetaClass, authInfo, onSelec
                       Idempotent : un second clic ne recrée jamais de doublon, seuls les objets manquants sont ajoutés.
                     </p>
 
-                    {(['demo_vin', 'demo_kafka'] as const).map((metaClass) => {
+                    {(['demo_vin', 'demo_kafka', 'demo_gemologie'] as const).map((metaClass) => {
                       const result = seedDemoResults[metaClass];
                       return (
                         <div key={metaClass} style={{ border: '1px solid var(--color-border)', borderRadius: 6, padding: 10, marginBottom: 10 }}>
