@@ -128,4 +128,8 @@
   la vue tableau, aucune nouvelle logique d'édition à construire.
 - **Effort** : faible — une ligne de JSX, réutilise l'existant tel quel.
 - **Fichiers** : `frontend/src/pages/NavigationPage.tsx`.
-- **Statut** : ✅ conçu, prêt à implémenter — plus de point ouvert.
+- **Statut** : ✅ fait — implémentation : `onDoubleClick` ajouté sur
+  `.card-view-card` dans `NavigationPage.tsx`, spec
+  `specifications/05-frontend.md` synchronisée, validé par testeur
+  (ciblé 6/6 PASS) + testeur-global (build frontend OK, 352/352 tests
+  backend OK, aucune régression).

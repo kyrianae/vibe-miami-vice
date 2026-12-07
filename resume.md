@@ -26,4 +26,4 @@
 | # | Action | Statut |
 |---|--------|--------|
 | 1 | Sélecteur de tenant de travail (Navbar) + tenants de démo | ✅ conçu, prêt à implémenter |
-| 2 | Vue carte (Navigation) : ouverture modale objet au double-clic, comme en tableau | ✅ conçu, prêt à implémenter |
+| 2 | Vue carte (Navigation) : ouverture modale objet au double-clic, comme en tableau | ✅ fait |

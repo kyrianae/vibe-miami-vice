@@ -283,9 +283,14 @@ dépliables par groupe.
   dédié). Affiche les attributs de l'objet (`ObjectDetail.attributes`,
   name/value), `isFieldVisible`/`objectDetailToValues` appliqués comme en
   vue tableau (`visible_if`, §6.16) — rendu volontairement plat (pas de
-  sous-groupement visuel par `domain`). **Lecture seule** : aucune édition
-  possible en carte (ni inline ni modale), comportement hérité à l'identique
-  de l'ex-page Affichage. **Filtre par domaine visible en carte**
+  sous-groupement visuel par `domain`). **Lecture seule sauf ouverture de la
+  modale d'édition** : aucune édition inline en carte (pas de champ modifiable
+  directement sur `.card-view-card`, comportement hérité à l'identique de
+  l'ex-page Affichage), mais **double-clic sur la carte** (`onDoubleClick`,
+  `plan-mark10.md` action 2) ouvre la même modale d'édition que le
+  double-clic sur une ligne de la vue tableau (`handleEditObject`, `readOnly`
+  respecté) — cohérence d'interaction entre les deux vues. **Filtre par
+  domaine visible en carte**
   (`card_visible_domains`, `plan-mark5.md` action 2) : après le filtre
   `isFieldVisible`, un second filtre — uniquement en vue carte, jamais en
   vue tableau ni dans le formulaire de création/édition — masque un

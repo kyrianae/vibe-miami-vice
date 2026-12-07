@@ -2455,7 +2455,7 @@ export default function NavigationPage({ selectedMetaClass, selectedClass, readO
             {cardObjects.map((o) => {
               const rowValues = objectDetailToValues(o);
               return (
-                <div className="card-view-card" key={o.id}>
+                <div className="card-view-card" key={o.id} onDoubleClick={() => { if (!readOnly) handleEditObject(o); }}>
                   <h4>
                     <span className="badge badge-class">{o.class}</span>
                     <span style={{ marginLeft: 6, fontSize: 11, color: 'var(--color-text-muted)' }}>#{o.id}</span>
