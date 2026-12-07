@@ -1291,3 +1291,53 @@
 > **Tableau récapitulatif** : voir [`resume.md`](resume.md) à la racine
 > du dépôt — **désormais basculé sur Mark 5** (Mark 4 clos le
 > 2026-12-01, voir sa section "## Clôture de Mark 4").
+
+## Clôture de Mark 5
+
+Les 19 actions de `plan-mark5.md` sont closes, aucune abandonnée.
+Clôture formellement différée sur demande explicite de l'utilisateur
+(« on fermera mark 5 ») pendant plusieurs cycles (Mark 6 à 10 ont
+tourné entre-temps) — déclenchée le 2026-12-07.
+
+1. **Page « Affichage » : vue tableau/carte** — ✅ fait à l'origine,
+   **page retirée depuis** (`plan-mark6.md` action 8, fusionnée dans
+   Navigation) — pas une suppression silencieuse, le mode table/carte
+   lui-même a survécu, déplacé dans `NavigationPage.tsx`.
+2. **Configuration : groupements (domain) visibles dans les cartes** —
+   ✅ fait, `card_visible_domains` toujours actif (porté par la vue
+   carte de Navigation après la fusion ci-dessus).
+3. **Sidebar dynamique (scope Affichage)** — ✅ fait à l'origine,
+   **composant retiré depuis** (même action 8 de Mark 6 — sidebar à
+   facettes jugée redondante avec l'arbre de Navigation).
+4. **Mini-graphe incrémental par objet** — ✅ fait, `ObjectGraphExplorer.tsx`
+   toujours actif dans Diagramme.
+5. **Observabilité applicative : logs (Loki) + tracing (Tempo)** — ✅
+   fait, étendu depuis (tracing bout-en-bout élargi, `plan-mark6.md`
+   action 6 ; requester gateway, action 5).
+6. **ConfigurationPage.tsx : restructuration en onglets** — ✅ fait,
+   `Tabs.tsx` toujours la base de Configuration (onglets Démo et futurs
+   ajouts en ont profité depuis).
+7. **Page « Overview »** — ✅ fait, toujours active (RBAC et gating
+   revus depuis par `plan-mark8.md` action 1).
+8. **Investigation auto-expand NavigationPage.tsx** — ✅ fait.
+9. **Sidebar actuelle : layers en haut, comptages, unification** — ✅
+   fait, base réutilisée par le filtrage par tenant de `plan-mark10.md`.
+10. **Diagramme : agrégation des feuilles** — ✅ fait.
+11. **Configuration : onglet « Général »** — ✅ fait.
+12. **Liste de tenants + sélecteur tenant global-admin** — ✅ fait (le
+    registre `known_tenants` ; le véritable sélecteur de tenant de
+    travail filtrant l'affichage n'existait pas encore à l'époque,
+    construit séparément par `plan-mark10.md` action 1).
+13. **Configuration Modèle : bouton création meta-classe** — ✅ fait.
+14. **Onglet Token : création via modale** — ✅ fait.
+15. **Onglet Ingestion : création/édition via modale** — ✅ fait.
+16. **Sidebar : chips Layers** — ✅ fait.
+17. **Extraction stack monitoring** — ✅ fait.
+18. **OTel Collector + métriques natives Claude Code** — ✅ fait.
+19. **Consolider le compose monitoring** — ✅ fait.
+
+**Rien d'abandonné** — les deux actions marquées "retirées depuis"
+(1 et 3) ont été remplacées par une version jugée meilleure (fusion
+dans Navigation), pas supprimées sans suite ; documenté à l'époque dans
+`plan-mark6.md` action 8, rappelé ici pour la traçabilité historique de
+ce plan.
