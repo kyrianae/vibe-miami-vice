@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback, useRef, useMemo, type MouseEvent } from 'react';
 import { apiReadObjects, apiReadObject, apiWriteObject, apiWriteObjectCreateMultipart, apiWriteAttribute, apiDeleteObject, apiReadClasses, apiWriteObjectFile, apiReadObjectFileBlob, apiListLogos, apiSetObjectFileReference, apiSuggest, apiRevealSecret, apiGetKnownTenants } from '../api';
-import type { ObjectSummary, ObjectDetail, ClassInfo, AttributeDefinition, LogoEntry } from '../types';
+import type { ObjectSummary, ObjectDetail, ClassInfo, AttributeDefinition, LogoEntry, ViewMode, CardsPerRow } from '../types';
 import { isFieldVisible, objectDetailToValues } from '../types';
 import type { AuthInfo } from '../auth';
 
@@ -548,6 +548,18 @@ interface NavigationPageProps {
   // action de lecture, pas une édition).
   selectedObjectId: number | null;
   onSelectObject: (id: number) => void;
+  // Vue tableau/carte + cartes par ligne (plan-mark6.md action 8, remonté en
+  // état global d'App.tsx par plan-mark10.md action 1 point D - groupe
+  // "Affichage" de la Navbar) : NavigationPage ne fait plus que LIRE ces
+  // valeurs, App.tsx en reste seul propriétaire/persisteur.
+  viewMode: ViewMode;
+  cardsPerRow: CardsPerRow;
+  // Tenant de travail (plan-mark10.md action 1, correctif post-revue) : null
+  // = "Tous" (inchangé). Non consommé directement pour narrower ici (déjà
+  // fait côté backend via api.ts fetchJsonTenantScoped) - sert uniquement de
+  // dépendance pour forcer un refetch immédiat de loadObjects sur changement
+  // de tenant de travail, sans attendre un unmount/remount de page.
+  workingTenant: string | null;
 }
 
 // Classe visible pour le filtre layer actif (plan-mark3.md action 14,
@@ -593,29 +605,16 @@ function getObjectEffectiveLayers(
 // plan-mark6.md action 8, section 8 - consolidation de deux pages en une
 // seule) : réservée à la classe actuellement sélectionnée (`selectedClass`)
 // — Navigation reste mono-classe pour ce mode, pas de sélection
-// multi-classe simultanée (tranché explicitement). Table/carte et cartes
-// par ligne persistés en localStorage (clés propres à Navigation).
-type ViewMode = 'table' | 'card';
-type CardsPerRow = 2 | 3 | 4 | 6;
-
-const VIEW_STORAGE_KEY = 'miami-vice-navigation-view';
-const CARDS_PER_ROW_STORAGE_KEY = 'miami-vice-navigation-cards-per-row';
+// multi-classe simultanée (tranché explicitement). `viewMode`/`cardsPerRow`
+// remontés en état global d'App.tsx (plan-mark10.md action 1, point D),
+// voir import de `../types` ci-dessus - NavigationPage ne possède plus ni
+// l'état ni la persistance localStorage de ces deux réglages.
 
 // Garde-fou volume vue carte (plan-mark6.md action 8, correctif) : plafond
 // repris de l'ex-page Affichage, appliqué uniquement au rendu carte (la vue
 // tableau n'a pas cette limite). Navigation est mono-classe donc pas besoin
 // de répartition équitable entre classes (distributeFairly) ici.
 const MAX_OBJECTS = 300;
-
-function loadView(): ViewMode {
-  const raw = localStorage.getItem(VIEW_STORAGE_KEY);
-  return raw === 'card' ? 'card' : 'table';
-}
-
-function loadCardsPerRow(): CardsPerRow {
-  const raw = Number(localStorage.getItem(CARDS_PER_ROW_STORAGE_KEY));
-  return raw === 2 || raw === 3 || raw === 4 || raw === 6 ? raw : 3;
-}
 
 // Formatage d'une valeur d'attribut en vue carte (plan-mark6.md action 8) :
 // pas d'aperçu interactif fichier/secret en carte (lecture seule), juste un
@@ -644,7 +643,7 @@ interface JointEdit {
   selected: number[];
 }
 
-export default function NavigationPage({ selectedMetaClass, selectedClass, readOnly, authInfo, selectedLayers, selectedObjectId, onSelectObject }: NavigationPageProps) {
+export default function NavigationPage({ selectedMetaClass, selectedClass, readOnly, authInfo, selectedLayers, selectedObjectId, onSelectObject, viewMode, cardsPerRow, workingTenant }: NavigationPageProps) {
   const [objects, setObjects] = useState<ObjectSummary[]>([]);
   const [detailCache, setDetailCache] = useState<Record<number, ObjectDetail>>({});
   const [loadingIds, setLoadingIds] = useState<Set<number>>(new Set());
@@ -661,11 +660,6 @@ export default function NavigationPage({ selectedMetaClass, selectedClass, readO
   // groupe (groupFilters) déjà existant - jamais de nouvel appel réseau, pas
   // de mode cross-classe de secours (remplace RecherchePage.tsx, retirée).
   const [searchText, setSearchText] = useState('');
-  // Vue tableau/carte (plan-mark6.md action 8) : persistée en localStorage,
-  // réservée au contexte mono-classe (voir rendu ci-dessous, gaté sur
-  // `selectedClass`).
-  const [view, setView] = useState<ViewMode>(() => loadView());
-  const [cardsPerRow, setCardsPerRow] = useState<CardsPerRow>(() => loadCardsPerRow());
   const [showCreate, setShowCreate] = useState(false);
   const [editingObjectId, setEditingObjectId] = useState<number | null>(null);
   const [classes, setClasses] = useState<ClassInfo[]>([]);
@@ -735,22 +729,19 @@ export default function NavigationPage({ selectedMetaClass, selectedClass, readO
     context: 'modal' | 'jointEdit'; // dans quelle modale
   } | null>(null);
 
+  // Dépend de workingTenant (plan-mark10.md action 1, correctif post-revue) :
+  // apiReadObjects() est tenant-scopé côté backend, mais sans cette
+  // dépendance la grille restait figée sur l'ancien périmètre tant que la
+  // page n'était pas démontée/remontée (changement de tenant de travail
+  // depuis la Navbar sans navigation entre pages).
   const loadObjects = useCallback(() => {
     apiReadObjects().then(setObjects).catch(() => {});
-  }, []);
+  }, [workingTenant]);
 
   useEffect(() => {
     loadObjects();
     apiReadClasses().then(setClasses).catch(() => {});
   }, [loadObjects]);
-
-  useEffect(() => {
-    localStorage.setItem(VIEW_STORAGE_KEY, view);
-  }, [view]);
-
-  useEffect(() => {
-    localStorage.setItem(CARDS_PER_ROW_STORAGE_KEY, String(cardsPerRow));
-  }, [cardsPerRow]);
 
   // Registre des tenants connus (plan-mark5.md action 12) : gating strict
   // sur isGlobalAdmin, cohérent avec le registre strictement global-admin
@@ -1598,30 +1589,6 @@ export default function NavigationPage({ selectedMetaClass, selectedClass, readO
           />
         </div>
 
-        {/* Vue tableau/carte (plan-mark6.md action 8) : réservée à la classe
-            actuellement sélectionnée - Navigation reste mono-classe pour ce
-            mode, pas de sélection multi-classe simultanée (tranché
-            explicitement, cf. plan-mark6.md). */}
-        {selectedClass && (
-          <div className="card-view-toolbar">
-            <div className="btn-group" style={{ margin: 0 }}>
-              <button className={`btn ${view === 'table' ? 'btn-primary' : 'btn-secondary'}`} onClick={() => setView('table')}>
-                Vue tableau
-              </button>
-              <button className={`btn ${view === 'card' ? 'btn-primary' : 'btn-secondary'}`} onClick={() => setView('card')}>
-                Vue carte
-              </button>
-            </div>
-            {view === 'card' && (
-              <div className="form-group" style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
-                <label style={{ margin: 0 }}>Cartes par ligne</label>
-                <select value={cardsPerRow} onChange={(e) => setCardsPerRow(Number(e.target.value) as CardsPerRow)} style={{ width: 'auto' }}>
-                  {[2, 3, 4, 6].map((n) => <option key={n} value={n}>{n}</option>)}
-                </select>
-              </div>
-            )}
-          </div>
-        )}
       </div>
 
       {/* Modal création / édition */}
@@ -2081,7 +2048,7 @@ export default function NavigationPage({ selectedMetaClass, selectedClass, readO
       {/* Tableaux groupés par classe (vue tableau, défaut - ou vue carte non
           disponible car pas de classe mono-sélectionnée, cf. toolbar
           ci-dessus) */}
-      {(view === 'table' || !selectedClass) && Object.entries(grouped).map(([groupKey, group]) => {
+      {(viewMode === 'table' || !selectedClass) && Object.entries(grouped).map(([groupKey, group]) => {
         const classDef = getClassDef(group.meta_class, group.class);
         const attrDefs = classDef ? classDef.attributes : [];
         const attrNames = attrDefs.map((a) => a.name);
@@ -2413,7 +2380,7 @@ export default function NavigationPage({ selectedMetaClass, selectedClass, readO
           classe actuellement sélectionnée - réutilise `filtered`/
           `detailCache` déjà chargés pour la vue tableau ci-dessus, pas de
           fetch dédié. */}
-      {view === 'card' && selectedClass && selectedMetaClass && (() => {
+      {viewMode === 'card' && selectedClass && selectedMetaClass && (() => {
         const classDef = getClassDef(selectedMetaClass, selectedClass);
         if (!classDef) return null;
         const rawClassObjects = filtered.filter((o) => o.class === selectedClass);

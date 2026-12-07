@@ -233,6 +233,103 @@ body {
   color: var(--color-text);
 }
 
+/* Sélecteur de tenant de travail (plan-mark10.md action 1) : même style que
+   .theme-select, marge à droite pour le séparer du toggle RO/RW suivant. */
+.tenant-select {
+  background: rgba(255,255,255,0.1);
+  color: var(--color-text);
+  border: 1px solid rgba(255,255,255,0.2);
+  border-radius: 4px;
+  padding: 4px 8px;
+  font-size: 12px;
+  cursor: pointer;
+  outline: none;
+  margin-right: 8px;
+}
+
+.tenant-select option {
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+
+/* Séparateur léger entre les groupes RO/RW, Tenant de travail, Affichage
+   (plan-mark10.md action 1, point D). */
+.navbar-separator {
+  width: 1px;
+  align-self: stretch;
+  margin: 10px 4px;
+  background: rgba(255, 255, 255, 0.15);
+}
+
+/* Groupe générique de la Navbar (point D, "Affichage") - grisé (jamais
+   masqué) via .disabled : opacité réduite + interactions coupées. */
+.navbar-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.navbar-group.disabled {
+  opacity: 0.4;
+  pointer-events: none;
+}
+
+/* Toggle RO/RW réellement non-cliquable (pas juste grisé) quand le contexte
+   ne donne aucun droit d'écriture réel (plan-mark10.md action 1, point B). */
+.rw-switch.disabled {
+  opacity: 0.4;
+  pointer-events: none;
+  cursor: not-allowed;
+}
+
+/* Vue tableau/carte (point D), même esprit visuel que .rw-switch/.rw-label
+   ci-dessus mais 2 options textuelles plutôt qu'un simple booléen. */
+.view-mode-switch {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.view-mode-option {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+  color: var(--color-text-muted);
+  padding: 4px 8px;
+  border-radius: 4px;
+  transition: all 0.2s;
+}
+
+.view-mode-option.view-mode-active {
+  background: var(--color-accent);
+  color: white;
+}
+
+/* Cartes par ligne (point D) - même style que .tenant-select/.theme-select,
+   grisé nativement via :disabled quand la vue tableau est active. */
+.cards-per-row-select {
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--color-text);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 4px;
+  padding: 4px 8px;
+  font-size: 12px;
+  cursor: pointer;
+  outline: none;
+}
+
+.cards-per-row-select:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.cards-per-row-select option {
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+
 /* Layout */
 .layout {
   display: flex;

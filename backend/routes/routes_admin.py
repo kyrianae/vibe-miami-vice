@@ -9,7 +9,7 @@ from werkzeug.exceptions import HTTPException
 
 import app
 from files.file_storage import LocalFileStorage
-from auth.rbac import _check_existing_class_tenant_scope
+from auth.rbac import _check_existing_class_tenant_scope, is_valid_tenant_name
 from auth.permissions import _PERMISSION_ACTIONS, _PERMISSION_FIELDS, _PERMISSION_OPS
 from routes.routes_write import create_or_update_object
 
@@ -285,7 +285,13 @@ def set_known_tenants():
     strings non vides (après `.strip()`) - `400` au premier élément
     invalide, rejet de tout l'appel plutôt qu'un filtrage silencieux ;
     trim + dédoublonnage côté serveur (même pattern que
-    `set_default_layers` ci-dessus)."""
+    `set_default_layers` ci-dessus). Validation charset + rejet des noms
+    réservés (plan-mark10.md action 1, correctif post-revue - défense en
+    profondeur, `auth.rbac.is_valid_tenant_name`) : empêche d'enregistrer un
+    tenant dont le nom casserait l'interpolation PromQL de
+    `overview_object_counts_trend` ou collisionnerait avec un label système
+    (`_global_`/`_all_`) ou la sentinelle frontend "Défaut"
+    (`__default__`)."""
     ctx = app.get_auth_context()
     if not ctx.is_global_admin:
         abort(403, description="Réservé à global-admin")
@@ -305,6 +311,8 @@ def set_known_tenants():
         trimmed = item.strip()
         if not trimmed:
             abort(400, description=f"'value' doit être une liste de chaînes non vides : {raw_value!r}")
+        if not is_valid_tenant_name(trimmed):
+            abort(400, description=f"Nom de tenant invalide (charset ou nom réservé) : {trimmed!r}")
         if trimmed not in cleaned:
             cleaned.append(trimmed)
 
@@ -704,6 +712,13 @@ def seed_demo(meta_class):
     annuler les objets déjà créés/commités dans les itérations précédentes
     (commit objet par objet, pas une transaction unique pour tout le
     fichier).
+
+    Tenant(s) de démo (plan-mark10.md action 1) : clé racine "tenants"
+    optionnelle du fichier `.objects.json` (ex. `["DemoVin"]`) - si présente,
+    auto-enregistrée dans `known_tenants` (ajout des manquants seulement,
+    idempotent) AVANT la boucle de création, puis posée explicitement sur
+    CHAQUE objet créé via `body["tenants"]` (même tenant pour tous les
+    objets du fichier, pas de distinction par objet).
     """
     ctx = app.get_auth_context()
     if not ctx.is_global_admin:
@@ -720,6 +735,13 @@ def seed_demo(meta_class):
     with open(filepath) as f:
         dataset = json.load(f)
     objects = dataset.get("objects") or []
+    # Tenant(s) du fichier de démo (plan-mark10.md action 1) : clé
+    # "tenants" optionnelle au niveau racine du fichier (même format que
+    # "meta_class" ci-dessus), un seul tenant par fichier dans les jeux de
+    # données actuels (demo_vin/demo_kafka) mais une liste pour rester
+    # cohérent avec le format déjà attendu par `_determine_object_tenants`/
+    # `_normalize_tenants_input` (auth/rbac.py) côté écriture.
+    dataset_tenants = [str(t).strip() for t in (dataset.get("tenants") or []) if str(t).strip()]
 
     conn = app.get_db()
     with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
@@ -738,6 +760,25 @@ def seed_demo(meta_class):
         }), 200
 
     classes = defn["data"].get("classes", [])
+
+    # Auto-enregistrement dans known_tenants (plan-mark10.md action 1),
+    # AVANT la création des objets : le bouton Démo fait tout en un clic,
+    # pas d'étape manuelle préalable dans l'onglet Général. Idempotent
+    # (n'ajoute que les tenants manquants, ne touche pas au reste du
+    # registre) - même table/clé que GET/PUT /api/config/known_tenants.
+    if dataset_tenants:
+        with conn.cursor() as cur:
+            cur.execute("SELECT value FROM app_config WHERE key = 'known_tenants'")
+            known_row = cur.fetchone()
+        known_tenants = json.loads(known_row[0]) if known_row else []
+        missing_tenants = [t for t in dataset_tenants if t not in known_tenants]
+        if missing_tenants:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "UPDATE app_config SET value = %s WHERE key = 'known_tenants'",
+                    (json.dumps(known_tenants + missing_tenants),)
+                )
+            conn.commit()
 
     crees = 0
     deja_presents = 0
@@ -825,6 +866,8 @@ def seed_demo(meta_class):
             continue
 
         body = {"meta_class": meta_class, "class": class_name, "attributes": resolved_attributes}
+        if dataset_tenants:
+            body["tenants"] = dataset_tenants
         try:
             create_or_update_object(ctx, conn, body)
         except HTTPException as e:

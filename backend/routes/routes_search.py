@@ -3,7 +3,7 @@ from flask import Blueprint, jsonify, abort, request
 from rapidfuzz import process, fuzz
 
 import app
-from auth.rbac import _tenant_read_filter
+from auth.rbac import tenant_read_filter_narrowed
 
 # Recherche globale (plan-mark3.md action 21 ; specifications/07-roadmap.md
 # §10.18). Module dédié (plutôt qu'ajouté à routes_read.py) : requête
@@ -197,7 +197,14 @@ def search_objects():
 
     RBAC tenant identique à `_tenant_read_filter` (global-admin : aucun
     filtrage ; sinon overlap Postgres sur `object.tenants`, objets non
-    supprimés uniquement - `object.deleted_at IS NULL`).
+    supprimés uniquement - `object.deleted_at IS NULL`), plus narrowing
+    additionnel `?tenant=<nom>` (tenant de travail choisi côté Navbar,
+    plan-mark10.md action 1, `tenant_read_filter_narrowed`) : jamais un
+    élargissement, seulement une restriction optionnelle au-dessus du
+    plafond RBAC déjà en vigueur. Option "Défaut" du sélecteur (point A,
+    `?tenant=__default__`) : narrowing sur les objets hors-tenant
+    uniquement, `tenant_read_filter_narrowed` renvoie `[]`, déjà traité
+    nativement par la branche liste du SQL ci-dessous.
 
     Exclusion stricte et systématique du type `secret`, implémentée en
     ALLOW-LIST (voir docstring de `_load_secret_and_layers_index`) : un
@@ -257,7 +264,7 @@ def search_objects():
     safe_names, layers_index = _load_secret_and_layers_index(conn)
     safe_metas, safe_classes, safe_attr_names = _safe_attribute_arrays(safe_names)
 
-    tenants = _tenant_read_filter()
+    tenants = tenant_read_filter_narrowed()
     pattern = f"%{_ilike_escape(q)}%"
 
     sql = f"""

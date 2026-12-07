@@ -33,6 +33,18 @@ interface SidebarProps {
   // (seule page avec un graphe à filtrer).
   hiddenClasses: Set<string>;
   onHiddenClassesChange: (hidden: Set<string>) => void;
+  // Tenant de travail (plan-mark10.md action 1, point C) : null = "Tous",
+  // pas de narrowing supplémentaire (comportement pré-existant inchangé -
+  // l'arbre montre le catalogue complet, même si certaines entrées ont un
+  // compte à 0). Non-null ("Défaut" ou un tenant précis) : l'arbre se
+  // restreint aux meta-classes/classes/layers ayant RÉELLEMENT des objets
+  // dans ce périmètre (compte > 0 via `apiCountObjects`, déjà tenant-scopé
+  // côté backend - voir api.ts `fetchJsonTenantScoped`). Vérifié
+  // empiriquement : le comptage affiché se mettait déjà à jour tout seul
+  // (apiCountObjects centralisé au premier passage), mais les entrées à 0
+  // objet dans le périmètre restaient visibles dans l'arbre - ce prop
+  // ajoute le narrowing manquant.
+  workingTenant: string | null;
 }
 
 export default function Sidebar({
@@ -46,6 +58,7 @@ export default function Sidebar({
   onSelectedLayersChange,
   hiddenClasses,
   onHiddenClassesChange,
+  workingTenant,
 }: SidebarProps) {
   const [classes, setClasses] = useState<ClassInfo[]>([]);
   // Filtre texte (plan-mark3.md action 15, point 3c) : une seule case,
@@ -83,9 +96,15 @@ export default function Sidebar({
     apiGetDefaultLayers().then((r) => setDefaultLayers(r.value)).catch(() => {});
   }, []);
 
+  // Dépend de workingTenant (plan-mark10.md action 1, correctif post-revue) :
+  // apiCountObjects() est tenant-scopé côté backend (api.ts
+  // fetchJsonTenantScoped), mais sans ce changement de dépendance le refetch
+  // n'était déclenché qu'à un remount de page, jamais sur un simple
+  // changement de tenant de travail depuis la Navbar - le narrow
+  // tenantScopeActive ci-dessous s'appliquait alors sur des comptages figés.
   useEffect(() => {
     apiCountObjects().then(setObjectCounts).catch(() => {});
-  }, []);
+  }, [workingTenant]);
 
   // Map (meta_class, class) -> count, pour lookup rapide dans le rendu.
   const countByClass = new Map<string, number>();
@@ -145,9 +164,22 @@ export default function Sidebar({
       })
     : textFiltered;
 
+  // Narrow par tenant de travail (plan-mark10.md action 1, point C) :
+  // workingTenant non-null ("Défaut" ou un tenant précis) restreint l'arbre
+  // aux classes ayant au moins un objet dans ce périmètre (count > 0 via
+  // objectCounts, déjà tenant-scopé côté backend). "Tous" (null) : aucun
+  // narrowing supplémentaire, comportement pré-existant inchangé (catalogue
+  // complet, y compris les classes à 0 objet). Appliqué APRÈS
+  // layerNarrowActive/textFiltered (narrowing additionnel, jamais un
+  // remplacement des filtres existants).
+  const tenantScopeActive = workingTenant !== null;
+  const scopedTreeClasses = tenantScopeActive
+    ? treeClasses.filter((c) => getClassCount(c.meta_class, c.class) > 0)
+    : treeClasses;
+
   // Arbre par meta_class (existant).
   const groupedByMeta: Record<string, ClassInfo[]> = {};
-  for (const c of treeClasses) {
+  for (const c of scopedTreeClasses) {
     if (!groupedByMeta[c.meta_class]) groupedByMeta[c.meta_class] = [];
     groupedByMeta[c.meta_class].push(c);
   }
@@ -157,7 +189,7 @@ export default function Sidebar({
   // layer absentes de cette section. Avec narrow actif, seuls les groupes
   // layer sélectionnés sont construits.
   const groupedByLayer: Record<string, ClassInfo[]> = {};
-  for (const c of treeClasses) {
+  for (const c of scopedTreeClasses) {
     const layersForClass = (c.layers || []).map((l) => l.trim()).filter(Boolean);
     for (const l of layersForClass) {
       if (layerNarrowActive && !selectedLayers.has(l)) continue;
@@ -165,6 +197,15 @@ export default function Sidebar({
       groupedByLayer[l].push(c);
     }
   }
+
+  // Chips de layer (point C) : même narrowing tenant que l'arbre ci-dessus -
+  // un layer sans aucun objet dans le périmètre tenant sélectionné disparaît
+  // des chips, pas seulement de l'arbre "Par layer". "Tous" (null) : aucun
+  // changement, tous les layers connus restent proposés (y compris à 0
+  // objet, comportement pré-existant).
+  const visibleLayers = tenantScopeActive
+    ? availableLayers.filter((l) => (layerCountMap[l] || 0) > 0)
+    : availableLayers;
 
   const toggleLayer = (layer: string) => {
     const next = new Set(selectedLayers);
@@ -183,7 +224,7 @@ export default function Sidebar({
   };
 
   const selectAllLayers = () => {
-    onSelectedLayersChange(new Set(availableLayers));
+    onSelectedLayersChange(new Set(visibleLayers));
   };
 
   const toggleHiddenClass = (cls: string) => {
@@ -246,7 +287,7 @@ export default function Sidebar({
           comptage d'objets par layer affiché sur chaque chip. Le narrow par
           layer (layerNarrowActive) reste appliqué même masqué : seul
           l'affichage des chips est conditionné à treeMode === 'layer'. */}
-      {treeMode === 'layer' && availableLayers.length > 0 && (
+      {treeMode === 'layer' && visibleLayers.length > 0 && (
         <>
           <h3>Layers</h3>
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', padding: '0 16px 16px' }}>
@@ -258,7 +299,7 @@ export default function Sidebar({
             >
               Tous
             </span>
-            {availableLayers.map((layer) => (
+            {visibleLayers.map((layer) => (
               <span
                 key={layer}
                 onClick={() => toggleLayer(layer)}

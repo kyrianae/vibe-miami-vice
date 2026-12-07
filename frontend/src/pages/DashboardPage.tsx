@@ -18,6 +18,14 @@ import { isFieldVisible, objectDetailToValues } from '../types';
 
 interface DashboardPageProps {
   readOnly: boolean;
+  // Tenant de travail (plan-mark10.md action 1, correctif post-revue) : non
+  // consommé directement pour narrower ici (déjà fait côté backend via
+  // api.ts fetchJsonTenantScoped) - sert uniquement de dépendance pour
+  // forcer un refetch immédiat (dashboards/tabs + objets ciblés du tab actif)
+  // sur changement de tenant de travail, sans attendre un unmount/remount de
+  // page (même bug que NavigationPage.tsx/DiagramPage.tsx/Sidebar.tsx,
+  // également présent ici).
+  workingTenant: string | null;
 }
 
 interface TabFormState {
@@ -64,7 +72,7 @@ function formatCellValue(values: (string | number | { joint_id: number })[], att
     .join(', ');
 }
 
-export default function DashboardPage({ readOnly }: DashboardPageProps) {
+export default function DashboardPage({ readOnly, workingTenant }: DashboardPageProps) {
   const [dashboards, setDashboards] = useState<ObjectDetail[]>([]);
   const [tabs, setTabs] = useState<ObjectDetail[]>([]);
   const [selectedDashboardId, setSelectedDashboardId] = useState<number | null>(null);
@@ -123,12 +131,16 @@ export default function DashboardPage({ readOnly }: DashboardPageProps) {
     }
   };
 
+  // Dépend de workingTenant (plan-mark10.md action 1, correctif post-revue) :
+  // loadData() repose sur apiReadObjects(), tenant-scopé côté backend - sans
+  // cette dépendance le dashboard restait figé sur l'ancien périmètre tant
+  // que la page n'était pas démontée/remontée.
   useEffect(() => {
     mountedRef.current = true;
     loadData();
     return () => { mountedRef.current = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [workingTenant]);
 
   // Tabs du dashboard sélectionné : ceux dont l'attribut joint-1-1
   // `dashboard` pointe (joint_id) vers selectedDashboardId (même principe
@@ -220,7 +232,7 @@ export default function DashboardPage({ readOnly }: DashboardPageProps) {
       }
     })();
     return () => { cancelled = true; };
-  }, [selectedTabId, targetMetaClass, targetClass, filterAttribute, filterValue]);
+  }, [selectedTabId, targetMetaClass, targetClass, filterAttribute, filterValue, workingTenant]);
 
   const handleCreateDashboard = async () => {
     const name = newDashboardName.trim();

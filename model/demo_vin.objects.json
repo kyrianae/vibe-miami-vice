@@ -1,5 +1,6 @@
 {
     "meta_class": "demo_vin",
+    "tenants": ["DemoVin"],
     "objects": [
         {"class": "cepage", "attributes": {"nom": "Pinot Noir"}},
         {"class": "cepage", "attributes": {"nom": "Chardonnay"}},

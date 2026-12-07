@@ -1,5 +1,13 @@
 // Types pour le modèle de données
 
+// Vue tableau/carte + cartes par ligne (plan-mark6.md action 8 ; remonté en
+// état global d'App.tsx et déplacé vers le groupe "Affichage" de Navbar,
+// plan-mark10.md action 1 point D) - type partagé entre App.tsx,
+// Navbar.tsx et NavigationPage.tsx (seule page qui consomme ces valeurs
+// pour l'instant).
+export type ViewMode = 'table' | 'card';
+export type CardsPerRow = 2 | 3 | 4 | 6;
+
 export interface AttributeDefinition {
   domain: string;
   name: string;

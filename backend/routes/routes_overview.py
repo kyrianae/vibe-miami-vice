@@ -39,9 +39,24 @@ réservée strictement global-admin, 401 sans token (`_PROTECTED_EXACT_PATHS`,
 `backend/auth/auth.py`) PUIS 403 dans le handler lui-même si le token valide
 n'est pas global-admin (même pattern que
 `routes_admin.py:get_known_tenants`/`get_permission_rules`) - cette route
-réexpose en JSON le gauge Prometheus `miami_vice_object_count`, lui-même un
-agrégat GLOBAL tous tenants confondus des volumes d'objets par
-meta-classe/layer/domaine (voir `backend/scheduler.py` pour le détail).
+réexpose en JSON le gauge Prometheus `miami_vice_object_count`, qui porte
+désormais un label `tenant` (plan-mark10.md action 1 : revient sur le choix
+cross-tenant d'origine, à la demande explicite de l'utilisateur, informé
+avant de trancher). Par défaut ("Tous", aucun `?tenant=` fourni ou invalide)
+la route sélectionne DIRECTEMENT le label dédié `_all_`
+(`_ALL_TENANT_LABEL`, `backend/scheduler.py` ; `{tenant="_all_"}`) -
+correctif post-revue : un `sum by (dimension, key)` sur les séries
+par-tenant sommait à tort des labels volontairement en chevauchement (un
+objet à plusieurs tenants comptait une fois par tenant), d'où un double
+comptage dans cet agrégat "Tous" ; si `?tenant=<nom>` est fourni et VALIDE
+(voir `auth.rbac._requested_tenant_narrowing`/`is_valid_tenant_name` -
+charset restreint + rejet des noms réservés, toujours réservé global-admin
+strict, ce narrowing ne change rien à ce gating), la série est filtrée sur
+ce seul tenant (`{tenant="<nom>"}`). Option "Défaut" du sélecteur (point A,
+`?tenant=__default__`, `auth.rbac.DEFAULT_ONLY_TENANT_SCOPE`) : filtrée sur
+le label dédié aux objets hors-tenant (`_GLOBAL_TENANT_LABEL`,
+`backend/scheduler.py`), y compris pour global-admin (restriction
+volontaire supplémentaire, jamais un élargissement).
 """
 import os
 import time
@@ -50,6 +65,8 @@ import requests
 from flask import Blueprint, abort, jsonify, request
 
 import app
+from auth.rbac import _requested_tenant_narrowing, DEFAULT_ONLY_TENANT_SCOPE
+from scheduler import _ALL_TENANT_LABEL, _GLOBAL_TENANT_LABEL
 
 overview_bp = Blueprint("overview", __name__)
 
@@ -385,8 +402,9 @@ def overview_object_counts_trend():
     meta-classe, un layer, un domaine).
 
     Réservée global-admin strict (correction post-arbitrage, voir docstring
-    de module) : agrégat GLOBAL tous tenants confondus, jamais exposé à un
-    utilisateur applicatif non-admin via ce proxy."""
+    de module) : agrégat tous tenants confondus par défaut (ou filtré sur un
+    seul tenant via `?tenant=`), jamais exposé à un utilisateur applicatif
+    non-admin via ce proxy."""
     ctx = app.get_auth_context()
     if not ctx.is_global_admin:
         abort(403, description="Réservé à global-admin")
@@ -407,7 +425,27 @@ def overview_object_counts_trend():
     # points dupliqués entre 2 exports, jamais une perte d'information.
     step_seconds = max(300, (hours * 3600) // 720)
 
-    promql = f'miami_vice_object_count{{dimension="{dimension}"}}'
+    # Narrowing tenant (plan-mark10.md action 1) : `?tenant=` absent/invalide
+    # -> agrégat UNION "Tous", sélection DIRECTE du label dédié `_all_`
+    # (`_ALL_TENANT_LABEL`, `backend/scheduler.py`, correctif post-revue -
+    # double comptage) : PLUS de `sum by` sur les séries par-tenant, qui se
+    # chevauchent volontairement (un objet à N tenants compterait pour N) ;
+    # tenant précis valide -> filtré sur ce seul tenant, sans `sum by` (une
+    # seule série par clé, déjà le cas pour ce tenant précis) ; option
+    # "Défaut" (point A, `DEFAULT_ONLY_TENANT_SCOPE`) -> filtré sur le label
+    # dédié aux objets hors-tenant (`_GLOBAL_TENANT_LABEL`,
+    # `backend/scheduler.py`), même esprit que `tenant_read_filter_narrowed`
+    # ([] -> global uniquement) mais exprimé ici en PromQL plutôt qu'en SQL.
+    # `requested_tenant`, s'il est non-None/non-sentinelle, est déjà validé
+    # côté charset + non-réservé par `_requested_tenant_narrowing`
+    # (`auth.rbac.is_valid_tenant_name`) avant d'être interpolé ci-dessous.
+    requested_tenant = _requested_tenant_narrowing(ctx)
+    if requested_tenant is None:
+        promql = f'miami_vice_object_count{{dimension="{dimension}", tenant="{_ALL_TENANT_LABEL}"}}'
+    elif requested_tenant is DEFAULT_ONLY_TENANT_SCOPE:
+        promql = f'miami_vice_object_count{{dimension="{dimension}", tenant="{_GLOBAL_TENANT_LABEL}"}}'
+    else:
+        promql = f'miami_vice_object_count{{dimension="{dimension}", tenant="{requested_tenant}"}}'
     try:
         result = _requester_query("prometheus", {"query": promql, "start": start, "end": now, "step": step_seconds})
     except requests.RequestException as e:

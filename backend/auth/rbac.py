@@ -1,4 +1,7 @@
-from flask import abort, g
+import json
+import re
+
+from flask import abort, g, request
 
 # ---------------------
 # RBAC multi-tenant (action 11) — à partir des rôles realm_access.roles et de
@@ -88,6 +91,165 @@ def _tenant_read_filter():
     if ctx.is_global_admin:
         return None
     return ctx.tenants
+
+
+def _known_tenants_list():
+    """Lit `app_config.known_tenants` (même registre que `GET/PUT
+    /api/config/known_tenants`, `routes_admin.py`) - import local d'`app`
+    (pas en tête de module) pour éviter un cycle d'import : `app.py` importe
+    déjà `auth.rbac` avant de finir de se définir lui-même."""
+    import app
+    with app.get_db().cursor() as cur:
+        cur.execute("SELECT value FROM app_config WHERE key = 'known_tenants'")
+        row = cur.fetchone()
+    return json.loads(row[0]) if row else []
+
+
+# Valeur réservée du query param `?tenant=` pour l'option "Défaut" du
+# sélecteur de tenant de travail (Navbar, plan-mark10.md action 1, point A) :
+# narrowing sur les objets SANS tenant uniquement (globaux), par opposition à
+# "Tous" (pas de narrowing, None) et à un nom de tenant précis. Choisie
+# distincte des sentinelles déjà réservées pour "Tous" ("tous"/"all"/"*")
+# et de toute forme plausible de nom de tenant réel (préfixe "__" improbable
+# en pratique pour un nom de tenant métier) - même esprit que `_UNSET`
+# ci-dessus pour un sentinel non ambigu. Encodage choisi côté frontend
+# (`frontend/src/api.ts`, `WORKING_TENANT_DEFAULT_SENTINEL`) : DOIT rester
+# strictement identique à cette valeur.
+_DEFAULT_ONLY_TENANT_PARAM = "__default__"
+
+# Sentinelle de retour de `_requested_tenant_narrowing` pour l'option
+# "Défaut" ci-dessus - distincte de None (pas de narrowing) et d'une chaîne
+# (nom de tenant précis validé), sur le même principe que `_UNSET`.
+DEFAULT_ONLY_TENANT_SCOPE = object()
+
+# Charset restreint pour un nom de tenant (plan-mark10.md action 1,
+# correctif post-revue - défense en profondeur) : `requested_tenant` est
+# interpolé tel quel dans une requête PromQL en f-string
+# (`overview_object_counts_trend`, `backend/routes/routes_overview.py`) -
+# une valeur hors de ce charset (guillemet, accolade...) pourrait casser ou
+# altérer cette requête. Lettres/chiffres/`_`/`.`/`-` suffisent à tout nom de
+# tenant métier plausible ; toute autre valeur est traitée comme invalide,
+# même politique de rejet silencieux qu'un tenant simplement inconnu
+# ci-dessous.
+_TENANT_NAME_CHARSET_RE = re.compile(r"^[A-Za-z0-9_.-]+$")
+
+
+def _reserved_tenant_names():
+    """Noms de tenant réservés - jamais valides ni comme valeur demandée via
+    `?tenant=`, ni comme nom enregistrable dans `known_tenants`
+    (`set_known_tenants`, `routes_admin.py`) : les labels système du gauge
+    `miami_vice_object_count` (`_global_`/`_all_`, `backend/scheduler.py`) et
+    la sentinelle frontend "Défaut" (`_DEFAULT_ONLY_TENANT_PARAM`) - exclus
+    ici aussi comme nom de tenant CLASSIQUE pour éviter toute collision
+    sémantique future, même si la sentinelle "Défaut" est déjà interceptée
+    séparément en amont de cette fonction.
+
+    Import local de `scheduler` (pas en tête de module) : évite un cycle
+    d'import - `scheduler.py` importe déjà `_tenants_db_to_list` depuis ce
+    module (`auth.rbac`) à son propre niveau module, avant de définir ses
+    constantes `_GLOBAL_TENANT_LABEL`/`_ALL_TENANT_LABEL` ; un import de
+    `scheduler` en tête de `auth/rbac.py` échouerait donc au premier import
+    de `scheduler.py` (module encore partiellement initialisé)."""
+    from scheduler import _ALL_TENANT_LABEL, _GLOBAL_TENANT_LABEL
+    return {_GLOBAL_TENANT_LABEL, _ALL_TENANT_LABEL, _DEFAULT_ONLY_TENANT_PARAM}
+
+
+def is_valid_tenant_name(name):
+    """Validation centralisée (plan-mark10.md action 1, correctif
+    post-revue) : charset restreint (`_TENANT_NAME_CHARSET_RE`) + rejet des
+    noms réservés (`_reserved_tenant_names`). Utilisée à la fois en LECTURE
+    (`_requested_tenant_narrowing` ci-dessous, narrowing `?tenant=`) et en
+    ÉCRITURE (`set_known_tenants`, `routes_admin.py`) - protège toutes les
+    routes qui consomment le narrowing, pas seulement celles d'overview, et
+    empêche qu'un tenant portant un nom réservé soit même enregistrable."""
+    if not name:
+        return False
+    if not _TENANT_NAME_CHARSET_RE.match(name):
+        return False
+    if name in _reserved_tenant_names():
+        return False
+    return True
+
+
+def _requested_tenant_narrowing(ctx):
+    """Lit et valide le query param `?tenant=` de la requête HTTP courante
+    (plan-mark10.md action 1 : sélecteur de tenant de travail, Navbar).
+
+    Retourne :
+    - None si absent/vide/valeur "tous" (option "Tous" du sélecteur, aucun
+      narrowing - comportement actuel inchangé) ;
+    - `DEFAULT_ONLY_TENANT_SCOPE` si valeur réservée
+      `_DEFAULT_ONLY_TENANT_PARAM` (option "Défaut" du sélecteur, point A) :
+      narrowing sur les objets hors-tenant (globaux) UNIQUEMENT - exclut
+      même les tenants propres de l'appelant, y compris pour un
+      global-admin (c'est une restriction supplémentaire volontaire sur son
+      accès normalement sans filtre, jamais un élargissement, même esprit
+      que le reste de ce narrowing) ;
+    - le nom de tenant demandé si VALIDE pour cet appelant (option tenant
+      précis) :
+      - global-admin : doit figurer dans `known_tenants` (registre global) ;
+      - sinon : doit figurer dans `ctx.tenants` (périmètre déjà accordé par
+        le RBAC, jamais plus large).
+
+    Une valeur invalide (tenant inconnu, hors périmètre RBAC de l'appelant,
+    hors charset autorisé, ou coïncidant avec un nom réservé -
+    `is_valid_tenant_name`, correctif post-revue défense en profondeur) est
+    IGNORÉE SILENCIEUSEMENT, traitée comme absente - choix assumé
+    (alternative défendable : 403) : ce narrowing n'est qu'une restriction
+    optionnelle au-dessus du plafond RBAC déjà en vigueur, jamais une
+    élévation de droit ; un client qui bricole un tenant invalide ne gagne ni
+    ne perd rien par rapport à "Tous" côté sécurité, un 403 ici n'aurait fait
+    que casser l'affichage sans bénéfice de sécurité supplémentaire."""
+    tenant_param = (request.args.get("tenant") or "").strip()
+    if not tenant_param or tenant_param.lower() in ("tous", "all", "*"):
+        return None
+    if tenant_param == _DEFAULT_ONLY_TENANT_PARAM:
+        return DEFAULT_ONLY_TENANT_SCOPE
+    if not is_valid_tenant_name(tenant_param):
+        return None
+    if ctx.is_global_admin:
+        return tenant_param if tenant_param in _known_tenants_list() else None
+    return tenant_param if tenant_param in ctx.tenants else None
+
+
+def tenant_read_filter_narrowed():
+    """Combine `_tenant_read_filter()` (plafond RBAC existant) avec le
+    narrowing additionnel demandé par le client via `?tenant=`
+    (`_requested_tenant_narrowing`) - jamais une extension du plafond,
+    seulement une restriction optionnelle en plus. Même contrat de retour
+    que `_tenant_read_filter` : None = pas de filtrage, liste = overlap
+    Postgres sur cette liste.
+
+    Option "Défaut" (`DEFAULT_ONLY_TENANT_SCOPE`, point A) : retourne une
+    liste VIDE `[]`, jamais `None` - le SQL partagé de toutes les routes
+    concernées (`tenants IS NULL OR tenants = '' OR string_to_array(tenants,
+    ',') && %s::text[]`) traite déjà nativement une liste vide comme "aucun
+    overlap possible avec quoi que ce soit" (l'opérateur `&&` Postgres entre
+    un tableau et `'{}'::text[]` est toujours faux), donc seuls les objets
+    hors-tenant (`tenants IS NULL OR tenants = ''`) restent visibles - même
+    sémantique déjà exercée par le rôle fail-closed par défaut
+    (`get_auth_context`, `ctx.tenants = []`), ici obtenue volontairement pour
+    n'importe quel rôle (y compris global-admin). Aucune route à modifier
+    pour ce 3e état : elles consomment déjà ce contrat de retour (None /
+    liste) sans distinguer liste vide d'une autre liste.
+
+    Utilisée par les routes de lecture qui LISTENT/FILTRENT potentiellement
+    plusieurs objets d'un tenant (`/api/read/objects`, `/api/count/objects`,
+    `/api/suggest/...`, `/api/search`) - PAS par les routes à objet unique
+    par id (`get_object_by_id`, `get_object_related`,
+    `reveal_object_secret`), qui restent sur `_tenant_read_filter()` seul :
+    un objet précis identifié par son id est déjà filtré au plafond RBAC, le
+    narrowing par tenant de travail n'a pas de sens supplémentaire à lui
+    appliquer (il renverrait soit le même objet, soit 404 si l'id n'est pas
+    dans le tenant demandé - aucun gain, juste un risque de confusion)."""
+    ctx = get_auth_context()
+    base = _tenant_read_filter()
+    requested = _requested_tenant_narrowing(ctx)
+    if requested is None:
+        return base
+    if requested is DEFAULT_ONLY_TENANT_SCOPE:
+        return []
+    return [requested]
 
 
 def _normalize_tenants_input(value):

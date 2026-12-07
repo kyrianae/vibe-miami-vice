@@ -1093,12 +1093,21 @@ mais pas global-admin.
   d'administration qui recompose la liste entière (ajout/suppression d'un
   tenant) avant chaque appel. Corps `{"value": [...]}` ; `400` au premier
   élément invalide (rejet de tout l'appel) : chaque tenant doit être une
-  string non vide après `.strip()`. Valeur stockée et renvoyée **trimée et
-  dédoublonnée côté serveur** (même pattern que `set_default_layers`), pas
-  la liste brute reçue. Réponse `200` : `{"status":"ok","value": [...]}`
-  (liste nettoyée). Pas de création de tenant ailleurs dans l'app (pas de
-  création inline sur le formulaire objet) : ce PUT est le seul point
-  d'entrée pour déclarer un nouveau tenant.
+  string non vide après `.strip()`, et valide contre
+  `auth.rbac.is_valid_tenant_name` (ajout 2026-12-07, `plan-mark10.md`
+  action 1, correctif post-revue — défense en profondeur, §4.18 ci-dessous)
+  : charset restreint `^[A-Za-z0-9_.-]+$` (une valeur hors charset casserait
+  l'interpolation PromQL de `GET /api/overview/object_counts/trend`, §4.16)
+  et rejet des noms réservés (`_global_`/`_all_`/`__default__`, labels
+  système du gauge `miami_vice_object_count` + sentinelle frontend
+  « Défaut ») — même validation que celle appliquée en lecture au query
+  param `?tenant=` (`_requested_tenant_narrowing`). Valeur stockée et
+  renvoyée **trimée et dédoublonnée côté serveur** (même pattern que
+  `set_default_layers`), pas la liste brute reçue. Réponse `200` :
+  `{"status":"ok","value": [...]}` (liste nettoyée). Pas de création de
+  tenant ailleurs dans l'app (pas de création inline sur le formulaire
+  objet) : ce PUT est le seul point d'entrée pour déclarer un nouveau
+  tenant.
 
 ## 4.14 Tokens de service Keycloak + chiffrement dédié pour l'export de secret (ajout 2026-11-30, `plan-mark4.md` action 9)
 
@@ -1371,18 +1380,24 @@ seul worker synchrone (`backend/Dockerfile`).
   str, "count": int, "avg_ms": float, "max_ms": float, "p95_ms": float},
   ...]}` (triées par `avg_ms` décroissant). `502` si Tempo injoignable/en
   erreur.
-- **`GET /api/overview/object_counts/trend?dimension=&hours=`** —
+- **`GET /api/overview/object_counts/trend?dimension=&hours=&tenant=`** —
   **réservée global-admin strict** (voir en tête de section) : `401` sans
   token, `403` si le token valide n'est pas global-admin. Tendance
   historique Stats objets, range query PromQL sur le gauge
-  `miami_vice_object_count{dimension="<meta_class|layer|domain>"}`
-  (émis toutes les heures par `backend/scheduler.py`, voir
+  `miami_vice_object_count{dimension="<meta_class|layer|domain>", tenant=
+  "<...>"}` (émis toutes les heures par `backend/scheduler.py`, voir
   `02-architecture.md` §6ter). `dimension` requis (`400` si hors
   `meta_class|layer|domain`), `hours` défaut 24 plafonné 720 (30 jours).
-  Pas borné à 720 points max côté `step`. Réponse `200` : `{"dimension":
-  str, "hours": int, "series": [{"key": str, "points": [{"t": int,
-  "v": float}, ...]}, ...]}` (une série par valeur du label `key`, triées
-  par `key`). `502` si Prometheus injoignable/en erreur.
+  `?tenant=` optionnel (narrowing du sélecteur de tenant de travail, §4.18)
+  : absent/invalide → sélection directe du label dédié `_all_`
+  (`_ALL_TENANT_LABEL`, agrégat UNION correct, un objet multi-tenant compté
+  une seule fois — correctif post-revue, voir §4.18 pour le détail du
+  double comptage évité) ; tenant précis valide → filtré sur ce seul tenant
+  (`{tenant="<nom>"}`). Pas borné à 720 points max côté `step`. Réponse
+  `200` : `{"dimension": str, "hours": int, "series": [{"key": str,
+  "points": [{"t": int, "v": float}, ...]}, ...]}` (une série par valeur du
+  label `key`, triées par `key`). `502` si Prometheus injoignable/en
+  erreur.
 
 ## 4.17 Seed de données de démonstration (ajout 2026-12-06, `plan-mark9.md` action 1)
 
@@ -1445,3 +1460,125 @@ scope de cette action illustrative).
     annuler les objets déjà créés dans les itérations précédentes.
 - Réponse `200` : `{"meta_class": str, "crees": int, "deja_presents":
   int, "erreurs": [{"objet": str, "message": str}, ...]}`.
+- **Tenant(s) de démo** (ajout 2026-12-07, `plan-mark10.md` action 1) :
+  clé racine optionnelle `"tenants"` du fichier `.objects.json` (ex.
+  `{"meta_class": "demo_vin", "tenants": ["DemoVin"], "objects": [...]}`)
+  — un seul tenant par fichier dans les jeux fournis aujourd'hui
+  (`demo_vin.objects.json` → `DemoVin`, `demo_kafka.objects.json` →
+  `DemoKafka`), mais une liste pour rester cohérent avec le format déjà
+  attendu par `_determine_object_tenants`/`_normalize_tenants_input`
+  (`auth/rbac.py`). Si présente : **auto-enregistrée dans
+  `app_config.known_tenants`** (`GET`/`PUT /api/config/known_tenants`,
+  §4.13 ci-dessus — ajout des manquants
+  seulement, idempotent) **AVANT** la boucle de création (le bouton Démo
+  fait tout en un clic, pas d'étape manuelle préalable dans l'onglet
+  Général) ; puis posée explicitement comme `tenants` sur **chaque** objet
+  créé (`body["tenants"]`, résolu ensuite comme n'importe quelle création
+  global-admin avec tenant explicite via `create_or_update_object`) —
+  même tenant pour tous les objets du fichier, pas de distinction par
+  objet à l'intérieur d'un même fichier.
+
+## 4.18 Sélecteur de tenant de travail (Navbar) : narrowing `?tenant=` sur les routes de lecture (ajout 2026-12-07, `plan-mark10.md` action 1)
+
+> Backend pour le sélecteur de tenant de travail de `components/Navbar.tsx`
+> (§6.27 de [05-frontend.md](05-frontend.md)) — permet à un utilisateur
+> multi-tenant (ou global-admin) de se concentrer sur un seul tenant à la
+> fois, sans jamais pouvoir voir plus que ce que le RBAC lui accorde déjà.
+
+**`auth/rbac.py`** :
+- **`_requested_tenant_narrowing(ctx)`** — lit et valide le query param
+  `?tenant=<nom>` de la requête HTTP courante. Absent/vide/valeur
+  `"tous"`/`"all"`/`"*"` (option « Tous » du sélecteur) → `None` (pas de
+  narrowing, comportement inchangé). Valeur réservée `"__default__"`
+  (option « Défaut » du sélecteur, point A de l'itération 2 du
+  2026-12-07) → sentinelle `DEFAULT_ONLY_TENANT_SCOPE` (exportée, distincte
+  de `None` et d'un nom de tenant). Sinon : valide pour `ctx.is_global_
+  admin` si présent dans `app_config.known_tenants` (`_known_tenants_list()`,
+  nouvelle fonction utilitaire, import local d'`app` pour éviter un cycle
+  d'import) ; valide pour tout autre rôle si présent dans `ctx.tenants`.
+  **Validation charset + rejet des noms réservés** (ajout 2026-12-07,
+  correctif post-revue — défense en profondeur) :
+  **`is_valid_tenant_name(name)`**, utilitaire centralisé partagé avec
+  l'écriture (`set_known_tenants`, §4.13), rejette toute valeur hors
+  charset `^[A-Za-z0-9_.-]+$` (une valeur interpolée brute dans la requête
+  PromQL de §4.16 ne doit jamais pouvoir la casser/altérer via guillemets/
+  accolades) et toute valeur coïncidant avec un nom réservé (`_global_`,
+  `_all_`, `__default__` — labels système du gauge `miami_vice_object_count`
+  + sentinelle « Défaut », exclus comme nom de tenant CLASSIQUE pour éviter
+  toute collision sémantique future), appliquée **avant** la vérification
+  d'appartenance à `known_tenants`/`ctx.tenants` ci-dessus (défense en
+  profondeur même si une valeur hors charset s'était retrouvée
+  historiquement dans le registre). **Valeur invalide (inconnue, hors
+  charset, ou nom réservé) → ignorée silencieusement, traitée comme
+  absente** (choix assumé, alternative défendable un `403` non retenue : ce
+  narrowing n'est qu'une restriction optionnelle au-dessus du plafond RBAC
+  déjà en vigueur, jamais une élévation de droit — un `403` ici casserait
+  l'affichage sans bénéfice de sécurité supplémentaire).
+- **`tenant_read_filter_narrowed()`** — combine `_tenant_read_filter()`
+  (plafond RBAC existant, §4.2) avec `_requested_tenant_narrowing` :
+  **jamais une extension** du plafond, uniquement une restriction
+  optionnelle en plus (`ctx.tenants=["A","B"]` + `?tenant=A` → filtre sur
+  `["A"]` seul, jamais sur un tenant hors de `["A","B"]`, même bricolé côté
+  client). Option « Défaut » (`DEFAULT_ONLY_TENANT_SCOPE`) → retourne une
+  **liste vide `[]`**, jamais `None` : le SQL partagé de toutes les routes
+  concernées (`tenants IS NULL OR tenants = '' OR string_to_array(tenants,
+  ',') && %s::text[]`) traite déjà nativement une liste vide comme « aucun
+  overlap possible » (l'opérateur `&&` Postgres entre un tableau et
+  `'{}'::text[]` est toujours faux), donc seuls les objets hors-tenant
+  restent visibles — même sémantique déjà exercée par le rôle fail-closed
+  par défaut (`ctx.tenants = []`), ici obtenue volontairement pour
+  n'importe quel rôle, **y compris global-admin** (restriction
+  supplémentaire volontaire sur son accès normalement sans filtre, jamais
+  un élargissement — même esprit que le reste de ce narrowing). **Aucune
+  route à modifier** pour ce 3e état : `list_objects`/`count_objects`/
+  `suggest_attribute_values`/`search_objects` consomment déjà ce contrat de
+  retour (`None` / liste) sans distinguer liste vide d'une autre liste.
+  Utilisée par les routes qui **listent/filtrent potentiellement
+  plusieurs objets** d'un tenant : `GET /api/read/objects`, `GET /api/
+  count/objects`, `GET /api/suggest/...` (§4.9), `GET /api/search`
+  (§4.10) — **pas** par les routes à objet unique par id (`GET /api/read/
+  object/<id>`, `.../related`, `.../secret/<attribute>`), qui restent sur
+  `_tenant_read_filter()` seul : un objet précis identifié par son id est
+  déjà filtré au plafond RBAC, le narrowing par tenant de travail n'aurait
+  renvoyé que le même objet ou un `404`, aucun gain fonctionnel.
+- **`GET /api/overview/object_counts/trend`** (`routes_overview.py`, §4.16)
+  traite ce 3e état séparément (PromQL, pas SQL) : `requested_tenant is
+  DEFAULT_ONLY_TENANT_SCOPE` → filtre `{tenant="_global_"}` (label dédié
+  aux objets hors-tenant sur le gauge `miami_vice_object_count`,
+  `_GLOBAL_TENANT_LABEL`, `backend/scheduler.py`), sans `sum by` (une seule
+  série par clé, même traitement qu'un tenant précis). `requested_tenant
+  is None` (option « Tous ») → **correctif post-revue (2026-12-07) :**
+  filtre DIRECT sur le label dédié `_all_` (`_ALL_TENANT_LABEL`,
+  `backend/scheduler.py`) plutôt qu'un `sum by (dimension, key)` sur les
+  labels par-tenant — ces derniers se chevauchent volontairement (un objet
+  à plusieurs tenants porte chacun de ses labels), donc les sommer
+  double-comptait un objet multi-tenant dans cet agrégat « Tous ». `_all_`
+  est calculé séparément dans `scheduler._compute_object_counts()` : chaque
+  ligne SQL (`GROUP BY meta_class, class, tenants`, déjà une partition
+  exacte des objets par leur valeur de `tenants`) contribue **une seule
+  fois** à `_all_`, quel que soit son nombre de tenants — l'explosion en
+  labels par-tenant (boucle séparée, pour les séries filtrables par
+  `?tenant=<nom>`) reste, elle, volontairement en chevauchement.
+  Cardinalité du gauge désormais bornée par (nb tenants connus + 2) ×
+  dimension × clé (+1 `_global_`, +1 `_all_`).
+
+**Encodage** (choix de l'itération 2, 2026-12-07) : `?tenant=__default__`
+réservé pour l'option « Défaut », distinct des sentinelles déjà réservées
+pour « Tous » (`"tous"`/`"all"`/`"*"`) et de tout nom de tenant réel
+plausible (préfixe `__` improbable en pratique pour un nom de tenant
+métier) — DOIT rester strictement identique entre `backend/auth/rbac.py`
+(`_DEFAULT_ONLY_TENANT_PARAM`) et `frontend/src/api.ts`
+(`WORKING_TENANT_DEFAULT_SENTINEL`).
+
+**Frontend** (`frontend/src/api.ts`) : transmission **centralisée** du
+paramètre — état module `workingTenant` (mis à jour par `App.tsx` via
+`setWorkingTenant()`, synchronisé avec la persistance `localStorage`, voir
+§6.27 de [05-frontend.md](05-frontend.md)), ajouté automatiquement en
+`?tenant=<nom>` (ou `?tenant=__default__` pour l'option « Défaut ») par
+`fetchJsonTenantScoped` (wrapper de `fetchJson`) sur les seuls appels
+`apiReadObjects`/`apiCountObjects`/`apiSuggest`/`apiSearch`/
+`apiOverviewObjectCountsTrend` — pas de duplication de cette
+logique dans chaque fonction `api*`, même esprit que l'attache centralisée
+du Bearer token (`plan-mark7.md` action 1). Purement une commodité de
+transmission : la validation/narrowing réel reste **toujours** côté
+serveur (`auth/rbac.py` ci-dessus).

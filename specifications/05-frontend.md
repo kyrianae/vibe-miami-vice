@@ -31,21 +31,44 @@
   `plan-mark5.md`, `selectedObjectId: number | null` (non persisté) :
   alimenté par `NavigationPage` (`onSelectObject`), consommé par
   `DiagramPage` en vue incrémentale (§6.21). Le thème est appliqué
-  en posant l'attribut `data-theme` sur `<html>`.
-  Thème/`readOnly`/sidebar ouverte restent non persistés : un rechargement
-  de page les réinitialise toujours à `dark`, lecture-écriture, sidebar
-  ouverte.
+  en posant l'attribut `data-theme` sur `<html>`. Depuis `plan-mark10.md`
+  action 1 (2026-12-07, §6.27) : `workingTenant: string | null` (`null` =
+  option « Tous », `WORKING_TENANT_DEFAULT_SENTINEL` = option « Défaut »,
+  itération 2) — **2e état persisté** en `localStorage` (clé
+  `miami-vice-working-tenant`), synchronisé à chaque changement vers
+  l'état module de `api.ts` (`setWorkingTenant()`) pour la transmission
+  centralisée du paramètre `?tenant=` aux appels de lecture concernés.
+  Itération 2 (§6.27) : `writeAllowed`/`effectiveReadOnly` calculés à
+  chaque rendu (`computeWriteAllowed(authInfo, workingTenant)`, non
+  persistés, dérivés) — `effectiveReadOnly` (jamais `readOnly` brut) est
+  ce qui est transmis aux pages et à `Navbar`. `viewMode: ViewMode`/
+  `cardsPerRow: CardsPerRow` (remontés depuis `NavigationPage.tsx`) —
+  **2 états persistés supplémentaires** en `localStorage` (clés
+  `miami-vice-navigation-view`/`miami-vice-navigation-cards-per-row`,
+  inchangées depuis leur introduction §6.8). Thème/`readOnly`/sidebar
+  ouverte restent non persistés : un rechargement de page les réinitialise
+  toujours à `dark`, lecture-écriture, sidebar ouverte.
 - `components/Navbar.tsx` : titre, **5** boutons de changement de page —
   ordre depuis l'action 15 (§6.13), complété par `plan-mark5.md` action 7
   (§6.23) : Configuration, Navigation, Diagramme, Dashboard, Overview
   (Configuration passée en tête ; Dashboard ajouté par l'action 10b,
   §6.11 ; Overview ajouté par `plan-mark5.md` action 7, en dernière
   position avant le sélecteur de thème, libellé non francisé, aucun
-  gating RBAC particulier) —, sélecteur de thème, interrupteur RO/RW.
+  gating RBAC particulier) —, sélecteur de thème, puis **3 groupes**
+  séparés par un trait vertical léger (`.navbar-separator`, itération 2 de
+  `plan-mark10.md` action 1, 2026-12-07) : **RO/RW** (interrupteur,
+  réellement non-cliquable si `writeAllowed` est `false`, §6.27), **Tenant
+  de travail** (sélecteur « Tous »/« Défaut »/tenants, §6.27), **Affichage**
+  (toggle vue tableau/carte + sélecteur « cartes par ligne », déplacé
+  depuis `NavigationPage.tsx`, grisé si la page active n'est pas
+  Navigation, §6.27) — puis la zone d'authentification.
   **Affichage** (7e bouton à son introduction, ajouté par `plan-mark5.md`
   action 1 entre Dashboard et Recherche) a été **retiré** par
   `plan-mark6.md` action 8 — Navigation (§6.2) absorbe désormais la vue
-  tableau/carte, seul point d'entrée pour parcourir les objets.
+  tableau/carte, seul point d'entrée pour parcourir les objets ; son
+  toggle table/carte + cartes par ligne réapparaît par la suite comme
+  **groupe** de la Navbar (pas un bouton de page) par `plan-mark10.md`
+  action 1 (itération 2, §6.27) — ne pas confondre les deux.
   **Recherche** (6e bouton à son introduction, ajouté par l'action 21,
   §6.14) a été **retiré** par `plan-mark6.md` action 9 — Navigation
   (§6.2) absorbe désormais la recherche texte, détail §6.24.
@@ -88,6 +111,18 @@
      classes sans layer absentes de cette section), comptages ajoutés par
      classe et par layer (en-tête de groupe) — rendu uniquement si
      `treeMode === 'layer'` (point 0).
+
+  **Narrow par tenant de travail** (`workingTenant`, prop ajoutée par
+  `plan-mark10.md` action 1 itération 2, 2026-12-07, §6.27, point C) :
+  `workingTenant !== null` (« Défaut » ou un tenant précis) filtre en plus
+  les classes des points 3/4 ci-dessus (`scopedTreeClasses`,
+  `getClassCount(meta_class, class) > 0`) et les chips de layer du point 1
+  (`visibleLayers`, `layerCountMap[layer] > 0`) — les comptages eux-mêmes
+  étaient déjà tenant-scopés (`apiCountObjects`, §4.15, centralisé via
+  `fetchJsonTenantScoped` dès le passage 1), seule l'absence de narrow sur
+  les ENTRÉES affichées (classes/layers à 0 objet dans le périmètre,
+  restées visibles) a été corrigée ici. « Tous » (`workingTenant === null`)
+  : aucun changement, catalogue complet toujours affiché.
 
   **Masquage par classe** (`hiddenClasses`, correctif post-revue de
   l'action 9, puis restriction à Diagramme en correctif de cohérence UX
@@ -265,17 +300,23 @@ dépliables par groupe.
   édition normal, pas seulement sur la colonne ID ou une zone vide.
 - **Bascule vue tableau / vue carte (ajout 2026-12-04, `plan-mark6.md`
   action 8 — fusion de l'ex-page Affichage, `plan-mark5.md` actions 1/2,
-  dans Navigation)** : `view: 'table' | 'card'` + en vue carte, sous-choix
-  du nombre de cartes par ligne (`cardsPerRow: 2 | 3 | 4 | 6`). Les deux
-  persistés en `localStorage` (clés `miami-vice-navigation-view` /
-  `miami-vice-navigation-cards-per-row`). Le sélecteur n'apparaît que si
-  une **classe** est sélectionnée (`selectedClass` non nul, pas seulement
-  une meta-classe) — Navigation **reste mono-classe** pour ce mode, pas de
-  sélection multi-classe simultanée ajoutée (tranché explicitement,
-  conformément à la remise en cause de la sidebar à facettes de l'ex-page
-  Affichage, voir ci-dessous) ; quand aucune classe n'est sélectionnée (ou
-  en vue tableau), le rendu groupé par classe existant (ci-dessus)
-  s'applique sans changement.
+  dans Navigation)** : `viewMode: 'table' | 'card'` (type `ViewMode`,
+  `types.ts`) + en vue carte, sous-choix du nombre de cartes par ligne
+  (`cardsPerRow: 2 | 3 | 4 | 6`, type `CardsPerRow`). Les deux persistés en
+  `localStorage` (clés `miami-vice-navigation-view` /
+  `miami-vice-navigation-cards-per-row`). **Remonté en état global
+  `App.tsx` par `plan-mark10.md` action 1 (itération 2, 2026-12-07,
+  §6.27, point D)** : `NavigationPage.tsx` ne possède plus cet état ni le
+  sélecteur lui-même (ex-`card-view-toolbar` retiré) — reçoit
+  `viewMode`/`cardsPerRow` en simples props, le contrôle vit désormais
+  dans le groupe « Affichage » de `Navbar.tsx`, toujours visible (grisé,
+  jamais masqué, quand la page active n'est pas Navigation ou quand la
+  vue tableau est active pour le sélecteur de cartes par ligne). Navigation
+  **reste mono-classe** pour ce mode, pas de sélection multi-classe
+  simultanée ajoutée (tranché explicitement, conformément à la remise en
+  cause de la sidebar à facettes de l'ex-page Affichage, voir ci-dessous) ;
+  quand aucune classe n'est sélectionnée (ou en vue tableau), le rendu
+  groupé par classe existant (ci-dessus) s'applique sans changement.
 - **Vue carte** : une carte (`.card-view-card`) par objet de la classe
   sélectionnée, grille CSS `display: grid` à `cardsPerRow` colonnes
   (classes utilitaires `.card-view-grid-{2,3,4,6}`), réutilise directement
@@ -1951,3 +1992,227 @@ ConfigurationPage.tsx` (onglet « Démo », état `seedDemoResults`, handler
 `model/demo_vin.objects.json`/`model/demo_kafka.objects.json` (nouveaux,
 jeux de données de démo — séparés du schéma `model/<meta_class>.json`,
 jamais chargés par `/api/init`).
+
+## 6.27 Sélecteur de tenant de travail (`components/Navbar.tsx`/`App.tsx`/`api.ts`, ajout 2026-12-07, `plan-mark10.md` action 1)
+
+> Démarche interactive menée en conversation (2 points tranchés) : voir
+> §4.18 de [04-api-backend.md](04-api-backend.md) pour le détail du
+> narrowing côté serveur (`auth/rbac.py`) — cette section couvre
+> uniquement le câblage frontend.
+
+Nouveau `<select className="tenant-select">` dans `Navbar.tsx`, groupe
+« Tenant de travail » de la Navbar (entre le groupe RO/RW et le groupe
+« Affichage », séparés par `.navbar-separator`, cf. itération 2 ci-dessous) :
+- Option **« Tous »** toujours en premier, valeur spéciale interne
+  `__all__` traduite en `null` vers `onWorkingTenantChange` — défaut,
+  comportement inchangé (union de tous les tenants accessibles).
+- Option **« Défaut (sans tenant) »** (point A, itération 2 du
+  2026-12-07) — valeur `WORKING_TENANT_DEFAULT_SENTINEL` (`"__default__"`,
+  exportée par `api.ts`, transmise TELLE QUELLE comme tenant de travail,
+  pas de traduction comme pour « Tous ») : narrowing sur les objets SANS
+  tenant UNIQUEMENT (globaux) — exclut même les tenants propres de
+  l'utilisateur, y compris pour un global-admin. Différent de « Tous »
+  (reste l'union de tout l'accessible). Validation/application réelle
+  toujours côté serveur, voir §4.18 de
+  [04-api-backend.md](04-api-backend.md).
+- Liste des tenants sélectionnables : `apiGetKnownTenants()` (registre
+  global, `GET /api/config/known_tenants`, §4.13 de
+  [04-api-backend.md](04-api-backend.md)) chargé via un `useEffect` gaté
+  sur `authInfo.isGlobalAdmin` (même pattern que `ConfigurationPage.tsx`)
+  pour un global-admin ; `authInfo.tenants` (déjà décodés du JWT côté
+  client, `auth.ts`) pour tout autre rôle — pas d'appel réseau
+  supplémentaire dans ce second cas.
+
+**État centralisé dans `App.tsx`** : `workingTenant: string | null`,
+initialisé depuis `localStorage` (clé `miami-vice-working-tenant`, `null`
+si absente). Un `useEffect` sur ce state :
+1. appelle `setWorkingTenant(workingTenant)` (nouvelle fonction exportée
+   de `api.ts`) pour synchroniser l'état module utilisé par la
+   transmission du paramètre (voir ci-dessous) ;
+2. persiste en `localStorage` (`removeItem` si `null` — « Tous » n'est pas
+   une absence de réglage au sens strict, mais rien à stocker de plus
+   utile qu'une absence de clé, cohérent avec le choix déjà fait pour
+   `SELECTED_LAYERS_STORAGE_KEY`, §6.12).
+
+**Transmission centralisée dans `api.ts`** (pas de duplication par
+fonction `api*`, même esprit que l'attache centralisée du Bearer token,
+`plan-mark7.md` action 1) : `fetchJsonTenantScoped<T>(url, init)`,
+wrapper de `fetchJson` qui ajoute `?tenant=<nom>` (`encodeURIComponent`)
+à l'URL si `workingTenant` n'est pas `null`. Utilisé par
+`apiReadObjects`/`apiCountObjects`/`apiSuggest`/`apiSearch`/
+`apiOverviewObjectCountsTrend` — les autres fonctions `api*` (objet par
+id, écriture, fichiers...) restent sur `fetchJson`/`fetchJsonAuth`
+inchangés, cf. §4.18 de [04-api-backend.md](04-api-backend.md) pour le
+choix des routes concernées. Purement une commodité de transmission : la
+validation/narrowing réel reste toujours côté serveur.
+
+**Fichiers (passage 1)** : `frontend/src/components/Navbar.tsx` (sélecteur,
+`WORKING_TENANT_ALL_OPTION`), `frontend/src/App.tsx` (état
+`workingTenant`, persistance, synchronisation), `frontend/src/api.ts`
+(`setWorkingTenant`, `fetchJsonTenantScoped`), `frontend/src/styles.css`
+(`.tenant-select`, même style que `.theme-select`).
+
+### Itération 2 (2026-12-07) : option « Défaut », gating RO/RW réel, filtre sidebar, groupe « Affichage »
+
+4 ajouts demandés dans le même lot que le passage 1 ci-dessus, avant
+clôture de l'action :
+
+**Point A — option « Défaut »** : voir description du `<select>`
+ci-dessus et §4.18 de [04-api-backend.md](04-api-backend.md) pour le
+détail serveur (sentinelle `DEFAULT_ONLY_TENANT_SCOPE`, encodage
+`?tenant=__default__`). Branché sur les mêmes routes déjà narrowées que
+« Tous »/tenant précis (aucun code de route à changer, liste vide traitée
+nativement) + sur la sidebar (point C) + sur l'overview trend (filtre
+PromQL `{tenant="_global_"}`, §4.16/§4.18).
+
+**Point B — gating RO/RW réel** (`App.tsx`, `computeWriteAllowed`) : le
+toggle RO/RW de `Navbar.tsx` n'est plus un simple état `readOnly` local
+sans rapport avec le droit réel — `App.tsx` calcule désormais
+`writeAllowed: boolean` à chaque rendu, à partir d'`authInfo` (rôle décodé
+du JWT) et `workingTenant` :
+- `authInfo.isTenantReadonly` → `writeAllowed = false` (toujours, quel que
+  soit le tenant de travail).
+- `authInfo.isGlobalAdmin` → `writeAllowed = true` (toujours, aucune
+  ambiguïté même sur « Tous »/« Défaut »).
+- `authInfo.isTenantAdmin` + `workingTenant === null` (« Tous ») ou
+  `=== WORKING_TENANT_DEFAULT_SENTINEL` (« Défaut ») → `false` (ambiguïté
+  sur quel tenant unique taguer une création).
+- `authInfo.isTenantAdmin` + un tenant précis sélectionné mais absent de
+  `authInfo.tenants` → `false` (bascule sur un tenant hors de son
+  périmètre d'admin).
+- `authInfo.isTenantAdmin` + un tenant précis présent dans
+  `authInfo.tenants` → `true`.
+
+`effectiveReadOnly = readOnly || !writeAllowed` est ce qui est réellement
+transmis aux pages (`DiagramPage`/`DashboardPage`/`NavigationPage`) et à
+`Navbar` (prop `readOnly`) — le `readOnly` brut (dernier choix de
+l'utilisateur) reste préservé en état séparé pour revenir à RW
+automatiquement dès que le contexte redevient valide (changement de
+tenant de travail), sans que l'utilisateur ait à re-toggler manuellement.
+
+`Navbar.tsx` reçoit en plus `writeAllowed: boolean` : le `<div
+className="rw-switch">` devient réellement non-cliquable (`onClick`
+conditionné sur `writeAllowed`, classe CSS `.disabled` ajoutant
+`pointer-events: none` + opacité réduite, pas juste une désactivation
+visuelle) quand `writeAllowed` est `false` — jamais suggérer un droit
+d'écriture qui échouerait côté backend
+(`_check_class_tenant_write_permission`, `auth/rbac.py`, cohérent avec
+`plan-mark8.md` action 1).
+
+**Point C — filtre tenant sur l'arbre de la sidebar**
+(`components/Sidebar.tsx`) : nouvelle prop `workingTenant: string | null`
+(transmise par `App.tsx`, même valeur que celle de `Navbar`/`api.ts`).
+Vérifié empiriquement avant implémentation : `apiCountObjects()` (§4.15)
+passait déjà par `fetchJsonTenantScoped` depuis le passage 1, donc les
+COMPTES affichés sur chaque chip/nœud se mettaient déjà à jour tout seuls
+— mais les meta-classes/classes/layers à 0 objet dans le périmètre
+restaient visibles dans l'arbre (comptage à jour, catalogue non filtré).
+Correctif : `workingTenant !== null` (« Défaut » ou un tenant précis,
+jamais « Tous ») restreint désormais :
+- `scopedTreeClasses` (classes effectivement rendues dans les arbres « par
+  meta-class »/« par layer ») : narrowing additionnel après le filtre
+  texte et le narrow par layer déjà existants — `getClassCount(meta_class,
+  class) > 0` ;
+- `visibleLayers` (chips de layer affichées en mode « Par layer », et leur
+  cible pour le bouton « Tous » du filtre layer) : `layerCountMap[layer] >
+  0`.
+
+« Tous » (`workingTenant === null`) : **aucun changement** — catalogue
+complet toujours affiché, y compris les entrées à 0 objet (comportement
+pré-existant, non régressif).
+
+**Point D — groupe « Affichage » déplacé vers la Navbar**
+(`components/Navbar.tsx`/`App.tsx`/`pages/NavigationPage.tsx`) : le
+toggle vue tableau/carte + le sélecteur « cartes par ligne »
+(ex-`card-view-toolbar` interne à `NavigationPage.tsx`, §6.8 — cf.
+historique vue carte) sont remontés en état global `App.tsx`
+(`viewMode: ViewMode`, `cardsPerRow: CardsPerRow`, types déplacés vers
+`types.ts` pour être partagés entre `App.tsx`/`Navbar.tsx`/
+`NavigationPage.tsx`) — mêmes clés `localStorage` qu'avant
+(`miami-vice-navigation-view`/`miami-vice-navigation-cards-per-row`,
+réglage utilisateur existant préservé). `NavigationPage.tsx` ne fait plus
+que LIRE `viewMode`/`cardsPerRow` en props, `App.tsx` reste seul
+propriétaire/persisteur (même traitement que `workingTenant`). Rendu dans
+un nouveau groupe `.navbar-group` de `Navbar.tsx` :
+- `.view-mode-switch` (2 options textuelles « Tableau »/« Carte », même
+  esprit visuel que `.rw-switch`/`.rw-label`) ;
+- `<select className="cards-per-row-select">` (2/3/4/6 par ligne) —
+  `disabled` natif HTML quand `viewMode === 'table'` (aucun effet dans ce
+  mode, jamais masqué).
+
+Le groupe entier `.navbar-group` est grisé (classe `.disabled`, même
+mécanique que `.rw-switch.disabled` ci-dessus — opacité réduite +
+`pointer-events: none`, jamais masqué) quand `page !== 'navigation'`
+(seule page qui consomme `viewMode`/`cardsPerRow`).
+
+**Navbar.tsx réorganisée** en 3 groupes après le sélecteur de thème,
+séparés par un trait vertical léger (`.navbar-separator`) : RO/RW → Tenant
+de travail → Affichage → zone d'authentification.
+
+**Fichiers (itération 2)** : `frontend/src/App.tsx`
+(`computeWriteAllowed`, `effectiveReadOnly`, état `viewMode`/
+`cardsPerRow` + persistance), `frontend/src/components/Navbar.tsx` (prop
+`writeAllowed`, option « Défaut », groupe Affichage, réorganisation en 3
+groupes), `frontend/src/components/Sidebar.tsx` (prop `workingTenant`,
+`scopedTreeClasses`/`visibleLayers`), `frontend/src/pages/
+NavigationPage.tsx` (retrait de l'état local `view`/`cardsPerRow` et du
+`card-view-toolbar`, lecture des props `viewMode`/`cardsPerRow`),
+`frontend/src/api.ts` (`WORKING_TENANT_DEFAULT_SENTINEL`), `frontend/src/
+types.ts` (`ViewMode`, `CardsPerRow`), `frontend/src/styles.css`
+(`.navbar-separator`, `.navbar-group`/`.disabled`, `.rw-switch.disabled`,
+`.view-mode-switch`/`.view-mode-option`/`.view-mode-active`,
+`.cards-per-row-select`).
+
+### Itération 3 (correctif post-revue, 2026-12-07) : refetch immédiat sur changement de tenant de travail
+
+**Problème (bloquant, trouvé indépendamment par le pessimiste et le
+candide à la revue croisée)** : `fetchJsonTenantScoped` (passage 1) rend
+chaque appel `api*` concerné tenant-scopé côté backend, mais ne déclenche
+RIEN côté frontend — les `useEffect` qui chargent les données
+(`Sidebar.tsx` ligne ~99, `apiCountObjects()` ; `NavigationPage.tsx`
+`loadObjects`/`apiReadObjects()`) avaient des tableaux de dépendances
+**vides** (`[]`), jamais `[workingTenant]`. Résultat observé : changer le
+tenant de travail dans la Navbar SANS naviguer d'une page à l'autre
+laissait l'arbre de la sidebar et la grille d'objets de Navigation figés
+sur l'ancien périmètre jusqu'au prochain remount de page — le cœur de la
+demande utilisateur (« filtre tous les affichages », aussi réactif que le
+toggle RO/RW) ne fonctionnait pas en usage normal. Aggravé par `App.tsx`
+qui ne transmettait même pas `workingTenant` en prop à `NavigationPage`
+(contrairement à `Sidebar`, qui l'avait déjà).
+
+**Correctif, étendu à TOUTES les pages consommant une route tenant-scopée**
+(vérification faite : la même absence de dépendance se nichait aussi dans
+`DiagramPage.tsx`, `DashboardPage.tsx` et `OverviewPage.tsx` (sous-onglet
+Stats objets) — le plan d'origine supposait à tort qu'elles n'auraient «
+pas besoin de changer leur propre logique ») :
+- `components/Sidebar.tsx` : effet `apiCountObjects()` dépend désormais de
+  `[workingTenant]`.
+- `pages/NavigationPage.tsx` : nouvelle prop `workingTenant: string |
+  null` ; `loadObjects` (`useCallback`) dépend de `[workingTenant]` (son
+  `useEffect` appelant, déjà dépendant de `[loadObjects]`, se redéclenche
+  donc automatiquement).
+- `pages/DiagramPage.tsx` : nouvelle prop `workingTenant` ; effet de
+  chargement initial (`apiReadObjects`/`apiReadClasses`) dépend désormais
+  de `[workingTenant]`.
+- `pages/DashboardPage.tsx` : nouvelle prop `workingTenant` ; effet de
+  montage (`loadData()`, dashboards/tabs) et effet de chargement des objets
+  ciblés par le tab actif (`targetData`) dépendent désormais aussi de
+  `workingTenant`.
+- `pages/OverviewPage.tsx` (`StatsObjetsTab`) : nouvelle prop
+  `workingTenant` (propagée par `OverviewPage`) ; effets `apiCountObjects()`
+  et `apiOverviewObjectCountsTrend()` dépendent désormais de
+  `[workingTenant]`.
+- `App.tsx` : `workingTenant` désormais transmis en prop à `NavigationPage`,
+  `DiagramPage`, `DashboardPage` et `OverviewPage` (déjà le cas pour
+  `Sidebar`/`Navbar`).
+
+Dans tous les cas, `workingTenant` n'est PAS consommé pour un narrowing
+local dans ces 4 pages (déjà fait côté backend via
+`fetchJsonTenantScoped`) — il ne sert qu'à faire varier l'identité de la
+fonction/l'entrée du tableau de dépendances pour forcer React à
+redéclencher l'effet de fetch.
+
+**Fichiers** : `frontend/src/App.tsx`, `frontend/src/components/
+Sidebar.tsx`, `frontend/src/pages/NavigationPage.tsx`, `frontend/src/
+pages/DiagramPage.tsx`, `frontend/src/pages/DashboardPage.tsx`,
+`frontend/src/pages/OverviewPage.tsx`.

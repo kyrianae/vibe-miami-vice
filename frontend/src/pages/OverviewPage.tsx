@@ -364,7 +364,7 @@ function renderCountTable(title: string, map: Record<string, number>) {
   );
 }
 
-function StatsObjetsTab({ authInfo }: { authInfo: AuthInfo }) {
+function StatsObjetsTab({ authInfo, workingTenant }: { authInfo: AuthInfo; workingTenant: string | null }) {
   const [classes, setClasses] = useState<ClassInfo[]>([]);
   const [counts, setCounts] = useState<ObjectCountEntry[]>([]);
   const [dimension, setDimension] = useState<OverviewTrendDimension>('meta_class');
@@ -372,23 +372,31 @@ function StatsObjetsTab({ authInfo }: { authInfo: AuthInfo }) {
   const [trend, setTrend] = useState<OverviewTrendSeries[]>([]);
   const [trendError, setTrendError] = useState<string | null>(null);
 
+  // Dépend de workingTenant (plan-mark10.md action 1, correctif post-revue) :
+  // apiCountObjects() est tenant-scopé côté backend, mais sans cette
+  // dépendance les comptages instantanés restaient figés sur l'ancien
+  // périmètre tant que la page n'était pas démontée/remontée (même bug que
+  // Sidebar.tsx/NavigationPage.tsx/DiagramPage.tsx/DashboardPage.tsx).
   useEffect(() => {
     apiReadClasses().then(setClasses).catch(() => {});
     apiCountObjects().then(setCounts).catch(() => {});
-  }, []);
+  }, [workingTenant]);
 
   // Tendance historique réservée global-admin (GET /api/overview/object_counts/trend
   // -> 403 sinon, routes_overview.py) : section masquée pour les autres
   // utilisateurs (voir rendu plus bas) - gating sur authInfo.isGlobalAdmin
   // ici aussi pour ne pas faire un appel réseau inutile dans ce cas, même
   // convention que ConfigurationPage.tsx (knownTenants).
+  // Dépend de workingTenant (même correctif post-revue que ci-dessus) :
+  // apiOverviewObjectCountsTrend() est aussi tenant-scopé côté backend
+  // (?tenant=, fetchJsonTenantScoped).
   useEffect(() => {
     if (!authInfo.isGlobalAdmin) return;
     setTrendError(null);
     apiOverviewObjectCountsTrend(dimension, hours)
       .then((r) => setTrend(r.series))
       .catch((e) => setTrendError(e instanceof Error ? e.message : String(e)));
-  }, [authInfo.isGlobalAdmin, dimension, hours]);
+  }, [authInfo.isGlobalAdmin, dimension, hours, workingTenant]);
 
   // Comptages instantanés : même logique que Sidebar.tsx (countByClass Map,
   // metaCountMap/layerCountMap agrégés sur toutes les classes connues) pour
@@ -488,11 +496,11 @@ function StatsObjetsTab({ authInfo }: { authInfo: AuthInfo }) {
   );
 }
 
-export default function OverviewPage({ authInfo }: { authInfo: AuthInfo }) {
+export default function OverviewPage({ authInfo, workingTenant }: { authInfo: AuthInfo; workingTenant: string | null }) {
   const tabs: TabDefinition[] = [
     { id: 'sante', label: 'Santé', content: <SanteTab /> },
     { id: 'debug', label: 'Debug', content: <DebugTab /> },
-    { id: 'stats', label: 'Stats objets', content: <StatsObjetsTab authInfo={authInfo} /> },
+    { id: 'stats', label: 'Stats objets', content: <StatsObjetsTab authInfo={authInfo} workingTenant={workingTenant} /> },
   ];
 
   return (

@@ -42,8 +42,10 @@ OTEL_COLLECTOR_ENDPOINT = os.environ.get("OTEL_EXPORTER_OTLP_ENDPOINT", "otel-co
 _initialized = False
 
 # Comptages d'objets CMDB courants (plan-mark5.md action 7), indexés par
-# (dimension, key) - ex. ("meta_class", "Serveur"), ("layer", "prod"),
-# ("domain", "reseau"). Mis à jour intégralement (pas de merge incrémental)
+# (dimension, key, tenant) - ex. ("meta_class", "Serveur", "_global_"),
+# ("layer", "prod", "DemoVin"). `tenant` ajouté en plan-mark10.md action 1
+# (voir backend/scheduler.py pour la sémantique du label, dont la valeur
+# dédiée `_global_`). Mis à jour intégralement (pas de merge incrémental)
 # par `backend/scheduler.py` toutes les heures ; relu par le callback
 # ObservableGauge ci-dessous à chaque export OTel (cadencé indépendamment
 # par PeriodicExportingMetricReader, cf. _METRIC_EXPORT_INTERVAL_MS) -
@@ -51,7 +53,7 @@ _initialized = False
 # parsing du schéma JSON) et fréquence d'export (bon marché, simple
 # relecture mémoire). Absence d'historique précédent au tout premier calcul
 # du job : pas de backfill, seul le flux futur compte (tranché).
-_object_counts: dict[tuple[str, str], int] = {}
+_object_counts: dict[tuple[str, str, str], int] = {}
 
 
 def set_object_counts(counts):
@@ -65,8 +67,8 @@ def set_object_counts(counts):
 def _observe_object_counts(options):
     from opentelemetry.metrics import Observation
     return [
-        Observation(value, {"dimension": dimension, "key": key})
-        for (dimension, key), value in _object_counts.items()
+        Observation(value, {"dimension": dimension, "key": key, "tenant": tenant})
+        for (dimension, key, tenant), value in _object_counts.items()
     ]
 
 
@@ -134,6 +136,9 @@ def init_telemetry(app):
         description=(
             "Comptage d'objets CMDB par dimension (meta_class/layer/domain), "
             "recalculé toutes les heures par backend/scheduler.py - "
-            "labels: dimension (meta_class|layer|domain), key (valeur)."
+            "labels: dimension (meta_class|layer|domain), key (valeur), "
+            "tenant (nom du tenant, '_global_' pour un objet non-tenanté, "
+            "ou '_all_' pour l'agrégat UNION tous tenants sans double "
+            "comptage d'un objet multi-tenant)."
         ),
     )

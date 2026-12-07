@@ -4,7 +4,7 @@ from rapidfuzz import process, fuzz
 
 import app
 from files.class_icon import generate_class_fallback_icon
-from auth.rbac import _tenant_read_filter, _tenants_db_to_list
+from auth.rbac import _tenant_read_filter, tenant_read_filter_narrowed, _tenants_db_to_list
 from auth.permissions import has_permission, ACTION_SECRET_REVEAL
 from secret_crypto import SecretEncryptionKeyError, decrypt_secret
 from service_token_crypto import ServiceTokenCryptoError, seal_secret
@@ -165,8 +165,17 @@ def list_objects():
     (tenants IS NULL/vide) ou tagués pour l'un de leurs tenants - filtrage
     fait au niveau SQL via l'opérateur overlap Postgres, pas en
     post-traitement Python.
+
+    Narrowing additionnel (plan-mark10.md action 1) : `?tenant=<nom>`
+    restreint encore ce périmètre au tenant de travail choisi côté Navbar,
+    jamais un élargissement (voir `tenant_read_filter_narrowed`). Option
+    "Défaut" du sélecteur (point A, `?tenant=__default__`) : `tenant_read_
+    filter_narrowed` renvoie `[]`, déjà traité ci-dessous par la branche
+    liste (overlap avec un tableau vide toujours faux) exactement comme
+    n'importe quelle autre liste - seuls les objets hors-tenant restent
+    visibles, aucune branche supplémentaire requise ici.
     """
-    tenants = _tenant_read_filter()
+    tenants = tenant_read_filter_narrowed()
     with app.get_db().cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
         if tenants is None:
             cur.execute("SELECT id, meta_class, class, tenants FROM object WHERE deleted_at IS NULL ORDER BY id")
@@ -194,9 +203,11 @@ def count_objects():
     Même filtrage RBAC multi-tenant que list_objects ci-dessus
     (_tenant_read_filter + deleted_at IS NULL) : un comptage ne doit jamais
     fuiter le volume d'un tenant hors du périmètre de l'appelant, même sous
-    forme agrégée.
+    forme agrégée. Même narrowing additionnel `?tenant=` que list_objects
+    (tenant_read_filter_narrowed, y compris l'option "Défaut" - point A,
+    liste vide traitée nativement par la branche liste ci-dessous).
     """
-    tenants = _tenant_read_filter()
+    tenants = tenant_read_filter_narrowed()
     with app.get_db().cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
         if tenants is None:
             cur.execute(
@@ -765,7 +776,8 @@ def suggest_attribute_values(meta_class, cls, attribute):
     suggérée). RBAC tenant identique aux autres routes de lecture
     d'objets (_tenant_read_filter + objets non supprimés) : un
     tenant-admin ne voit que les valeurs portées par des objets visibles
-    dans son périmètre.
+    dans son périmètre. Même narrowing additionnel `?tenant=` que
+    list_objects/count_objects (tenant_read_filter_narrowed).
 
     Tri par distance d'édition (rapidfuzz.process.extract, scorer
     fuzz.ratio) entre `q` (query param, défaut chaîne vide) et chaque
@@ -805,7 +817,7 @@ def suggest_attribute_values(meta_class, cls, attribute):
     if attr_def.get("type") != "string" or not attr_def.get("autosuggest"):
         abort(400, description=f"Attribut '{attribute}' n'est pas configuré en autosuggest (type 'string' + autosuggest: true requis)")
 
-    tenants = _tenant_read_filter()
+    tenants = tenant_read_filter_narrowed()
     with app.get_db().cursor() as cur:
         if tenants is None:
             cur.execute(

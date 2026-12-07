@@ -154,6 +154,43 @@ async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
 // la distinction sémantique "cet appel nécessite d'être authentifié".
 const fetchJsonAuth = fetchJson;
 
+// Tenant de travail (plan-mark10.md action 1 : sélecteur Navbar) - état
+// centralisé ici pour transmettre automatiquement `?tenant=<nom>` aux
+// routes de lecture concernées (apiReadObjects/apiCountObjects/apiSuggest/
+// apiSearch ci-dessous), sans dupliquer cette logique dans chaque fonction
+// api* - même esprit que l'attache centralisée du Bearer ci-dessus
+// (plan-mark7.md action 1). Source de vérité réelle (persistance
+// localStorage) : App.tsx, qui appelle setWorkingTenant() à chaque
+// changement. null = option "Tous" (pas de paramètre ajouté, comportement
+// actuel inchangé). Validé/narrowé côté SERVEUR (auth/rbac.py) : cet état
+// client n'est qu'une commodité de transmission, jamais la source de
+// vérité de la restriction elle-même.
+// Option "Défaut" du sélecteur de tenant de travail (plan-mark10.md action
+// 1, point A) : narrowing sur les objets SANS tenant uniquement (globaux),
+// distinct de "Tous" (workingTenant === null, inchangé) et d'un nom de
+// tenant précis. Valeur réservée transmise telle quelle via `?tenant=` -
+// DOIT rester strictement identique à `_DEFAULT_ONLY_TENANT_PARAM`,
+// `backend/auth/rbac.py`. Exportée pour être réutilisée par Navbar.tsx
+// (option du <select>) et App.tsx (logique de gating RO/RW, point B) sans
+// dupliquer la chaîne magique.
+export const WORKING_TENANT_DEFAULT_SENTINEL = '__default__';
+
+let workingTenant: string | null = null;
+
+export function setWorkingTenant(tenant: string | null): void {
+  workingTenant = tenant;
+}
+
+function withTenantParam(url: string): string {
+  if (!workingTenant) return url;
+  const separator = url.includes('?') ? '&' : '?';
+  return `${url}${separator}tenant=${encodeURIComponent(workingTenant)}`;
+}
+
+function fetchJsonTenantScoped<T>(url: string, init?: RequestInit): Promise<T> {
+  return fetchJson<T>(withTenantParam(url), init);
+}
+
 // READ - Definitions
 export const apiReadMetaClasses = () =>
   fetchJson<MetaClassInfo[]>(`${BASE}/read/meta_class`);
@@ -168,8 +205,12 @@ export const apiReadMetaClass = (metaClass: string) =>
   fetchJson<MetaClassDefinition>(`${BASE}/read/${metaClass}`);
 
 // READ - Objects
+// Narrowing additionnel par tenant de travail (plan-mark10.md action 1) :
+// `fetchJsonTenantScoped` ajoute `?tenant=<nom>` si un tenant de travail est
+// sélectionné (Navbar), ignoré/validé côté backend (auth/rbac.py) - jamais
+// un élargissement du plafond RBAC déjà appliqué par `_tenant_read_filter`.
 export const apiReadObjects = () =>
-  fetchJson<ObjectSummary[]>(`${BASE}/read/objects`);
+  fetchJsonTenantScoped<ObjectSummary[]>(`${BASE}/read/objects`);
 
 export const apiReadObject = (id: number) =>
   fetchJson<ObjectDetail>(`${BASE}/read/object/${id}`);
@@ -196,14 +237,14 @@ export const apiReadObjectRelated = (objectId: number) =>
 // (plan-mark8.md action 1) - RBAC tenant appliqué ensuite côté backend
 // (cf. _tenant_read_filter).
 export const apiCountObjects = () =>
-  fetchJson<ObjectCountEntry[]>(`${BASE}/count/objects`);
+  fetchJsonTenantScoped<ObjectCountEntry[]>(`${BASE}/count/objects`);
 
 // Autosuggest (plan-mark3.md action 20, specifications/07-roadmap.md
 // §10.17) : suggestions de valeurs apprises sur un attribut `string` marqué
 // `autosuggest: true`, triées par distance d'édition (rapidfuzz côté
 // backend) avec la saisie en cours `q`.
 export const apiSuggest = (metaClass: string, cls: string, attribute: string, q: string) =>
-  fetchJson<{ suggestions: string[] }>(
+  fetchJsonTenantScoped<{ suggestions: string[] }>(
     `${BASE}/suggest/${metaClass}/${cls}/${attribute}?q=${encodeURIComponent(q)}`
   );
 
@@ -215,7 +256,7 @@ export const apiSearch = (q: string, fuzzy: boolean, history: boolean) => {
   const params = new URLSearchParams({ q });
   if (fuzzy) params.set('fuzzy', 'true');
   if (history) params.set('history', 'true');
-  return fetchJson<SearchResponse>(`${BASE}/search?${params.toString()}`);
+  return fetchJsonTenantScoped<SearchResponse>(`${BASE}/search?${params.toString()}`);
 };
 
 // WRITE - Definitions
@@ -687,7 +728,12 @@ export const apiOverviewLatency = (service: string, minutes: number) => {
   return fetchJson<OverviewLatencyResponse>(`${BASE}/overview/latency?${params.toString()}`);
 };
 
+// Filtrage par tenant de travail (plan-mark10.md action 1) : revient sur le
+// choix cross-tenant d'origine (plan-mark5.md action 7), à la demande
+// explicite de l'utilisateur - fetchJsonTenantScoped ajoute `?tenant=<nom>`
+// si un tenant de travail est sélectionné, sinon agrégat tous tenants
+// inchangé. Toujours réservé global-admin strict côté backend.
 export const apiOverviewObjectCountsTrend = (dimension: OverviewTrendDimension, hours: number) => {
   const params = new URLSearchParams({ dimension, hours: String(hours) });
-  return fetchJson<OverviewTrendResponse>(`${BASE}/overview/object_counts/trend?${params.toString()}`);
+  return fetchJsonTenantScoped<OverviewTrendResponse>(`${BASE}/overview/object_counts/trend?${params.toString()}`);
 };

@@ -47,10 +47,13 @@ _DEMO_VIN_OBJECT_COUNT = len(_DEMO_VIN_OBJECTS["objects"])
 
 
 class SeedFakeCursor(FakeCursor):
-    """Étend `FakeCursor` pour la seule requête propre à `seed_demo` :
+    """Étend `FakeCursor` pour les requêtes propres à `seed_demo` :
     `_find_existing_object_id` (jointure object/attribute/attribute_value
     par attribut stable, `ORDER BY o.id ASC LIMIT 1` depuis le correctif
-    point 3)."""
+    point 3), et l'auto-enregistrement `known_tenants` (plan-mark10.md
+    action 1) - `self.db.known_tenants` (liste Python, initialisée à [] par
+    le fixture `seed_db`) tient lieu de table `app_config` pour cette seule
+    clé, encodée/décodée en JSON comme le ferait la vraie colonne."""
 
     def execute(self, sql, params=None):
         sql_norm = " ".join(sql.split())
@@ -78,6 +81,19 @@ class SeedFakeCursor(FakeCursor):
             if matching_obj_ids:
                 self._result = (min(matching_obj_ids),)
             return
+        if sql_norm == "SELECT value FROM app_config WHERE key = 'known_tenants'":
+            self._result = None
+            self._results = None
+            self.rowcount = 0
+            self._result = (json.dumps(self.db.known_tenants),)
+            return
+        if sql_norm.startswith("UPDATE app_config SET value = %s WHERE key = 'known_tenants'"):
+            self._result = None
+            self._results = None
+            self.rowcount = 0
+            (raw_value,) = params
+            self.db.known_tenants = json.loads(raw_value)
+            return
         super().execute(sql, params)
 
 
@@ -103,6 +119,7 @@ def client(monkeypatch):
 def seed_db(monkeypatch):
     monkeypatch.setenv("MODEL_DIR", _MODEL_DIR)
     db = FakeDB()
+    db.known_tenants = []
     monkeypatch.setattr(miami_app, "get_db", lambda: SeedFakeConn(db))
     monkeypatch.setattr(miami_app, "get_auth_context", lambda: make_ctx(is_global_admin=True))
     return db
@@ -123,6 +140,14 @@ def test_seed_nominal_demo_vin(client, seed_db_with_schema):
     assert body["crees"] == _DEMO_VIN_OBJECT_COUNT
     assert body["deja_presents"] == 0
     assert body["erreurs"] == []
+
+    # Auto-enregistrement du tenant de démo (plan-mark10.md action 1) :
+    # model/demo_vin.objects.json porte désormais "tenants": ["DemoVin"] à
+    # la racine - le seed doit l'enregistrer dans known_tenants avant de
+    # créer les objets, ET tagger chaque objet créé avec ce tenant.
+    assert "DemoVin" in seed_db_with_schema.known_tenants
+    tagged_objects = [o for o in seed_db_with_schema.objects.values() if o["tenants"] == "DemoVin"]
+    assert len(tagged_objects) == _DEMO_VIN_OBJECT_COUNT
 
 
 # --- idempotence ---

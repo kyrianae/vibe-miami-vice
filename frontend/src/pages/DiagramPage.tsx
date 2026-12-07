@@ -152,6 +152,13 @@ interface DiagramPageProps {
   // NavigationPage.tsx. `null` tant qu'aucun objet n'a été sélectionné -
   // message d'invite en vue incrémentale dans ce cas (voir JSX plus bas).
   selectedObjectId: number | null;
+  // Tenant de travail (plan-mark10.md action 1, correctif post-revue) : non
+  // consommé directement pour narrower ici (déjà fait côté backend via
+  // api.ts fetchJsonTenantScoped) - sert uniquement de dépendance pour
+  // forcer un refetch immédiat des objets/classes sur changement de tenant
+  // de travail, sans attendre un unmount/remount de page (même bug que
+  // NavigationPage.tsx/Sidebar.tsx, également présent ici).
+  workingTenant: string | null;
 }
 
 // Classe visible pour le filtre layer actif (plan-mark3.md action 14,
@@ -193,7 +200,7 @@ function getObjectEffectiveLayers(
   return extra.length > 0 ? [...new Set([...base, ...extra])] : base;
 }
 
-export default function DiagramPage({ selectedMetaClass, selectedClass, readOnly, selectedLayers, hiddenClasses, selectedObjectId }: DiagramPageProps) {
+export default function DiagramPage({ selectedMetaClass, selectedClass, readOnly, selectedLayers, hiddenClasses, selectedObjectId, workingTenant }: DiagramPageProps) {
   const chartRef = useRef<HTMLDivElement>(null);
   const chartInstance = useRef<echarts.ECharts | null>(null);
 
@@ -230,7 +237,10 @@ export default function DiagramPage({ selectedMetaClass, selectedClass, readOnly
     setExpandedAggregateParents(new Set());
   }, [selectedMetaClass, selectedClass, selectedLayers, hiddenClasses]);
 
-  // Load all objects and classes
+  // Load all objects and classes - dépend de workingTenant (plan-mark10.md
+  // action 1, correctif post-revue) : apiReadObjects() est tenant-scopé côté
+  // backend, mais sans cette dépendance le graphe restait figé sur l'ancien
+  // périmètre tant que la page n'était pas démontée/remontée.
   useEffect(() => {
     setLoading(true);
     Promise.all([apiReadObjects(), apiReadClasses()])
@@ -240,7 +250,7 @@ export default function DiagramPage({ selectedMetaClass, selectedClass, readOnly
       })
       .catch(() => {})
       .finally(() => setLoading(false));
-  }, []);
+  }, [workingTenant]);
 
   // Load all object details
   useEffect(() => {

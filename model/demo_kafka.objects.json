@@ -1,5 +1,6 @@
 {
     "meta_class": "demo_kafka",
+    "tenants": ["DemoKafka"],
     "objects": [
         {"class": "vm", "attributes": {"nom": "vm-kafka-01", "ip": "10.10.0.11"}},
         {"class": "vm", "attributes": {"nom": "vm-db-01", "ip": "10.10.0.21"}},

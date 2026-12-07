@@ -507,7 +507,13 @@ la bascule générale vers `api@1.10.x`/`3.x`, validé par une installation
   global-admin strict** (correction post-arbitrage) : section masquée
   (message « Réservé aux administrateurs globaux ») et aucun appel réseau
   déclenché si `authInfo.isGlobalAdmin` est faux, cf. détail RBAC
-  ci-dessous.
+  ci-dessous. **Filtrable par tenant de travail** depuis
+  `plan-mark10.md` action 1 (2026-12-07, revient sur le choix
+  volontairement cross-tenant d'origine ci-dessus, à la demande explicite
+  de l'utilisateur, informé avant de trancher — voir §4.18 de
+  [04-api-backend.md](04-api-backend.md)) : « Tous » (défaut) agrège
+  toujours tous les tenants (comportement d'origine inchangé), un tenant
+  de travail précis filtre la série sur ce seul tenant.
 
 **Backend proxy, nouveau Blueprint `backend/routes/routes_overview.py`**
 (`overview_bp`, importé/enregistré dans `app.py` même bloc que les autres
@@ -561,12 +567,28 @@ Choix de requêtes documentés en commentaire dans `routes_overview.py` :
   partir de `durationMs` (traces racine Tempo) groupées par
   `rootTraceName`.
 - Tendance historique (Stats objets) : PromQL range query sur
-  `miami_vice_object_count{dimension="<meta_class|layer|domain>"}`, une
-  série par valeur du label `key`.
+  `miami_vice_object_count{dimension="<meta_class|layer|domain>", tenant=
+  "<...>"}`, une série par valeur du label `key`. Depuis `plan-mark10.md`
+  action 1 (2026-12-07) : si un tenant de travail précis est demandé et
+  validé (`?tenant=<nom>`, §4.18 de [04-api-backend.md](04-api-backend.md)),
+  la requête devient `miami_vice_object_count{dimension="...",
+  tenant="<nom>"}` (filtrée, sans agrégation) ; sinon (« Tous », défaut)
+  sélection DIRECTE du label dédié `_all_`,
+  `miami_vice_object_count{dimension="...", tenant="_all_"}` — **correctif
+  post-revue** (même date) : un `sum by (dimension, key)` sur les labels
+  par-tenant (ventilation décrite ci-dessous) a d'abord été utilisé pour
+  cet agrégat « Tous », mais ces labels se chevauchent VOLONTAIREMENT (un
+  objet à plusieurs tenants porte chacun de ses labels) — les sommer
+  double-comptait un objet multi-tenant. Le label `_all_` est calculé à
+  part (voir ci-dessous), sans ce chevauchement.
 
 **Nouvelle métrique OTel, gauge `miami_vice_object_count`** (labels
-`dimension` ∈ `meta_class|layer|domain`, `key` = valeur) : `backend/
-telemetry.py` configure désormais, en plus du tracing (§6bis), un
+`dimension` ∈ `meta_class|layer|domain`, `key` = valeur, **`tenant`**
+ajouté par `plan-mark10.md` action 1 — nom du tenant, la valeur dédiée
+`_global_` pour un objet non-tenanté, ou la valeur dédiée `_all_` ajoutée
+par le correctif post-revue ci-dessus pour l'agrégat UNION « Tous » sans
+double comptage — jamais une chaîne vide ambiguë) :
+`backend/telemetry.py` configure désormais, en plus du tracing (§6bis), un
 `MeterProvider` + `PeriodicExportingMetricReader` + `OTLPMetricExporter`
 vers le même `OTEL_COLLECTOR_ENDPOINT` (pipeline `metrics` déjà en place,
 §6 — aucune modification de `monitoring-stack/otel-collector-config.yml`
@@ -581,14 +603,36 @@ cadencement d'export OTel (indépendant, ~60s) du cadencement de calcul.
 démarrage, pas de backfill historique), recalcule les comptages d'objets
 par meta-classe/layer/domaine (même requête SQL de base que
 `count_objects()`, `routes_read.py` §4, étendue au layer/domaine via le
-schéma JSON de `definition`) — **sans filtre tenant** (volontaire,
-différent de `count_objects()` : métrique Prometheus d'observabilité
-globale pour l'exploitant de la stack, Prometheus/Grafana n'ayant pas de
-RBAC dans cette stack dev). Ce n'est PAS en soi une absence de fuite :
-c'est précisément pour ça que l'endpoint applicatif qui la réexpose
+schéma JSON de `definition`, et désormais **ventilée par tenant**
+— `GROUP BY meta_class, class, tenants` plutôt que `meta_class, class` —
+suite à `plan-mark10.md` action 1, qui **revient** sur le choix
+volontairement cross-tenant d'origine ci-dessous, à la demande explicite
+de l'utilisateur, informé avant de trancher). Un objet tagué pour
+plusieurs tenants compte sous **chacun** d'eux (overlap, même sémantique
+que `_tenant_read_filter`/`count_objects()` : visible depuis n'importe
+lequel de ses tenants, donc compté sous chacun) ; un objet non-tenanté
+compte sous `_global_`. **Correctif post-revue (même date)** : en plus de
+cette ventilation par-tenant (volontairement en chevauchement), chaque
+(dimension, key) est **aussi** comptabilisé sous le label dédié `_all_`,
+une seule fois par objet quel que soit son nombre de tenants — chaque
+ligne SQL (`GROUP BY meta_class, class, tenants`, déjà une partition exacte
+des objets par leur valeur de `tenants`) contribue une seule fois à
+`_all_`. C'est ce label que consomme désormais la branche « Tous » de
+`GET /api/overview/object_counts/trend` (ci-dessus), à la place d'un
+`sum by` qui sommait à tort les labels par-tenant en chevauchement.
+Cardinalité bornée par (nombre de tenants connus + 2) × dimension × clé
+(+1 `_global_`, +1 `_all_`) — acceptable à l'échelle de ce projet, même
+arbitrage que d'autres plafonds similaires déjà assumés ailleurs (ex.
+`MAX_RELATED_PER_DIRECTION`, `routes_read.py`). La métrique Prometheus
+elle-même reste **sans filtrage RBAC à l'export** (volontaire, inchangé :
+métrique Prometheus d'observabilité globale pour l'exploitant de la stack,
+Prometheus/Grafana n'ayant pas de RBAC dans cette stack dev — ce n'est pas,
+en soi, une absence de fuite, même ventilée par tenant). C'est précisément
+pour ça que l'endpoint applicatif qui la réexpose
 (`GET /api/overview/object_counts/trend`) est réservé global-admin strict
 (correction post-arbitrage, voir ci-dessus) — sans ce gating, cet agrégat
-global fuiterait vers un utilisateur applicatif non-admin via ce proxy.
+(même ventilé par tenant) fuiterait vers un utilisateur applicatif
+non-admin via ce proxy.
 `_compute_object_counts()` pousse le résultat vers
 `telemetry.set_object_counts()`. Initialisé depuis `app.py`
 (`init_scheduler()`, même emplacement et même garde idempotente
@@ -711,13 +755,24 @@ fait nativement sans spanmetrics ; hors scope de cette action (pas listée
 dans les 3 sous-onglets au sens strict du plan, limitation acceptée).
 
 **Row Stats objets** : 3 panels `bargauge` (comptage courant, un par
-dimension `meta_class`/`layer`/`domain`, PromQL instantané
-`miami_vice_object_count{dimension="<dimension>"}`, légende `{{key}}`) +
-3 panels `timeseries` (tendance, même expr en requête de plage pilotée par
-le sélecteur de dashboard — équivalent Grafana de `GET /api/overview/
-object_counts/trend`). Mêmes labels exacts que la métrique déjà émise par
-`backend/telemetry.py`/`backend/scheduler.py` (§6ter) — aucune nouvelle
-métrique créée.
+dimension `meta_class`/`layer`/`domain`) + 3 panels `timeseries`
+(tendance, requête de plage pilotée par le sélecteur de dashboard —
+équivalent Grafana de `GET /api/overview/object_counts/trend`). Mêmes
+labels exacts que la métrique déjà émise par `backend/telemetry.py`/
+`backend/scheduler.py` (§6ter) — aucune nouvelle métrique créée. **Requête
+filtrée sur `miami_vice_object_count{dimension="<dimension>", tenant=
+"_all_"}`** (`plan-mark10.md` action 1, 2026-12-07 — avant cette action,
+simple `miami_vice_object_count{dimension="<dimension>"}`, légende
+`{{key}}`) : le gauge portant désormais aussi un label `tenant`, ce
+dashboard (qui n'a pas de notion de tenant de travail, contrairement à la
+page Overview de l'app) reproduit l'équivalent de l'option « Tous » via le
+label dédié `_all_` (agrégat UNION, un objet multi-tenant compté une seule
+fois). **Correctif post-revue (même date)** : un premier essai avait utilisé
+`sum by (dimension, key) (miami_vice_object_count{dimension="<dimension>"})`
+pour cet agrégat « Tous », mais sommait à tort les labels par-tenant
+(volontairement en chevauchement pour un objet multi-tenant) — double
+comptage corrigé en pointant directement sur `_all_`, même correctif que
+celui appliqué à `GET /api/overview/object_counts/trend` côté backend.
 
 **Fichiers** : `monitoring-stack/grafana/dashboards/overview.json`
 (nouveau). Aucun changement sur `monitoring-stack/grafana/provisioning/
