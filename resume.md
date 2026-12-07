@@ -1,11 +1,9 @@
 # Résumé — avancement du plan en cours
 
 > Vue rapide, juste le tableau récapitulatif. Détail complet de chaque
-> action (Problème/Correctif/Effort/Fichiers/Statut) : `plan-mark10.md`.
-> Marks 1 à 9 sont tous clos et archivés dans `finished plan/`
-> (`plan-mark1.md` à `plan-mark9.md`) — Mark 5 clôturé le 2026-12-07,
-> après report volontaire demandé par l'utilisateur le 2026-12-03
-> (« on fermera mark 5 »), déclenché explicitement sur sa demande.
+> action (Problème/Correctif/Effort/Fichiers/Statut) : `plan-mark11.md`.
+> Marks 1 à 10 sont tous clos et archivés dans `finished plan/`
+> (`plan-mark1.md` à `plan-mark10.md`).
 >
 > **Convention Speckit (pilote depuis 2026-12-04)** : une action pilotée
 > via [GitHub Spec Kit](https://github.com/github/spec-kit)
@@ -20,5 +18,6 @@
 
 | # | Action | Statut |
 |---|--------|--------|
-| 1 | Sélecteur de tenant de travail (Navbar) + tenants de démo | ✅ fait |
-| 2 | Vue carte (Navigation) : ouverture modale objet au double-clic, comme en tableau | ✅ fait |
+| 1 | Brancher le jeu de démo « gémologie » dans l'onglet Démo | 🔲 à faire |
+| 2 | Fonctionnalité « liste d'images externes par classe » | 🔲 à faire — démarche interactive à ouvrir |
+| 3 | Sidebar utilisable sur Diagramme + sélection multi-classes | 🔲 à faire — démarche interactive à ouvrir |
