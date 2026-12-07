@@ -1,0 +1,184 @@
+{
+  "meta_class": "demo_gemologie",
+  "tenants": ["DemoGemologie"],
+  "objects": [
+    {
+      "class": "famille_pierre",
+      "attributes": {
+        "nom": "Corindon",
+        "composition_chimique": "Al2O3 (oxyde d'aluminium)",
+        "systeme_cristallin": "Trigonal (rhomboédrique)"
+      }
+    },
+    {
+      "class": "famille_pierre",
+      "attributes": {
+        "nom": "Béryl",
+        "composition_chimique": "Be3Al2(SiO3)6",
+        "systeme_cristallin": "Hexagonal"
+      }
+    },
+    {
+      "class": "famille_pierre",
+      "attributes": {
+        "nom": "Quartz",
+        "composition_chimique": "SiO2 (dioxyde de silicium)",
+        "systeme_cristallin": "Trigonal (rhomboédrique)"
+      }
+    },
+    {
+      "class": "famille_pierre",
+      "attributes": {
+        "nom": "Grenat",
+        "composition_chimique": "X3Y2(SiO4)3 - varie selon l'espèce (fer, magnésium, manganèse, aluminium...)",
+        "systeme_cristallin": "Cubique"
+      }
+    },
+    {
+      "class": "famille_pierre",
+      "attributes": {
+        "nom": "Feldspath",
+        "composition_chimique": "Silicates d'aluminium avec potassium, sodium ou calcium",
+        "systeme_cristallin": "Triclinique ou monoclinique selon l'espèce"
+      }
+    },
+    {
+      "class": "famille_pierre",
+      "attributes": {
+        "nom": "Spinelle",
+        "composition_chimique": "MgAl2O4",
+        "systeme_cristallin": "Cubique"
+      }
+    },
+    {
+      "class": "pierre",
+      "attributes": {
+        "nom": "Rubis",
+        "famille": "Corindon",
+        "durete_mohs": 9.0,
+        "couleur": "Rouge (traces de chrome)",
+        "magnetique": false,
+        "lieux_decouverte": "Birmanie (Myanmar), Thaïlande, Sri Lanka, Madagascar, Mozambique",
+        "bienfaits_gemotherapie": "Traditionnellement associé à la vitalité et au courage (croyance populaire, non validée scientifiquement)",
+        "usage_principal": "bijouterie"
+      }
+    },
+    {
+      "class": "pierre",
+      "attributes": {
+        "nom": "Saphir",
+        "famille": "Corindon",
+        "durete_mohs": 9.0,
+        "couleur": "Bleu le plus souvent (fer et titane) ; existe dans presque toutes les couleurs sauf le rouge (qui devient un rubis)",
+        "magnetique": false,
+        "lieux_decouverte": "Cachemire (Inde), Sri Lanka, Madagascar, Australie, Montana (États-Unis)",
+        "bienfaits_gemotherapie": "Traditionnellement associé à la sagesse et à la clarté d'esprit (croyance populaire, non validée scientifiquement)",
+        "usage_principal": "bijouterie"
+      }
+    },
+    {
+      "class": "pierre",
+      "attributes": {
+        "nom": "Émeraude",
+        "famille": "Béryl",
+        "durete_mohs": 7.75,
+        "couleur": "Vert (chrome et/ou vanadium)",
+        "magnetique": false,
+        "lieux_decouverte": "Colombie, Zambie, Brésil, Éthiopie",
+        "bienfaits_gemotherapie": "Traditionnellement associée à l'harmonie et à la régénération (croyance populaire, non validée scientifiquement)",
+        "usage_principal": "bijouterie"
+      }
+    },
+    {
+      "class": "pierre",
+      "attributes": {
+        "nom": "Aigue-marine",
+        "famille": "Béryl",
+        "durete_mohs": 7.75,
+        "couleur": "Bleu pâle à bleu-vert (traces de fer)",
+        "magnetique": false,
+        "lieux_decouverte": "Brésil, Madagascar, Nigeria, Pakistan",
+        "bienfaits_gemotherapie": "Traditionnellement associée au calme et à la communication (croyance populaire, non validée scientifiquement)",
+        "usage_principal": "collection"
+      }
+    },
+    {
+      "class": "pierre",
+      "attributes": {
+        "nom": "Améthyste",
+        "famille": "Quartz",
+        "durete_mohs": 7.0,
+        "couleur": "Violet (traces de fer, couleur liée à une irradiation naturelle)",
+        "magnetique": false,
+        "lieux_decouverte": "Brésil, Uruguay, Zambie, Madagascar",
+        "bienfaits_gemotherapie": "Traditionnellement associée à la sérénité et à la protection (croyance populaire, non validée scientifiquement)",
+        "usage_principal": "lithotherapie"
+      }
+    },
+    {
+      "class": "pierre",
+      "attributes": {
+        "nom": "Citrine",
+        "famille": "Quartz",
+        "durete_mohs": 7.0,
+        "couleur": "Jaune à orangé (traces de fer)",
+        "magnetique": false,
+        "lieux_decouverte": "Brésil (souvent de l'améthyste chauffée), Madagascar, Zambie",
+        "bienfaits_gemotherapie": "Traditionnellement associée à la joie et à l'abondance (croyance populaire, non validée scientifiquement)",
+        "usage_principal": "lithotherapie"
+      }
+    },
+    {
+      "class": "pierre",
+      "attributes": {
+        "nom": "Grenat almandin",
+        "famille": "Grenat",
+        "durete_mohs": 7.25,
+        "couleur": "Rouge profond à brun-rouge",
+        "magnetique": true,
+        "lieux_decouverte": "Inde, Sri Lanka, États-Unis, Brésil",
+        "bienfaits_gemotherapie": "Traditionnellement associé à l'énergie et à la passion (croyance populaire, non validée scientifiquement)",
+        "usage_principal": "bijouterie"
+      }
+    },
+    {
+      "class": "pierre",
+      "attributes": {
+        "nom": "Pierre de lune",
+        "famille": "Feldspath",
+        "durete_mohs": 6.25,
+        "couleur": "Blanc bleuté à incolore, avec un effet de scintillement bleuté (adularescence)",
+        "magnetique": false,
+        "lieux_decouverte": "Sri Lanka, Inde, Madagascar, Myanmar",
+        "bienfaits_gemotherapie": "Traditionnellement associée à l'intuition et aux cycles féminins (croyance populaire, non validée scientifiquement)",
+        "usage_principal": "lithotherapie"
+      }
+    },
+    {
+      "class": "pierre",
+      "attributes": {
+        "nom": "Labradorite",
+        "famille": "Feldspath",
+        "durete_mohs": 6.25,
+        "couleur": "Gris à gris-vert, avec des reflets irisés bleu-vert (labradorescence)",
+        "magnetique": false,
+        "lieux_decouverte": "Canada (Labrador), Madagascar, Finlande",
+        "bienfaits_gemotherapie": "Traditionnellement associée à la transformation et à la protection (croyance populaire, non validée scientifiquement)",
+        "usage_principal": "collection"
+      }
+    },
+    {
+      "class": "pierre",
+      "attributes": {
+        "nom": "Spinelle rouge",
+        "famille": "Spinelle",
+        "durete_mohs": 8.0,
+        "couleur": "Rouge (historiquement souvent confondu avec le rubis)",
+        "magnetique": false,
+        "lieux_decouverte": "Birmanie (Myanmar), Sri Lanka, Tadjikistan",
+        "bienfaits_gemotherapie": "Traditionnellement associé à la vitalité (croyance populaire, non validée scientifiquement)",
+        "usage_principal": "bijouterie"
+      }
+    }
+  ]
+}

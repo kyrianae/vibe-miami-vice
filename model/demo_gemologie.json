@@ -1,0 +1,77 @@
+{
+    "$schema": "schema.json",
+    "meta_class": "demo_gemologie",
+    "classes": [
+        {
+            "class": "famille_pierre",
+            "displayname": "{{nom}}",
+            "layers": ["demo"],
+            "attributes": [
+                {
+                    "domain": "details",
+                    "name": "nom",
+                    "type": "string"
+                },
+                {
+                    "domain": "mineralogie",
+                    "name": "composition_chimique",
+                    "type": "string"
+                },
+                {
+                    "domain": "mineralogie",
+                    "name": "systeme_cristallin",
+                    "type": "string"
+                }
+            ]
+        },
+        {
+            "class": "pierre",
+            "displayname": "{{nom}}",
+            "layers": ["demo"],
+            "attributes": [
+                {
+                    "domain": "details",
+                    "name": "nom",
+                    "type": "string"
+                },
+                {
+                    "domain": "details",
+                    "name": "famille",
+                    "type": "joint-1-1",
+                    "classes": ["famille_pierre"]
+                },
+                {
+                    "domain": "proprietes",
+                    "name": "durete_mohs",
+                    "type": "float"
+                },
+                {
+                    "domain": "proprietes",
+                    "name": "couleur",
+                    "type": "string"
+                },
+                {
+                    "domain": "proprietes",
+                    "name": "magnetique",
+                    "type": "boolean"
+                },
+                {
+                    "domain": "origine",
+                    "name": "lieux_decouverte",
+                    "type": "string"
+                },
+                {
+                    "domain": "usage",
+                    "name": "bienfaits_gemotherapie",
+                    "type": "string"
+                },
+                {
+                    "domain": "usage",
+                    "name": "usage_principal",
+                    "type": "select",
+                    "values": ["bijouterie", "collection", "lithotherapie", "industriel"]
+                }
+            ]
+        }
+    ]
+}
