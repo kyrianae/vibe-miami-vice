@@ -18,8 +18,8 @@ export interface AttributeDefinition {
   classes?: string[];
   constraint?: string;
   sql_constraint?: string;
-  // Séparateur de colonnes, réservé au type 'csv' (plan-mark3.md action 3).
-  // Défaut ',' côté frontend si absent (voir NavigationPage.tsx).
+  // Séparateur réservé au type 'csv' (colonnes, plan-mark3.md action 3).
+  // Défaut côté frontend si absent : ','.
   separator?: string;
   // Liste fixe des valeurs autorisées, réservée au type 'select'
   // (plan-mark3.md action 7). Requis côté model/schema.json si type = select.

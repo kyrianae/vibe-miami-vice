@@ -187,11 +187,46 @@ def create_or_update_object(ctx, conn, body):
             # pointeur "<version>:<nom>" côté client - seule la route
             # dédiée POST /api/write/object/<id>/file/<attribute>
             # (multipart, routes_files.py) construit ce pointeur après
-            # avoir réellement écrit le contenu via FileStorage.
-            if attr_def.get("type") in ("file", "image", "csv"):
+            # avoir réellement écrit le contenu via FileStorage. "image"
+            # en est sorti (plan-mark11.md action 2) : contrairement à
+            # file/csv, "image" accepte aussi des pointeurs externes
+            # "url:..." saisis directement en JSON, et son chemin JSON
+            # générique sert aussi à retirer/réordonner des pointeurs
+            # internes déjà actifs (galerie multi-valeur) - validé juste
+            # en dessous.
+            # "logo" (plan-mark11.md action 2, bug 1 post-arbitrage) : reste
+            # bloqué sur ce chemin JSON générique comme file/csv, MÊME s'il
+            # est de type "image" - l'invariant "logo = 1 seule valeur
+            # active" (list_logos, NavigationPage.tsx) ne doit jamais pouvoir
+            # être cassé en glissant un second pointeur "url:"/déjà-actif à
+            # côté du logo actif via ce chemin générique (seul
+            # routes_files.py, remplacement strict, écrit "logo").
+            if attr_def.get("type") in ("file", "csv") or attr_name == "logo":
                 abort(400, description=f"Attribut {attr_name!r} (type {attr_def['type']}) : écriture réservée à POST /api/write/object/<id>/file/<attribute> (multipart)")
 
             received_values = attr_value if isinstance(attr_value, list) else [attr_value]
+
+            if attr_def.get("type") == "image":
+                # Garde-fou (plan-mark11.md action 2) : un pointeur interne
+                # ne peut JAMAIS être fabriqué via ce chemin JSON générique
+                # (il ne prouverait aucune écriture réelle de fichier) -
+                # seule une valeur "url:<http(s)://...>" (nouvelle image
+                # externe) ou un pointeur déjà actif sur cet attribut (donc
+                # simplement conservé/réordonné, ou omis = retiré) est
+                # accepté ici.
+                existing_values = {
+                    v["value"] for v in (existing_by_name.get(attr_name) or {}).get("values", [])
+                }
+                for v in received_values:
+                    if not (isinstance(v, str) and (v.startswith("url:") or v in existing_values)):
+                        abort(400, description=f"Attribut {attr_name!r} (type image) : valeur {v!r} invalide ici - seul un pointeur 'url:<http(s)://...>' ou un pointeur déjà actif (réordonnancement/retrait) est accepté ; un nouveau pointeur interne ne s'obtient que par upload réel")
+                # Dédoublonnage (plan-mark11.md action 2, bug 1) : deux
+                # occurrences identiques dans received_values créeraient deux
+                # lignes attribute_value actives identiques via
+                # _apply_attribute_diff (match-puis-pop, pas de dédup intra-
+                # liste) - ordre préservé, scope strict au type "image".
+                received_values = list(dict.fromkeys(received_values))
+
             _apply_attribute_diff(
                 cur, object_id, attr_name, attr_def,
                 existing_by_name.get(attr_name), received_values
@@ -212,6 +247,16 @@ def create_or_update_object(ctx, conn, body):
         # construction plus accès au texte en clair pour le resoumettre
         # à l'identique (lecture générique masquée), et un oubli de
         # ressaisie ne doit jamais effacer silencieusement un secret.
+        #
+        # Extension à "file"/"image"/"csv" (plan-mark11.md action 2, bug
+        # confirmé empiriquement : upload d'image puis édition JSON d'un
+        # champ sans rapport fermait silencieusement la valeur active de
+        # CHAQUE attribut file/image/csv de l'objet) : ces trois types ne
+        # sont, PAR CONSTRUCTION, jamais inclus dans "attributes" du corps
+        # JSON générique (gérés par des routes dédiées - upload multipart,
+        # ou pour "image" le garde-fou url:/pointeur actif ci-dessus) -
+        # leur omission dans ce corps ne doit donc jamais être interprétée
+        # comme une fermeture volontaire, exactement comme "secret".
         for attr_name, existing_attr in existing_by_name.items():
             if attr_name in seen_attr_names:
                 continue
@@ -221,11 +266,15 @@ def create_or_update_object(ctx, conn, body):
             # jamais être traité comme un attribut scalaire ordinaire
             # qu'une omission referme silencieusement.
             omitted_attr_def = _resolve_attr_def(all_classes, body["class"], attr_name)
-            if omitted_attr_def and omitted_attr_def.get("type") == "secret":
-                # Limite connue acceptée (pas à corriger ici) : aucune voie
-                # n'existe pour fermer explicitement un secret actif via
-                # l'API - une valeur vide serait chiffrée et stockée comme
-                # valeur active normale, pas comme fermeture.
+            if omitted_attr_def and omitted_attr_def.get("type") in ("secret", "file", "image", "csv"):
+                # Limite connue acceptée pour "secret" (pas à corriger ici) :
+                # aucune voie n'existe pour fermer explicitement un secret
+                # actif via l'API - une valeur vide serait chiffrée et
+                # stockée comme valeur active normale, pas comme fermeture.
+                # Pour "file"/"image"/"csv" : la fermeture explicite passe
+                # par les routes dédiées (upload remplaçant, ou pour
+                # "image" le chemin JSON générique qui, lui, REÇOIT la clé
+                # - ce n'est que son OMISSION qui est ici sans effet).
                 continue
             for ev in existing_attr["values"]:
                 cur.execute("UPDATE attribute_value SET valid_to = now() WHERE id = %s", (ev["id"],))
@@ -339,6 +388,14 @@ def _write_object_multipart():
         # avant, cohérent avec les autres résolutions de classe non liées au
         # chiffrement/masquage secret (tenants, displayname...) dans ce
         # module.
+        # "image" reste dans ce groupe "fichier multipart" même après
+        # plan-mark11.md action 2 (contrairement au chemin JSON générique de
+        # write_object, qui l'en a sorti) : choix de simplification assumé -
+        # une création avec une image EXTERNE ("url:...") dès le départ reste
+        # possible via write_object (JSON pur, pas besoin de multipart) ; une
+        # création mixte upload+externe en une seule requête n'est pas
+        # supportée (non demandé, acceptable en pratique - l'objet peut être
+        # créé d'abord puis édité pour compléter sa galerie).
         file_attr_defs = {
             a["name"]: a
             for a in class_def.get("attributes", [])
@@ -513,6 +570,25 @@ def _coerce_typed_value(attr_def, raw_value):
         if str_value not in allowed_values:
             abort(400, description=f"Valeur invalide pour l'attribut {attr_name!r} (type select) : {raw_value!r}, valeurs autorisées : {allowed_values!r}")
         return "value_string", str_value
+
+    if attr_type == "image":
+        # Extension du type "image" (plan-mark11.md action 2, remplace le
+        # type distinct "image-url-list" abandonné) : une valeur peut être
+        # soit un pointeur interne construit exclusivement par
+        # routes_files.py après un upload réel ("<version>:<nom>" ou
+        # "ref:..."), soit un pointeur externe "url:<http(s)://...>" saisi
+        # tel quel par l'utilisateur (aucun fichier uploadé, l'image reste
+        # hébergée ailleurs - le navigateur client la charge directement,
+        # jamais le backend, donc aucun risque SSRF). Seule la forme
+        # "url:" est validée ici : un pointeur interne n'est jamais
+        # resoumis à une validation de forme supplémentaire (comportement
+        # inchangé).
+        if isinstance(raw_value, str) and raw_value.startswith("url:"):
+            url = raw_value[len("url:"):]
+            if not (url.startswith("http://") or url.startswith("https://")):
+                abort(400, description=f"Attribut {attr_name!r} (type image) : URL invalide {url!r}, doit commencer par http:// ou https://")
+            return "value_string", raw_value
+        return "value_string", str(raw_value)
 
     if attr_type == "secret":
         # Valeur sensible (plan-mark3.md action 8, specifications/
@@ -732,6 +808,12 @@ def write_attribute_value(cls, object_id, attribute, value):
             if attr_def is None:
                 abort(400, description=f"Attribut '{attribute}' non déclaré dans le modèle de la classe '{cls}'")
 
+            # "image" reste bloqué ici délibérément (plan-mark11.md action 2),
+            # contrairement au chemin JSON générique de write_object : cette
+            # route ne porte qu'UNE SEULE valeur (voir docstring ci-dessus,
+            # "il ne reste qu'une seule valeur active") - l'ouvrir écraserait
+            # toute la galerie multi-valeur d'un attribut "image" au lieu de
+            # n'en modifier qu'une entrée. Pas un oubli.
             if attr_def.get("type") in ("file", "image", "csv"):
                 abort(400, description=f"Attribut '{attribute}' (type {attr_def['type']}) : écriture réservée à la route dédiée d'upload multipart")
 

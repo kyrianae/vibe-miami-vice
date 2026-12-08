@@ -1520,7 +1520,10 @@ export default function ConfigurationPage({ selectedMetaClass, authInfo, onSelec
                                     ) : (attr.type === 'file' || attr.type === 'image' || attr.type === 'secret' || attr.type === 'boolean') ? (
                                       // boolean (plan-mark3.md action 19) : type le plus simple du jeu,
                                       // aucun champ requis supplémentaire (pas de values/classes/separator) -
-                                      // même traitement "Aucune option" que file/image/secret.
+                                      // même traitement "Aucune option" que file/image/secret. "image"
+                                      // (plan-mark11.md action 2) : galerie multi-valeur + convention
+                                      // "url:<...>" gérées exclusivement dans la modale fiche objet
+                                      // (NavigationPage.tsx), aucune option de configuration ici.
                                       <span style={{ fontSize: 11, color: 'var(--color-text-muted)' }}>Aucune option</span>
                                     ) : (
                                       // Fallback string/integer/float.

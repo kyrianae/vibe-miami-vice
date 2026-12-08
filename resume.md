@@ -19,5 +19,11 @@
 | # | Action | Statut |
 |---|--------|--------|
 | 1 | Brancher le jeu de démo « gémologie » dans l'onglet Démo | ✅ fait |
-| 2 | Fonctionnalité « liste d'images externes par classe » | 🔲 à faire — démarche interactive à ouvrir |
-| 3 | Sidebar utilisable sur Diagramme + sélection multi-classes | 🔲 à faire — démarche interactive à ouvrir |
+| 2 | Type `image` unifié (download/externe, multi-valeur) + classe `gisement` | ✅ fait |
+| 3 | Sidebar utilisable sur Diagramme + sélection multi-classes/objets | 🔲 à faire — démarche interactive à ouvrir (groupée avec l'action 5) |
+| 4 | Tri et filtrage des colonnes en vue tableau (Navigation) | 🔲 à faire — dispatch différé après l'action 2 |
+| 5 | Icônes œil de la Sidebar : incohérence meta-classe/layer vs classe | 🔲 à faire — démarche interactive à ouvrir (groupée avec l'action 3) |
+| 6 | Vue tableau (Navigation) : groupes dépliés par défaut | 🔲 à faire — dispatch différé après l'action 2 |
+| 7 | Palette de couleurs configurable pour les classes | 🔲 à faire — dispatch différé après l'action 2, point à clarifier (id de classe) |
+| 8 | Normaliser les classes en lignes DB avec id stable | 🔲 **PRIORITÉ** — dispatch différé après l'action 2, avant 3/5/6/7 |
+| 9 | Notion de classe dérivée (héritage) | 🔲 à faire — démarche interactive différée, explicitement pas maintenant |

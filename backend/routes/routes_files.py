@@ -202,7 +202,23 @@ def write_object_file(object_id, attribute):
                 abort(404, description="Objet non trouvé")
 
             existing_attr = _load_active_attributes_by_name(conn, object_id).get(attribute)
-            _apply_attribute_diff(cur, object_id, attribute, attr_def, existing_attr, [pointer])
+            # Galerie multi-valeur "image" (plan-mark11.md action 2) : un
+            # upload sur un attribut "image" AJOUTE le nouveau pointeur aux
+            # valeurs actives existantes plutôt que de les remplacer - sauf
+            # pour l'attribut réservé "logo", qui garde le remplacement
+            # (convention de nom déjà spéciale-casée ailleurs, ex.
+            # NavigationPage.tsx/list_logos ci-dessous - ne pas casser le
+            # flux "changer le logo" existant). "file"/"csv" : inchangés,
+            # toujours remplacement (une seule valeur a toujours fait sens
+            # pour ces deux types, jamais une galerie).
+            if attr_def["type"] == "image" and attribute != "logo":
+                existing_values = [v["value"] for v in (existing_attr or {}).get("values", [])]
+                # Dédoublonnage (plan-mark11.md action 2, bug 1) : un pointeur
+                # déterministe déjà actif ne doit jamais être réajouté deux fois.
+                new_values = existing_values if pointer in existing_values else existing_values + [pointer]
+            else:
+                new_values = [pointer]
+            _apply_attribute_diff(cur, object_id, attribute, attr_def, existing_attr, new_values)
 
         conn.commit()
         return jsonify({
@@ -535,7 +551,19 @@ def write_object_file_reference(object_id, attribute):
                 abort(404, description="Objet non trouvé")
 
             existing_attr = _load_active_attributes_by_name(conn, object_id).get(attribute)
-            _apply_attribute_diff(cur, object_id, attribute, attr_def, existing_attr, [ref_pointer])
+            # Même traitement append/remplacement que write_object_file,
+            # par symétrie (plan-mark11.md action 2) : cohérence du même
+            # mécanisme partagé entre upload direct et réutilisation par
+            # référence.
+            if attr_def["type"] == "image" and attribute != "logo":
+                existing_values = [v["value"] for v in (existing_attr or {}).get("values", [])]
+                # Dédoublonnage (plan-mark11.md action 2, bug 1) : deux appels
+                # avec exactement la même source produisent le même
+                # ref_pointer déterministe - ne jamais le dupliquer.
+                new_values = existing_values if ref_pointer in existing_values else existing_values + [ref_pointer]
+            else:
+                new_values = [ref_pointer]
+            _apply_attribute_diff(cur, object_id, attribute, attr_def, existing_attr, new_values)
 
         conn.commit()
         return jsonify({

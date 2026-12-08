@@ -441,6 +441,74 @@ création/édition, tous deux dans `NavigationPage.tsx`. Détail complet
 (éditeur `ConfigurationPage.tsx`, filtre vue carte, garde-fou de
 sauvegarde) : §6.22 de [05-frontend.md](05-frontend.md).
 
+## 3.2undecies Extensions Mark 11 : type `image` étendu — galerie multi-valeur + pointeurs externes `url:...` (ajout 2026-12-07/08, action 2)
+
+**Pas de nouveau type d'attribut** : `attributes[].type` enum
+(`model/schema.json`) reste inchangé — une 1re conception avait introduit un
+type distinct `"image-url-list"`, abandonnée en cours d'implémentation au
+profit d'une extension du type `image` existant (§3.2bis), qui pointait
+jusqu'ici exclusivement vers un fichier **uploadé** en `FileStorage`
+(pointeur interne `"<version>:<nom>"`/`"ref:..."`). Depuis cette action, un
+attribut `image` accepte **en plus** un pointeur externe littéral
+`"url:<http(s)://...>"`, jamais uploadé — l'image reste hébergée ailleurs,
+le navigateur client la charge directement (aucun fetch serveur, donc aucun
+risque SSRF côté backend). Les deux formes de pointeur (interne et `url:`)
+coexistent librement sur un même attribut.
+
+- **Multi-valeur par défaut, sauf `logo`** : un attribut `image` devient une
+  **galerie** — chaque nouvel upload ou pointeur `url:` reçu **s'ajoute**
+  aux valeurs actives existantes (même mécanisme d'historisation que
+  `joint-1-n`, plusieurs lignes `attribute_value` actives pour le même
+  `attribute`), sans jamais fermer les précédentes. **Exception** :
+  l'attribut de nom réservé **`logo`** (convention déjà spéciale-casée
+  ailleurs, `GET /api/logos`/`list_logos`, §4.6 de
+  [04-api-backend.md](04-api-backend.md)) garde le comportement historique
+  de **remplacement** (une seule valeur active à la fois) — un logo a
+  toujours un sens singulier, et ouvrir une galerie sur ce nom casserait le
+  flux existant "changer le logo". Ce n'est pas un nouveau champ de
+  configuration : la détection se fait sur le **nom littéral** de
+  l'attribut (`attribute == "logo"`), pas un flag.
+- **Stockage** : toujours `attribute`/`attribute_value.value_string`,
+  aucune nouvelle table, aucun nouveau champ de schéma — un pointeur par
+  ligne active (interne ou `url:...`), jamais de séparateur/jointure de
+  chaîne (le séparateur `"separator"` du schéma reste exclusivement réservé
+  à `csv`, §3.2bis — la 1re conception envisageait de le réutiliser pour
+  des URLs jointes, abandonné avec le type distinct).
+- **Validation (`_coerce_typed_value`, `backend/routes/routes_write.py`)** :
+  un pointeur reçu commençant par `"url:"` a son reste validé — doit
+  commencer par `http://` ou `https://`, sinon `abort(400)` citant l'URL
+  fautive et l'attribut. Un pointeur interne n'est jamais revalidé en forme
+  ici (comportement inchangé) : il ne peut être construit que par
+  `backend/routes/routes_files.py` après un upload réel, jamais fabriqué
+  côté client.
+- **Garde-fou du chemin JSON générique (`write_object`, voir aussi §4.19 de
+  [04-api-backend.md](04-api-backend.md))** : contrairement à `file`/`csv`
+  (toujours 400 sur `POST /api/write/object` JSON, écriture réservée aux
+  routes multipart dédiées), l'attribut `image` est débloqué sur ce chemin
+  — mais une valeur reçue n'y est acceptée QUE si elle est `url:`-préfixée
+  (nouvelle image externe) OU déjà active sur cet attribut (simple
+  réordonnancement/retrait d'un pointeur existant, no-op de contenu) :
+  aucune autre valeur ne passe, ce qui rend impossible la fabrication d'un
+  pointeur interne par ce chemin (un pointeur interne ne prouve une
+  écriture réelle que s'il vient de `routes_files.py`).
+- **Portée** : attribut de classe comme n'importe quel autre (défini une
+  fois dans `model/<meta_class>.json`, valeurs par objet) — pas de liste
+  partagée hors objet.
+- **Affichage (`frontend/src/pages/NavigationPage.tsx`)** : galerie dans la
+  modale fiche objet (création/édition), hors attribut `logo`, quelle que
+  soit la vue d'origine (tableau ou carte) ; ajout d'URL externe ou upload
+  différés à l'action « Enregistrer » (pas d'écriture immédiate par
+  vignette) ; indicateur `+N autres` en cellule tableau/carte au-delà de la
+   première valeur. Détail complet : §6.9bis de
+  [05-frontend.md](05-frontend.md).
+- **Démonstration** : `model/demo_gemologie.json`, nouvelle classe
+  `gisement` (`pays`/`region`, string), attribut `pierre.gisements`
+  (`joint-1-n` → `gisement`, remplace l'ancien `lieux_decouverte` string
+  libre) et attribut `pierre.photos` (type `image`, domaine `details`,
+  valeurs `"url:..."` reprises dans `model/demo_gemologie.objects.json`
+  depuis `model/demo_gemologie.images.json`, conservé tel quel comme
+  référence source/licence/attribution).
+
 ## 3.3 Fichiers de modèle fournis
 
 **`model/organisation.json`** — meta-classe `organisation` (action 17,

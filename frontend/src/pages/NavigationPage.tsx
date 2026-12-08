@@ -221,7 +221,21 @@ function CsvPreviewTable({ objectId, attribute, version, separator }: { objectId
   );
 }
 
+// Pointeur "url:<http(s)://...>" (plan-mark11.md action 2, extension du
+// type "image" - image hébergée en externe, jamais uploadée) : ne passe
+// jamais par parseFilePointer (qui le reconnaît déjà comme non-numérique
+// et retourne null par construction du split), vérifié AVANT tout appel à
+// parseFilePointer/ImagePreview, qui ne savent traiter qu'un pointeur
+// interne.
 function FileAttributeValueDisplay({ objectId, attrDef, value, onSelect }: { objectId: number; attrDef: AttributeDefinition; value: string; onSelect?: () => void }) {
+  if (attrDef.type === 'image' && value.startsWith('url:')) {
+    const url = value.slice('url:'.length);
+    return (
+      <a href={url} target="_blank" rel="noopener noreferrer" onClick={() => onSelect?.()}>
+        <img src={url} alt={attrDef.name} style={{ maxWidth: 80, maxHeight: 80, borderRadius: 4, display: 'block' }} />
+      </a>
+    );
+  }
   const pointer = parseFilePointer(value);
   if (!pointer) return <span>{value}</span>;
   const { version, filename } = pointer;
@@ -694,6 +708,21 @@ export default function NavigationPage({ selectedMetaClass, selectedClass, readO
   // l'un des deux par attribut, le dernier choisi par l'utilisateur gagne
   // (voir les onChange ci-dessous, qui remettent l'autre à null).
   const [newFileReferences, setNewFileReferences] = useState<Record<string, LogoEntry | null>>({});
+  // Galerie "image" multi-valeur (plan-mark11.md action 2, hors "logo" qui
+  // garde newFileUploads/newFileReferences single-value ci-dessus) : deux
+  // états dédiés plutôt qu'une extension de newFileUploads (File | File[]),
+  // pour ne pas changer la forme de newFileUploads partout où il est déjà
+  // consommé (file/csv restent strictement File | null) - choix assumé,
+  // documenté dans le rapport de fin de tâche.
+  // - newImagePending : liste PENDING des pointeurs actifs (pointeurs
+  //   internes conservés/retirés/réordonnés + nouveaux "url:...") par
+  //   attribut, state pur tant qu'"Enregistrer" n'a pas été cliqué.
+  // - newImageDownloads : fichiers obtenus par fetch client d'une URL
+  //   ("Télécharger" coché), en attente du même "Enregistrer" avant upload
+  //   réel (apiWriteObjectFile) - jamais uploadés à l'ajout.
+  const [newImagePending, setNewImagePending] = useState<Record<string, string[]>>({});
+  const [newImageDownloads, setNewImageDownloads] = useState<Record<string, File[]>>({});
+  const [imageUrlDraft, setImageUrlDraft] = useState<Record<string, { url: string; download: boolean }>>({});
   const [availableLogos, setAvailableLogos] = useState<LogoEntry[]>([]);
   // Refs du <input type="file"> caché de chaque attribut "logo" - cliquer
   // sur l'aperçu déclenche directement le sélecteur de fichier natif (pas
@@ -1033,12 +1062,18 @@ export default function NavigationPage({ selectedMetaClass, selectedClass, readO
       setJointValues(joints);
       setNewFileUploads({});
       setNewFileReferences({});
+      setNewImagePending({});
+      setNewImageDownloads({});
+      setImageUrlDraft({});
       loadCandidatesForDef(def);
     } else {
       setNewAttrs({});
       setJointValues({});
       setNewFileUploads({});
       setNewFileReferences({});
+      setNewImagePending({});
+      setNewImageDownloads({});
+      setImageUrlDraft({});
     }
   };
 
@@ -1054,6 +1089,7 @@ export default function NavigationPage({ selectedMetaClass, selectedClass, readO
 
     const attrs: Record<string, string> = {};
     const joints: Record<string, number[]> = {};
+    const imagePendingInit: Record<string, string[]> = {};
     for (const attrDef of def.attributes) {
       const attrVal = detail.attributes.find((a) => a.name === attrDef.name);
       if (attrDef.type === 'joint-1-1' || attrDef.type === 'joint-1-n') {
@@ -1062,6 +1098,10 @@ export default function NavigationPage({ selectedMetaClass, selectedClass, readO
               .filter((v): v is { joint_id: number } => typeof v === 'object' && 'joint_id' in v)
               .map((v) => v.joint_id)
           : [];
+      } else if (attrDef.type === 'image' && attrDef.name !== 'logo') {
+        // Galerie multi-valeur (plan-mark11.md action 2) : pending list
+        // initialisée depuis les pointeurs actuellement actifs.
+        imagePendingInit[attrDef.name] = attrVal ? attrVal.values.map((v) => String(v)) : [];
       } else if (attrDef.type === 'file' || attrDef.type === 'image' || attrDef.type === 'csv') {
         // Géré par newFileUploads : la valeur actuelle (pointeur) reste
         // lisible via detailCache dans le rendu du formulaire, jamais
@@ -1084,8 +1124,53 @@ export default function NavigationPage({ selectedMetaClass, selectedClass, readO
     setJointValues(joints);
     setNewFileUploads({});
     setNewFileReferences({});
+    setNewImagePending(imagePendingInit);
+    setNewImageDownloads({});
+    setImageUrlDraft({});
     loadCandidatesForDef(def);
     setShowCreate(true);
+  };
+
+  // --- Galerie "image" : ajout d'une URL (externe ou à télécharger) ---
+  // (plan-mark11.md action 2). Convention "tout se joue à Enregistrer" :
+  // le cas externe (non coché) ne fait QUE modifier newImagePending (state
+  // pur) ; le cas "Télécharger" fait un fetch CLIENT immédiat (CORS à la
+  // charge du navigateur, choix assumé) pour obtenir un File, mais ne
+  // l'uploade PAS ici - juste ajouté à newImageDownloads, uploadé seulement
+  // au clic "Enregistrer" (handleSave).
+  const addImageUrlEntry = async (attrName: string) => {
+    const draft = imageUrlDraft[attrName] || { url: '', download: false };
+    const url = draft.url.trim();
+    if (!url) return;
+    if (!(url.startsWith('http://') || url.startsWith('https://'))) {
+      addToast('error', 'URL invalide : doit commencer par http:// ou https://');
+      return;
+    }
+    if (draft.download) {
+      if (!editingObjectId) return; // garde défensive, case désactivée en création
+      try {
+        const resp = await fetch(url);
+        if (!resp.ok) throw new Error('fetch failed');
+        const blob = await resp.blob();
+        const rawName = url.split('/').pop()?.split('?')[0] || '';
+        const file = new File([blob], rawName || 'image', { type: blob.type || 'application/octet-stream' });
+        setNewImageDownloads((prev) => ({ ...prev, [attrName]: [...(prev[attrName] || []), file] }));
+      } catch {
+        addToast('error', "Échec du téléchargement de l'image depuis cette URL (réseau ou CORS)");
+        return;
+      }
+    } else {
+      setNewImagePending((prev) => ({ ...prev, [attrName]: [...(prev[attrName] || []), `url:${url}`] }));
+    }
+    setImageUrlDraft((prev) => ({ ...prev, [attrName]: { url: '', download: false } }));
+  };
+
+  const removeImagePendingValue = (attrName: string, value: string) => {
+    setNewImagePending((prev) => ({ ...prev, [attrName]: (prev[attrName] || []).filter((v) => v !== value) }));
+  };
+
+  const removeImageDownload = (attrName: string, index: number) => {
+    setNewImageDownloads((prev) => ({ ...prev, [attrName]: (prev[attrName] || []).filter((_, i) => i !== index) }));
   };
 
   // --- Delete (suppression logique, action 6.1) ---
@@ -1128,11 +1213,33 @@ export default function NavigationPage({ selectedMetaClass, selectedClass, readO
             attributes[attr.name] = attributes[attr.name] === 'true';
           }
           const ids = jointValues[attr.name];
-          if (!ids || ids.length === 0) continue;
-          if (attr.type === 'joint-1-1') attributes[attr.name] = { joint_id: ids[0] };
-          else if (attr.type === 'joint-1-n') attributes[attr.name] = ids.map((id) => ({ joint_id: id }));
+          if (ids && ids.length > 0) {
+            if (attr.type === 'joint-1-1') attributes[attr.name] = { joint_id: ids[0] };
+            else if (attr.type === 'joint-1-n') attributes[attr.name] = ids.map((id) => ({ joint_id: id }));
+            continue;
+          }
+          // Galerie "image" (plan-mark11.md action 2, hors "logo") : la
+          // pending list COMPLÈTE est envoyée dans "attributes" (pointeurs
+          // internes conservés/retirés + nouveaux "url:...") - fonctionne
+          // désormais sans fermer silencieusement les autres attributs
+          // fichier de l'objet (correctif section 2, routes_write.py). Non
+          // envoyée à la création si vide (rien à créer/effacer) ; toujours
+          // envoyée en édition, même vide (= "tout retirer").
+          if (attr.type === 'image' && attr.name !== 'logo') {
+            const pending = newImagePending[attr.name] || [];
+            if (editingObjectId || pending.length > 0) {
+              attributes[attr.name] = pending;
+            }
+          }
         }
       }
+      // Attributs "image" (hors logo) : jamais envoyés via la création
+      // multipart (routes_write.py::_write_object_multipart les rejette
+      // explicitement, comme file/csv) - exclus de "metadata.attributes"
+      // ci-dessous, posés séparément après coup via un appel JSON dédié.
+      const imageAttrNames = (def?.attributes || [])
+        .filter((a) => a.type === 'image' && a.name !== 'logo')
+        .map((a) => a.name);
       const fileEntries = Object.entries(newFileUploads).filter(
         (entry): entry is [string, File] => entry[1] != null
       );
@@ -1148,10 +1255,12 @@ export default function NavigationPage({ selectedMetaClass, selectedClass, readO
         // doublon). Réservé à la création : l'édition d'un objet existant
         // n'a pas ce risque (un retry réutilise le même object_id), elle
         // garde le flux JSON + upload(s) séparé(s) ci-dessous.
+        const metadataAttributes = { ...attributes };
+        for (const name of imageAttrNames) delete metadataAttributes[name];
         const metadata: { meta_class: string; class: string; attributes: Record<string, unknown>; tenants?: string[] } = {
           meta_class: newMetaClass,
           class: newClass,
-          attributes,
+          attributes: metadataAttributes,
         };
         if (objectTenant && (authInfo.isGlobalAdmin || (authInfo.isTenantAdmin && authInfo.tenants.length > 1))) metadata.tenants = [objectTenant];
         const files: Record<string, File> = {};
@@ -1159,6 +1268,43 @@ export default function NavigationPage({ selectedMetaClass, selectedClass, readO
         const res = await apiWriteObjectCreateMultipart(metadata, files);
         objectId = res.id;
         resultId = res.id;
+
+        // Création mixte upload local + image(s) externe(s) sur le MÊME
+        // attribut (plan-mark11.md action 2, bug 2 post-arbitrage) : le
+        // pointeur fraîchement créé par l'upload multipart ci-dessus
+        // n'existe pas encore dans "attributes" (construit avant la
+        // création, donc avant que ce pointeur existe) - envoyer
+        // uniquement "attributes[name]" (= pending url: seules) dans le
+        // second appel JSON fermerait silencieusement ce pointeur qui
+        // vient d'être créé (chemin JSON générique = remplacement complet
+        // de la liste reçue). Pour tout attribut concerné par les DEUX
+        // (upload local ET pending url:), un apiReadObject permet de
+        // récupérer le(s) pointeur(s) actif(s) tout juste créés et de les
+        // fusionner (dédoublonnés) aux entrées url: en attente avant
+        // l'envoi - pas mis en detailCache ici (le second appel JSON
+        // ci-dessous modifie aussitôt cet état), seul le refresh de fin de
+        // fonction ("refreshed" plus bas) fait foi pour detailCache.
+        const uploadedImageAttrNames = new Set(
+          fileEntries.map(([attrName]) => attrName).filter((attrName) => imageAttrNames.includes(attrName))
+        );
+        let postMultipartDetail: ObjectDetail | null = null;
+        if (uploadedImageAttrNames.size > 0) {
+          postMultipartDetail = await apiReadObject(objectId);
+        }
+        const pendingImageAttrs: Record<string, unknown> = {};
+        for (const name of imageAttrNames) {
+          if (attributes[name] === undefined) continue;
+          const pendingList = Array.isArray(attributes[name]) ? (attributes[name] as unknown[]) : [attributes[name]];
+          if (uploadedImageAttrNames.has(name) && postMultipartDetail) {
+            const activeValues = postMultipartDetail.attributes.find((a) => a.name === name)?.values || [];
+            pendingImageAttrs[name] = Array.from(new Set([...activeValues, ...pendingList] as string[]));
+          } else {
+            pendingImageAttrs[name] = pendingList;
+          }
+        }
+        if (Object.keys(pendingImageAttrs).length > 0) {
+          await apiWriteObject({ id: objectId, meta_class: newMetaClass, class: newClass, attributes: pendingImageAttrs });
+        }
       } else {
         const payload: Record<string, unknown> = {
           meta_class: newMetaClass,
@@ -1195,13 +1341,24 @@ export default function NavigationPage({ selectedMetaClass, selectedClass, readO
         });
       }
 
+      // Téléchargements d'images externes en attente (plan-mark11.md
+      // action 2) : fetch client déjà fait au clic "Ajouter" (cf.
+      // addImageUrlEntry), seul l'upload réel était différé jusqu'ici.
+      // Chacun APPEND côté backend (attribut != "logo"), séquentiel.
+      const downloadEntries = Object.entries(newImageDownloads).flatMap(
+        ([attrName, files]) => files.map((file) => [attrName, file] as [string, File])
+      );
+      for (const [attrName, file] of downloadEntries) {
+        await apiWriteObjectFile(objectId, attrName, file);
+      }
+
       const action = editingObjectId ? 'mis à jour' : 'créé';
       addToast('success', `Objet ${action} (id: ${resultId})`);
       closeModal();
       // Refresh
       loadObjects();
       // Invalidate detail cache for this object
-      if (editingObjectId || fileEntries.length > 0 || referenceEntries.length > 0) {
+      if (editingObjectId || fileEntries.length > 0 || referenceEntries.length > 0 || downloadEntries.length > 0) {
         const refreshed = await apiReadObject(objectId);
         setDetailCache((prev) => ({ ...prev, [objectId]: refreshed }));
       }
@@ -1218,6 +1375,9 @@ export default function NavigationPage({ selectedMetaClass, selectedClass, readO
     setObjectTenant('');
     setNewFileUploads({});
     setNewFileReferences({});
+    setNewImagePending({});
+    setNewImageDownloads({});
+    setImageUrlDraft({});
   };
 
   // --- Inline cell click ---
@@ -1782,6 +1942,97 @@ export default function NavigationPage({ selectedMetaClass, selectedClass, readO
                   );
                 }
 
+                if (attr.type === 'image') {
+                  // Galerie multi-valeur (plan-mark11.md action 2), hors
+                  // "logo" (UI dédiée ci-dessus, inchangée). Convention
+                  // "tout se joue à Enregistrer, Annuler = no-op" : aucun
+                  // appel réseau ici, ni au clic "Ajouter" (cas externe) ni
+                  // à la sélection d'un fichier local - seul handleSave
+                  // écrit quoi que ce soit (le cas "Télécharger" fait un
+                  // fetch CLIENT pour obtenir un File, mais ne l'uploade pas
+                  // avant Enregistrer non plus, cf. addImageUrlEntry).
+                  const pending = newImagePending[attr.name] || [];
+                  const downloads = newImageDownloads[attr.name] || [];
+                  const draft = imageUrlDraft[attr.name] || { url: '', download: false };
+                  return (
+                    <div className="form-group" key={attr.name}>
+                      <label>{attr.name} <span style={{ color: 'var(--color-text-muted)' }}>(galerie image — {attr.domain})</span></label>
+                      {(pending.length > 0 || downloads.length > 0) ? (
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 6 }}>
+                          {pending.map((value) => {
+                            if (value.startsWith('url:')) {
+                              const url = value.slice('url:'.length);
+                              return (
+                                <div key={value} style={{ position: 'relative' }}>
+                                  <a href={url} target="_blank" rel="noopener noreferrer">
+                                    <img src={url} alt="" style={{ width: 80, height: 80, objectFit: 'cover', borderRadius: 4, border: '1px solid var(--color-border)' }} />
+                                  </a>
+                                  <button type="button" onClick={() => removeImagePendingValue(attr.name, value)}
+                                    title="Retirer"
+                                    style={{ position: 'absolute', top: -6, right: -6, background: '#ef4444', color: '#fff', border: 'none', borderRadius: '50%', width: 18, height: 18, fontSize: 11, lineHeight: '16px', cursor: 'pointer' }}
+                                  >×</button>
+                                </div>
+                              );
+                            }
+                            const ptr = parseFilePointer(value);
+                            if (!ptr) return null;
+                            const ext = fileExtensionOf(ptr.filename);
+                            return (
+                              <div key={value} style={{ position: 'relative' }}>
+                                {(ext === 'jpg' || ext === 'jpeg' || ext === 'png') ? (
+                                  <ImagePreview objectId={editingObjectId as number} attribute={attr.name} version={ptr.version} />
+                                ) : (
+                                  <FileDownloadButton objectId={editingObjectId as number} attribute={attr.name} version={ptr.version} filename={ptr.filename} />
+                                )}
+                                <button type="button" onClick={() => removeImagePendingValue(attr.name, value)}
+                                  title="Retirer"
+                                  style={{ position: 'absolute', top: -6, right: -6, background: '#ef4444', color: '#fff', border: 'none', borderRadius: '50%', width: 18, height: 18, fontSize: 11, lineHeight: '16px', cursor: 'pointer' }}
+                                >×</button>
+                              </div>
+                            );
+                          })}
+                          {downloads.map((file, i) => (
+                            <div key={`dl-${i}`} style={{ position: 'relative', fontSize: 11, color: 'var(--color-accent)', border: '1px dashed var(--color-border)', borderRadius: 4, padding: 4, width: 80, height: 80, display: 'flex', alignItems: 'center', justifyContent: 'center', textAlign: 'center', wordBreak: 'break-all' }}>
+                              {file.name}
+                              <button type="button" onClick={() => removeImageDownload(attr.name, i)}
+                                title="Retirer"
+                                style={{ position: 'absolute', top: -6, right: -6, background: '#ef4444', color: '#fff', border: 'none', borderRadius: '50%', width: 18, height: 18, fontSize: 11, lineHeight: '16px', cursor: 'pointer' }}
+                              >×</button>
+                            </div>
+                          ))}
+                        </div>
+                      ) : (
+                        <div style={{ fontSize: 12, color: 'var(--color-text-muted)', marginBottom: 6 }}>Aucune image</div>
+                      )}
+                      <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginBottom: 6 }}>
+                        <input type="text" placeholder="http(s)://..." value={draft.url}
+                          onChange={(e) => setImageUrlDraft({ ...imageUrlDraft, [attr.name]: { ...draft, url: e.target.value } })}
+                          style={{ flex: 1 }}
+                        />
+                        <label style={{ fontSize: 11, display: 'flex', alignItems: 'center', gap: 4, opacity: editingObjectId ? 1 : 0.4, whiteSpace: 'nowrap' }}
+                          title={editingObjectId ? '' : "Disponible uniquement en édition d'un objet existant"}
+                        >
+                          <input type="checkbox" checked={draft.download} disabled={!editingObjectId}
+                            onChange={(e) => setImageUrlDraft({ ...imageUrlDraft, [attr.name]: { ...draft, download: e.target.checked } })}
+                          /> Télécharger
+                        </label>
+                        <button type="button" onClick={() => addImageUrlEntry(attr.name)}>Ajouter</button>
+                      </div>
+                      <div style={{ fontSize: 12, color: 'var(--color-text-muted)', marginBottom: 4 }}>…ou uploader un fichier local :</div>
+                      <input
+                        type="file"
+                        accept=".jpg,.jpeg,.png,.svg"
+                        onChange={(e) => setNewFileUploads({ ...newFileUploads, [attr.name]: e.target.files?.[0] || null })}
+                      />
+                      {picked && (
+                        <div style={{ fontSize: 12, color: 'var(--color-accent)', marginTop: 4 }}>
+                          Nouveau fichier sélectionné : {picked.name} (ajouté à la galerie à l'enregistrement)
+                        </div>
+                      )}
+                    </div>
+                  );
+                }
+
                 return (
                   <div className="form-group" key={attr.name}>
                     <label>{attr.name} <span style={{ color: 'var(--color-text-muted)' }}>({attr.type} — {attr.domain})</span></label>
@@ -1792,7 +2043,7 @@ export default function NavigationPage({ selectedMetaClass, selectedClass, readO
                     )}
                     <input
                       type="file"
-                      accept={attr.type === 'image' ? '.jpg,.jpeg,.png,.svg' : attr.type === 'csv' ? '.csv' : undefined}
+                      accept={attr.type === 'csv' ? '.csv' : undefined}
                       onChange={(e) => setNewFileUploads({ ...newFileUploads, [attr.name]: e.target.files?.[0] || null })}
                     />
                     {picked && (
@@ -2332,7 +2583,12 @@ export default function NavigationPage({ selectedMetaClass, selectedClass, readO
                                 {isEmpty ? (
                                   <span style={{ color: 'var(--color-text-muted)' }}>—</span>
                                 ) : isFileType && attrDef ? (
-                                  <FileAttributeValueDisplay objectId={obj.id} attrDef={attrDef} value={String(attr!.values[0])} onSelect={() => onSelectObject(obj.id)} />
+                                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                                    <FileAttributeValueDisplay objectId={obj.id} attrDef={attrDef} value={String(attr!.values[0])} onSelect={() => onSelectObject(obj.id)} />
+                                    {attrDef.type === 'image' && attr!.values.length > 1 && (
+                                      <span style={{ fontSize: 11, color: 'var(--color-text-muted)' }}>+{attr!.values.length - 1} autres</span>
+                                    )}
+                                  </div>
                                 ) : isDatasource ? (
                                   // Stocké en value_string (un id, jamais la colonne
                                   // physique joint_id - plan-mark3.md action 9) :
@@ -2445,7 +2701,9 @@ export default function NavigationPage({ selectedMetaClass, selectedClass, readO
                         </div>
                       );
                     }
-                    const placeholder = formatCardPlaceholder(attrDef?.type);
+                    const placeholder = attrDef?.type === 'image' && a.values.length > 1
+                      ? `(${a.values.length} images — voir fiche objet)`
+                      : formatCardPlaceholder(attrDef?.type);
                     const displayValue = placeholder !== null
                       ? (a.values.length > 0 ? placeholder : '')
                       : attrDef?.type === 'datasource'

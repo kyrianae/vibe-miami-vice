@@ -198,6 +198,12 @@ CLASSES = [
             {"domain": "pieces", "name": "piece_jointe", "type": "file"},
             {"domain": "pieces", "name": "photo", "type": "image"},
             {"domain": "pieces", "name": "catalogue", "type": "csv"},
+            # "logo" (plan-mark3.md action 4, convention de nom réservé) :
+            # seul attribut "image" qui garde le remplacement à l'upload
+            # (plan-mark11.md action 2) - "photo" ci-dessus est le témoin de
+            # la galerie multi-valeur (append), "logo" le témoin de
+            # l'exception.
+            {"domain": "display", "name": "logo", "type": "image"},
         ],
     },
     {
@@ -667,6 +673,158 @@ def test_create_object_multipart_invalid_image_content_rejects_without_creating_
     )
     assert resp.status_code == 400
     assert b'"status": "ok"' not in resp.data
+
+
+# ---------------------------------------------------------------------
+# plan-mark11.md action 2 : extension du type "image" (pointeurs "url:...",
+# galerie multi-valeur sauf "logo", garde-fou JSON générique, correctif du
+# bug de fermeture par omission étendu à file/image/csv).
+# ---------------------------------------------------------------------
+
+def test_second_upload_on_non_logo_image_attribute_appends_without_closing_first(client, db_and_ctx):
+    object_id = _create_dossier(client)
+    r1 = _upload(client, object_id, "photo", "a.jpg", JPEG_BYTES)
+    assert r1.status_code == 200, r1.get_json()
+    r2 = _upload(client, object_id, "photo", "b.png", PNG_BYTES)
+    assert r2.status_code == 200, r2.get_json()
+
+    read = client.get(f"/api/read/object/{object_id}").get_json()
+    photo_values = next(a["values"] for a in read["attributes"] if a["name"] == "photo")
+    assert len(photo_values) == 2
+    assert r1.get_json()["value"] in photo_values
+    assert r2.get_json()["value"] in photo_values
+
+
+def test_second_upload_on_logo_attribute_replaces_single_active_value(client, db_and_ctx):
+    object_id = _create_dossier(client)
+    r1 = _upload(client, object_id, "logo", "a.jpg", JPEG_BYTES)
+    assert r1.status_code == 200, r1.get_json()
+    r2 = _upload(client, object_id, "logo", "b.png", PNG_BYTES)
+    assert r2.status_code == 200, r2.get_json()
+
+    read = client.get(f"/api/read/object/{object_id}").get_json()
+    logo_values = next(a["values"] for a in read["attributes"] if a["name"] == "logo")
+    assert logo_values == [r2.get_json()["value"]]
+
+
+def test_write_object_json_accepts_url_pointer_on_image_attribute_without_active_value(client, db_and_ctx):
+    object_id = _create_dossier(client)
+    resp = client.post("/api/write/object", json={
+        "id": object_id, "meta_class": "classeur", "class": "dossier",
+        "attributes": {"titre": "x", "photo": ["url:https://exemple.test/a.jpg"]},
+    })
+    assert resp.status_code == 200, resp.get_json()
+
+    read = client.get(f"/api/read/object/{object_id}").get_json()
+    photo_values = next(a["values"] for a in read["attributes"] if a["name"] == "photo")
+    assert photo_values == ["url:https://exemple.test/a.jpg"]
+
+
+def test_write_object_json_rejects_invalid_url_pointer_on_image_attribute(client, db_and_ctx):
+    object_id = _create_dossier(client)
+    resp = client.post("/api/write/object", json={
+        "id": object_id, "meta_class": "classeur", "class": "dossier",
+        "attributes": {"titre": "x", "photo": ["url:ftp://exemple.test/a.jpg"]},
+    })
+    assert resp.status_code == 400
+
+    resp2 = client.post("/api/write/object", json={
+        "id": object_id, "meta_class": "classeur", "class": "dossier",
+        "attributes": {"titre": "x", "photo": ["url:pas-une-url"]},
+    })
+    assert resp2.status_code == 400
+
+
+def test_write_object_json_rejects_fabricated_internal_pointer_not_already_active(client, db_and_ctx):
+    object_id = _create_dossier(client)
+    resp = client.post("/api/write/object", json={
+        "id": object_id, "meta_class": "classeur", "class": "dossier",
+        "attributes": {"titre": "x", "photo": ["1:fake.jpg"]},
+    })
+    assert resp.status_code == 400
+
+
+def test_write_object_json_accepts_reorder_of_already_active_internal_pointer_no_op(client, db_and_ctx):
+    object_id = _create_dossier(client)
+    upload_resp = _upload(client, object_id, "photo", "a.jpg", JPEG_BYTES)
+    pointer = upload_resp.get_json()["value"]
+
+    resp = client.post("/api/write/object", json={
+        "id": object_id, "meta_class": "classeur", "class": "dossier",
+        "attributes": {"titre": "x", "photo": [pointer]},
+    })
+    assert resp.status_code == 200, resp.get_json()
+
+    read = client.get(f"/api/read/object/{object_id}").get_json()
+    photo_values = next(a["values"] for a in read["attributes"] if a["name"] == "photo")
+    assert photo_values == [pointer]
+
+
+def test_write_object_json_omitting_image_attribute_does_not_close_active_upload_regression(client, db_and_ctx):
+    object_id = _create_dossier(client)
+    upload_resp = _upload(client, object_id, "photo", "a.jpg", JPEG_BYTES)
+    pointer = upload_resp.get_json()["value"]
+
+    resp = client.post("/api/write/object", json={
+        "id": object_id, "meta_class": "classeur", "class": "dossier",
+        "attributes": {"titre": "titre modifie sans mentionner photo"},
+    })
+    assert resp.status_code == 200, resp.get_json()
+
+    read = client.get(f"/api/read/object/{object_id}").get_json()
+    photo_values = next(a["values"] for a in read["attributes"] if a["name"] == "photo")
+    assert photo_values == [pointer]
+
+
+def test_write_object_json_rejects_logo_via_generic_image_path(client, db_and_ctx):
+    """Régression post-arbitrage (plan-mark11.md action 2, bug 1) :
+    "logo" reste de type "image" mais doit rester bloqué sur ce chemin
+    JSON générique exactement comme file/csv - sinon un second pointeur
+    (déjà actif + "url:...") passerait la validation image (chaque valeur
+    étant soit active soit "url:"-préfixée) et casserait l'invariant
+    "logo = 1 seule valeur active" (list_logos, NavigationPage.tsx)."""
+    object_id = _create_dossier(client)
+    upload_resp = _upload(client, object_id, "logo", "a.jpg", JPEG_BYTES)
+    pointer = upload_resp.get_json()["value"]
+
+    resp = client.post("/api/write/object", json={
+        "id": object_id, "meta_class": "classeur", "class": "dossier",
+        "attributes": {"titre": "x", "logo": [pointer, "url:https://exemple.test/x.png"]},
+    })
+    assert resp.status_code == 400
+
+    read = client.get(f"/api/read/object/{object_id}").get_json()
+    logo_values = next(a["values"] for a in read["attributes"] if a["name"] == "logo")
+    assert logo_values == [pointer]
+
+
+def test_write_object_json_combines_existing_pointer_and_new_url_without_loss(client, db_and_ctx):
+    """Contrat backend dont dépend le correctif frontend (plan-mark11.md
+    action 2, bug 2) : un pointeur interne déjà actif ET une nouvelle URL
+    externe, envoyés ENSEMBLE dans la même liste "attributes.photo",
+    doivent aboutir aux DEUX valeurs actives simultanément - aucune perte,
+    le chemin JSON générique traite la liste reçue comme un tout, pas
+    séquentiellement."""
+    object_id = _create_dossier(client)
+    upload_resp = _upload(client, object_id, "photo", "a.jpg", JPEG_BYTES)
+    pointer = upload_resp.get_json()["value"]
+
+    resp = client.post("/api/write/object", json={
+        "id": object_id, "meta_class": "classeur", "class": "dossier",
+        "attributes": {"titre": "x", "photo": [pointer, "url:https://exemple.test/b.jpg"]},
+    })
+    assert resp.status_code == 200, resp.get_json()
+
+    read = client.get(f"/api/read/object/{object_id}").get_json()
+    photo_values = next(a["values"] for a in read["attributes"] if a["name"] == "photo")
+    assert set(photo_values) == {pointer, "url:https://exemple.test/b.jpg"}
+    assert len(photo_values) == 2
+
+
+def test_write_attribute_value_json_rejected_on_image_type_attribute(client, db_and_ctx):
+    object_id = _create_dossier(client)
+    resp = client.put(f"/api/write/attribute/dossier/{object_id}/photo/1:fake.jpg")
+    assert resp.status_code == 400
 
 
 def test_create_object_multipart_failure_after_file_write_cleans_up_disk(client, db_and_ctx, isolated_storage_root):

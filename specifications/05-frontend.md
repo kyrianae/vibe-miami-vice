@@ -807,14 +807,90 @@ routés vers `saveInlineEdit`/`setInlineEdit(null)` côté inline ; no-op côté
 modal (pas de sauvegarde par champ dans ce formulaire, l'envoi se fait
 globalement via `handleSave`).
 
-## 6.10 IHM de configuration : les 11 types d'attribut (ajout 2026-11-23, `plan-mark3.md` action 13)
+## 6.9bis Type `image` étendu : galerie multi-valeur (ajout 2026-12-07/08, `plan-mark11.md` action 2)
+
+**Pas de nouveau type** : rendu pour `attr.type === 'image'` dans
+`pages/NavigationPage.tsx`, étendu pour couvrir à la fois l'upload
+existant (§6.9) et les nouveaux pointeurs externes `"url:..."`. Une 1re
+conception envisageait un type dédié `"image-url-list"` (textarea,
+séparateur), abandonnée au profit de la galerie ci-dessous. Détail du
+champ modèle (multi-valeur, exception `logo`, garde-fou backend) :
+§3.2undecies de [03-modele-donnees.md](03-modele-donnees.md).
+
+**Modale fiche objet (création/édition)** — deux rendus distincts selon le
+nom de l'attribut :
+- **`attr.name === 'logo'`** : UI inchangée (bouton « changer le logo »,
+  réutilisation d'un logo existant par référence) — remplacement, jamais
+  de galerie.
+- **Tout autre attribut `image`** : galerie multi-valeur. État
+  `newImagePending` (pointeurs déjà actifs ou ajoutés en session, par nom
+  d'attribut), `newImageDownloads` (fichiers en attente de téléchargement
+  différé), `imageUrlDraft` (saisie en cours d'URL + case « Télécharger »).
+  Chaque vignette (interne via `ImagePreview`/`FileDownloadButton`, ou
+  externe via `<img src={url}>` enveloppée dans `<a target="_blank">`)
+  porte un bouton `×` de retrait individuel (`removeImagePendingValue`/
+  `removeImageDownload`) — pas de vignette dédiée à l'objet lui-même, la
+  galerie liste uniquement ses entrées. « Aucune image » affiché si la
+  galerie est vide.
+  - Ajout d'une URL externe : champ texte + case à cocher « Télécharger »
+    (désactivée hors édition d'un objet existant, `editingObjectId`
+    requis) + bouton « Ajouter ». **Tout différé à l'enregistrement** :
+    aucun appel réseau au clic « Ajouter » ni à la sélection d'un fichier
+    local — seul `handleSave` écrit quoi que ce soit ; le cas
+    « Télécharger » fait un `fetch` **client** pour obtenir un `File` à
+    partir de l'URL (échec réseau/CORS → toast d'erreur), mais ne l'upload
+    pas avant l'enregistrement non plus.
+  - Upload d'un fichier local : `<input type="file">` classique,
+    accumulé comme les autres entrées de la galerie à l'enregistrement
+    (jamais un remplacement direct, contrairement à `logo`).
+  - À l'enregistrement (`handleSave`) : les attributs `image` hors `logo`
+    sont exclus de `metadata.attributes` (jamais envoyés en création
+    multipart) ; chaque pointeur `url:` en attente et chaque
+    téléchargement différé sont postés séquentiellement après la
+    création/mise à jour de l'objet, chacun en **append** côté backend
+    (attribut `!= "logo"`, §3.2undecies). **Création mixte upload local +
+    URL externe sur le même attribut** (correctif post-arbitrage
+    2026-12-08, bug 2) : fonctionne sans perte — toujours **2 requêtes
+    réseau** côté frontend pour cette combinaison précise (une multipart
+    pour créer l'objet + uploader le fichier local, une JSON pour poser
+    le(s) pointeur(s) `url:`), mais plus une limite réelle. Entre les
+    deux, un `apiReadObject` relit le pointeur fraîchement actif créé par
+    l'upload multipart et le fusionne (dédoublonné) aux entrées `url:` en
+    attente avant le second appel JSON — sans cette fusion, le second
+    appel (remplacement complet de la liste reçue côté backend) fermerait
+    silencieusement le pointeur tout juste créé.
+
+**Vue tableau** : pas d'édition inline de cellule pour `image` (même
+garde-fou que `file`/`csv`/`secret`, `isNonInlineEditable`). La cellule
+affiche la première valeur active via `FileAttributeValueDisplay` (gère
+nativement `url:...` en plus des pointeurs internes) suivie, si
+`attr.values.length > 1`, d'un indicateur discret `+N autres` (N = nombre
+de valeurs restantes).
+
+**Vue carte** : si l'attribut `image` porte plus d'une valeur active,
+placeholder dédié `(N images — voir fiche objet)` (N = nombre total de
+valeurs) au lieu du placeholder générique `formatCardPlaceholder('image')`
+utilisé pour une valeur unique ou absente. Aucune vignette directement
+affichée sur la carte dans les deux cas (toujours renvoyé à la fiche
+objet).
+
+## 6.10 IHM de configuration : les types d'attribut (ajout 2026-11-23, `plan-mark3.md` action 13)
 
 `pages/ConfigurationPage.tsx` gère désormais la totalité des types déclarés
-dans `model/schema.json` — `ATTR_TYPES` liste les **11** valeurs : `string`,
-`integer`, `float`, `joint-1-1`, `joint-1-n`, `file`, `image`, `csv`,
-`select`, `secret`, `datasource` (avant l'action 13, seuls les 5 premiers
-étaient proposés à la création d'un attribut, bien que le backend/schema
-supportait déjà les 6 autres depuis les actions 3/7/8/9).
+dans `model/schema.json` — `ATTR_TYPES` liste à l'origine les **11** valeurs :
+`string`, `integer`, `float`, `joint-1-1`, `joint-1-n`, `file`, `image`,
+`csv`, `select`, `secret`, `datasource` (avant l'action 13, seuls les 5
+premiers étaient proposés à la création d'un attribut, bien que le
+backend/schema supportait déjà les 6 autres depuis les actions 3/7/8/9).
+Étendue depuis à `boolean` (`plan-mark3.md` action 19, §3.2quater de
+[03-modele-donnees.md](03-modele-donnees.md)) — `ATTR_TYPES` liste
+désormais **12** valeurs. `plan-mark11.md` action 2 (§3.2undecies de
+[03-modele-donnees.md](03-modele-donnees.md)) n'en ajoute **pas** une
+13e : une 1re conception avait introduit un type distinct
+`image-url-list`, abandonnée en cours d'implémentation au profit d'une
+extension du type `image` existant (pointeurs `"url:..."`, galerie
+multi-valeur) — `ATTR_TYPES` ne porte donc toujours aucune trace de
+`image-url-list`.
 
 Colonne « Options » de l'éditeur d'attribut, par type :
 - `joint-1-1`/`joint-1-n`/`datasource` : même bloc JSX de sélection de
@@ -827,7 +903,12 @@ Colonne « Options » de l'éditeur d'attribut, par type :
   existe déjà (pas de no-op silencieux) ; clé React composite `${v}-${i}`
   (robustesse en cas de doublons importés via `apiInit`).
 - `csv` : input pour `attr.separator` (placeholder `,`).
-- `file`/`image`/`secret` : « Aucune option ».
+- `file`/`image`/`secret` : « Aucune option » — inchangé par
+  `plan-mark11.md` action 2 : l'extension du type `image` (galerie
+  multi-valeur, pointeurs `url:...`, §3.2undecies de
+  [03-modele-donnees.md](03-modele-donnees.md)) ne touche que l'éditeur de
+  valeur (`NavigationPage.tsx`, §6.9bis), pas la colonne « Options » de la
+  **définition** d'attribut ici.
 - `string` (ajout 2026-11-24, `plan-mark3.md` action 20) : case à cocher
   « Suggestion auto (valeurs déjà saisies) » (`attr.autosuggest`),
   persistée `undefined` si décochée (pas `false` littéral — même

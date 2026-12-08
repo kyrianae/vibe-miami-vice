@@ -1585,3 +1585,88 @@ logique dans chaque fonction `api*`, même esprit que l'attache centralisée
 du Bearer token (`plan-mark7.md` action 1). Purement une commodité de
 transmission : la validation/narrowing réel reste **toujours** côté
 serveur (`auth/rbac.py` ci-dessus).
+
+## 4.19 Type `image` étendu : galerie multi-valeur + pointeurs externes `url:...` (ajout 2026-12-07/08, `plan-mark11.md` action 2)
+
+**Pas de nouveau type ni de nouvelle route** : le type `image` (§4.6)
+reste géré par les mêmes routes (`POST /api/write/object/<id>/file/
+<attribute>` pour un upload, `POST /api/write/object` JSON pour un
+pointeur externe ou un réordonnancement). Une 1re conception avait
+introduit un type `"image-url-list"` dédié (séparateur réutilisé de
+`csv`, URLs jointes en une seule `value_string`) — abandonnée en cours
+d'implémentation, le détail ci-dessous documente le mécanisme réellement
+livré.
+
+**Multi-valeur par défaut, remplacement pour `logo`** — décidé au niveau
+du nom de l'attribut, pas d'un nouveau champ de modèle :
+- `backend/routes/routes_files.py` (`write_object_file`/
+  `write_object_file_reference`) : après un upload réussi, si
+  `attr_def["type"] == "image" and attribute != "logo"`, le nouveau
+  pointeur est **ajouté** à la liste des valeurs actives existantes
+  (`existing_values + [pointer]`) avant l'appel à `_apply_attribute_diff` —
+  aucune des valeurs précédentes n'est fermée. Pour `attribute == "logo"`
+  (ou tout type `file`/`csv`), comportement inchangé : `new_values =
+  [pointer]`, remplacement strict (une seule valeur active).
+- `_apply_attribute_diff` (§4.3bis implicite, `routes_write.py`) n'a besoin
+  d'aucune modification : il sait déjà fermer/insérer un ensemble de
+  valeurs actives par diff, le mécanisme est le même que pour `joint-1-n`.
+
+**Validation (`_coerce_typed_value`, `backend/routes/routes_write.py`)** :
+pour `attr_type == "image"`, si la valeur reçue est une chaîne
+`.startswith("url:")`, le reste doit commencer par `http://` ou
+`https://`, sinon `abort(400)` citant l'URL fautive et l'attribut ; sinon
+(pointeur interne) aucune validation de forme supplémentaire — cohérent
+avec le fait qu'un pointeur interne n'est jamais reçu directement d'un
+appelant, il est toujours construit par `routes_files.py`.
+
+**Garde-fou du chemin JSON générique (`write_object`)** : `write_object`
+exclut `file`/`csv` de son `attributes` JSON (toujours `abort(400)`,
+écriture réservée au multipart), mais laisse passer `image` — avec un
+garde-fou dédié : pour chaque valeur reçue sur un attribut `image`, elle
+doit être soit `v.startswith("url:")` (nouvelle image externe), soit
+`v in existing_values` (pointeur déjà actif sur cet attribut, donc un
+simple réordonnancement/retrait, jamais une fabrication) ; toute autre
+valeur → `abort(400)` explicite. Ce garde-fou est ce qui permet au
+frontend de réordonner/retirer des entrées de la galerie par simple PATCH
+JSON sans route dédiée, tout en empêchant un client malveillant de
+fabriquer un pointeur interne arbitraire (`"3:secret.jpg"` par exemple)
+sans jamais avoir réellement uploadé ce fichier.
+
+**`logo` explicitement exclu de ce déblocage `image`** (correctif
+post-arbitrage 2026-12-08, bug 1 — régression confirmée par lecture de
+code, corrigée et testée explicitement) : `attr_name == "logo"` tombe
+dans le `abort(400)` de `file`/`csv` ci-dessus, AVANT le déblocage
+`image`, quel que soit son type déclaré (toujours `image`). Sans cette
+exclusion explicite, un attribut `logo` passait la validation `image`
+générique (chaque valeur étant soit déjà active soit `url:`-préfixée) et
+`_apply_attribute_diff` pouvait insérer deux valeurs actives
+simultanément sur `logo` — cassant l'invariant « logo = 1 seule valeur
+active » dont dépendent `list_logos` et l'UI logo de
+`NavigationPage.tsx`. Seule route autorisée à écrire `logo` : `POST /api/
+write/object/<id>/file/logo` (multipart, remplacement strict, §4.6).
+
+**Correctif du bug de fermeture par omission (préexistant à cette action,
+corrigé à cette occasion)** : la boucle de `write_object` qui ferme tout
+attribut actif non repassé dans `attributes` (sémantique « remplacement
+complet ») incluait déjà une exception pour `secret` (jamais fermé par
+omission, le frontend ne peut pas le resoumettre en clair) mais PAS pour
+`file`/`image`/`csv` — alors que ces trois types ne transitent, par
+construction, jamais par ce corps JSON générique (gérés par les routes
+dédiées, ou pour `image` par le garde-fou `url:`/pointeur actif
+ci-dessus). Conséquence avant correctif : toute édition JSON d'un champ
+sans rapport sur un objet portant un fichier/image/csv actif fermait
+silencieusement CETTE valeur (elle disparaissait de la galerie/du
+champ). Corrigé en étendant l'exclusion de la boucle de fermeture par
+omission à `("secret", "file", "image", "csv")`. Non-régression testée
+explicitement dans `backend/tests/test_file_attribute_type.py`.
+
+`write_attribute_value` (PUT, édition inline d'un seul attribut) reste
+**délibérément** bloqué (`abort(400)`) pour `image` comme pour `file`/
+`csv` : cette route ne porte qu'une seule valeur, l'ouvrir écraserait
+toute la galerie multi-valeur au lieu d'en modifier une seule entrée.
+
+Détail complet du champ modèle (multi-valeur, exception `logo`,
+démonstration `gisement`/`pierre.photos`) : §3.2undecies de
+[03-modele-donnees.md](03-modele-donnees.md). Rendu frontend (galerie,
+modale fiche objet, ajout différé à Enregistrer) : §6.9bis de
+[05-frontend.md](05-frontend.md).

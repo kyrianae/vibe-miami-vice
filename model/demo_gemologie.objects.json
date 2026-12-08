@@ -51,6 +51,117 @@
       }
     },
     {
+      "class": "gisement",
+      "attributes": {
+        "pays": "Birmanie (Myanmar)"
+      }
+    },
+    {
+      "class": "gisement",
+      "attributes": {
+        "pays": "Thaïlande"
+      }
+    },
+    {
+      "class": "gisement",
+      "attributes": {
+        "pays": "Sri Lanka"
+      }
+    },
+    {
+      "class": "gisement",
+      "attributes": {
+        "pays": "Madagascar"
+      }
+    },
+    {
+      "class": "gisement",
+      "attributes": {
+        "pays": "Mozambique"
+      }
+    },
+    {
+      "class": "gisement",
+      "attributes": {
+        "pays": "Inde",
+        "region": "Cachemire"
+      }
+    },
+    {
+      "class": "gisement",
+      "attributes": {
+        "pays": "Australie"
+      }
+    },
+    {
+      "class": "gisement",
+      "attributes": {
+        "pays": "États-Unis",
+        "region": "Montana"
+      }
+    },
+    {
+      "class": "gisement",
+      "attributes": {
+        "pays": "Colombie"
+      }
+    },
+    {
+      "class": "gisement",
+      "attributes": {
+        "pays": "Zambie"
+      }
+    },
+    {
+      "class": "gisement",
+      "attributes": {
+        "pays": "Brésil"
+      }
+    },
+    {
+      "class": "gisement",
+      "attributes": {
+        "pays": "Éthiopie"
+      }
+    },
+    {
+      "class": "gisement",
+      "attributes": {
+        "pays": "Nigeria"
+      }
+    },
+    {
+      "class": "gisement",
+      "attributes": {
+        "pays": "Pakistan"
+      }
+    },
+    {
+      "class": "gisement",
+      "attributes": {
+        "pays": "Uruguay"
+      }
+    },
+    {
+      "class": "gisement",
+      "attributes": {
+        "pays": "Canada",
+        "region": "Labrador"
+      }
+    },
+    {
+      "class": "gisement",
+      "attributes": {
+        "pays": "Finlande"
+      }
+    },
+    {
+      "class": "gisement",
+      "attributes": {
+        "pays": "Tadjikistan"
+      }
+    },
+    {
       "class": "pierre",
       "attributes": {
         "nom": "Rubis",
@@ -58,9 +169,10 @@
         "durete_mohs": 9.0,
         "couleur": "Rouge (traces de chrome)",
         "magnetique": false,
-        "lieux_decouverte": "Birmanie (Myanmar), Thaïlande, Sri Lanka, Madagascar, Mozambique",
+        "gisements": ["Birmanie (Myanmar)", "Thaïlande", "Sri Lanka", "Madagascar", "Mozambique"],
         "bienfaits_gemotherapie": "Traditionnellement associé à la vitalité et au courage (croyance populaire, non validée scientifiquement)",
-        "usage_principal": "bijouterie"
+        "usage_principal": "bijouterie",
+        "photos": "url:https://upload.wikimedia.org/wikipedia/commons/e/ec/Ruby_%28corundum%29_-_Al2O3_Cr_%2827846864677%29.jpg"
       }
     },
     {
@@ -71,9 +183,10 @@
         "durete_mohs": 9.0,
         "couleur": "Bleu le plus souvent (fer et titane) ; existe dans presque toutes les couleurs sauf le rouge (qui devient un rubis)",
         "magnetique": false,
-        "lieux_decouverte": "Cachemire (Inde), Sri Lanka, Madagascar, Australie, Montana (États-Unis)",
+        "gisements": ["Inde", "Sri Lanka", "Madagascar", "Australie", "États-Unis"],
         "bienfaits_gemotherapie": "Traditionnellement associé à la sagesse et à la clarté d'esprit (croyance populaire, non validée scientifiquement)",
-        "usage_principal": "bijouterie"
+        "usage_principal": "bijouterie",
+        "photos": "url:https://upload.wikimedia.org/wikipedia/commons/8/83/Sapphire%2C_cushion_cut%2C_9.27cts.jpg"
       }
     },
     {
@@ -84,9 +197,10 @@
         "durete_mohs": 7.75,
         "couleur": "Vert (chrome et/ou vanadium)",
         "magnetique": false,
-        "lieux_decouverte": "Colombie, Zambie, Brésil, Éthiopie",
+        "gisements": ["Colombie", "Zambie", "Brésil", "Éthiopie"],
         "bienfaits_gemotherapie": "Traditionnellement associée à l'harmonie et à la régénération (croyance populaire, non validée scientifiquement)",
-        "usage_principal": "bijouterie"
+        "usage_principal": "bijouterie",
+        "photos": "url:https://upload.wikimedia.org/wikipedia/commons/e/e6/Natural_Zambian_Emerald_Gemstone_Gems_International.jpg"
       }
     },
     {
@@ -97,9 +211,10 @@
         "durete_mohs": 7.75,
         "couleur": "Bleu pâle à bleu-vert (traces de fer)",
         "magnetique": false,
-        "lieux_decouverte": "Brésil, Madagascar, Nigeria, Pakistan",
+        "gisements": ["Brésil", "Madagascar", "Nigeria", "Pakistan"],
         "bienfaits_gemotherapie": "Traditionnellement associée au calme et à la communication (croyance populaire, non validée scientifiquement)",
-        "usage_principal": "collection"
+        "usage_principal": "collection",
+        "photos": "url:https://upload.wikimedia.org/wikipedia/commons/0/07/Dom_Pedro_Aquamarine.jpg"
       }
     },
     {
@@ -110,9 +225,10 @@
         "durete_mohs": 7.0,
         "couleur": "Violet (traces de fer, couleur liée à une irradiation naturelle)",
         "magnetique": false,
-        "lieux_decouverte": "Brésil, Uruguay, Zambie, Madagascar",
+        "gisements": ["Brésil", "Uruguay", "Zambie", "Madagascar"],
         "bienfaits_gemotherapie": "Traditionnellement associée à la sérénité et à la protection (croyance populaire, non validée scientifiquement)",
-        "usage_principal": "lithotherapie"
+        "usage_principal": "lithotherapie",
+        "photos": "url:https://upload.wikimedia.org/wikipedia/commons/e/e2/Amethyst._Magaliesburg%2C_South_Africa.jpg"
       }
     },
     {
@@ -123,9 +239,10 @@
         "durete_mohs": 7.0,
         "couleur": "Jaune à orangé (traces de fer)",
         "magnetique": false,
-        "lieux_decouverte": "Brésil (souvent de l'améthyste chauffée), Madagascar, Zambie",
+        "gisements": ["Brésil", "Madagascar", "Zambie"],
         "bienfaits_gemotherapie": "Traditionnellement associée à la joie et à l'abondance (croyance populaire, non validée scientifiquement)",
-        "usage_principal": "lithotherapie"
+        "usage_principal": "lithotherapie",
+        "photos": "url:https://upload.wikimedia.org/wikipedia/commons/d/d0/Citrine_taillee.jpg"
       }
     },
     {
@@ -136,9 +253,10 @@
         "durete_mohs": 7.25,
         "couleur": "Rouge profond à brun-rouge",
         "magnetique": true,
-        "lieux_decouverte": "Inde, Sri Lanka, États-Unis, Brésil",
+        "gisements": ["Inde", "Sri Lanka", "États-Unis", "Brésil"],
         "bienfaits_gemotherapie": "Traditionnellement associé à l'énergie et à la passion (croyance populaire, non validée scientifiquement)",
-        "usage_principal": "bijouterie"
+        "usage_principal": "bijouterie",
+        "photos": "url:https://upload.wikimedia.org/wikipedia/commons/4/41/Almandine_garnet_from_%C3%9Astup%2C_Czech_Republic.jpg"
       }
     },
     {
@@ -149,9 +267,10 @@
         "durete_mohs": 6.25,
         "couleur": "Blanc bleuté à incolore, avec un effet de scintillement bleuté (adularescence)",
         "magnetique": false,
-        "lieux_decouverte": "Sri Lanka, Inde, Madagascar, Myanmar",
+        "gisements": ["Sri Lanka", "Inde", "Madagascar", "Birmanie (Myanmar)"],
         "bienfaits_gemotherapie": "Traditionnellement associée à l'intuition et aux cycles féminins (croyance populaire, non validée scientifiquement)",
-        "usage_principal": "lithotherapie"
+        "usage_principal": "lithotherapie",
+        "photos": "url:https://upload.wikimedia.org/wikipedia/commons/8/84/Feldspar-Group-Moonstone-36971.jpg"
       }
     },
     {
@@ -162,9 +281,10 @@
         "durete_mohs": 6.25,
         "couleur": "Gris à gris-vert, avec des reflets irisés bleu-vert (labradorescence)",
         "magnetique": false,
-        "lieux_decouverte": "Canada (Labrador), Madagascar, Finlande",
+        "gisements": ["Canada", "Madagascar", "Finlande"],
         "bienfaits_gemotherapie": "Traditionnellement associée à la transformation et à la protection (croyance populaire, non validée scientifiquement)",
-        "usage_principal": "collection"
+        "usage_principal": "collection",
+        "photos": "url:https://upload.wikimedia.org/wikipedia/commons/5/5d/Labradorite_detail.jpg"
       }
     },
     {
@@ -175,9 +295,10 @@
         "durete_mohs": 8.0,
         "couleur": "Rouge (historiquement souvent confondu avec le rubis)",
         "magnetique": false,
-        "lieux_decouverte": "Birmanie (Myanmar), Sri Lanka, Tadjikistan",
+        "gisements": ["Birmanie (Myanmar)", "Sri Lanka", "Tadjikistan"],
         "bienfaits_gemotherapie": "Traditionnellement associé à la vitalité (croyance populaire, non validée scientifiquement)",
-        "usage_principal": "bijouterie"
+        "usage_principal": "bijouterie",
+        "photos": "url:https://upload.wikimedia.org/wikipedia/commons/3/39/Spinel-4jg41c.jpg"
       }
     }
   ]
