@@ -77,7 +77,7 @@
   rester vérifiable par testeur/pessimiste/candide.
 - **Fichiers** : très large (quasiment tout le projet) — voir
   Correctif ci-dessus pour le détail par zone.
-- **Statut** : 🔄 en cours — passe C (frontend) terminée et testée 2026-12-09 : `frontend/src/` entièrement renommé (0 résidu `meta_class`/`metaClass`/`meta-class`/`MetaClass` confirmé par grep exhaustif), build `tsc -b && vite build` sans erreur, suite Playwright (6 tests) : 4 passent (navigation/dashboard/diagramme/navbar-affichage 1366x768), 2 échecs préexistants sans rapport avec le renommage (confirmé : heading `configuration.spec.ts` déjà absent du JSX à HEAD avant cette passe ; `navbar-affichage.spec.ts` 1280x720 échoue sur une ambiguïté de locator `.sidebar li` imbriqué, structure JSX inchangée par ce renommage). Passe A (DB + backend/routes HTTP) committée (27ce8f6). Passe B (model/*.json + schema.json + retrait shim backend) terminée et testée 2026-12-09 (391/392 backend, échec préexistant sans rapport ; /api/init rechargé OK, DB sans trace de `meta_class`), committée (07925f7). Passe D (specs/doc) terminée 2026-12-09 : `specifications/*.md` (00, 01, 02, 03, 04, 05, 06, 07), `use case.md`, `README.md`, `doc/mode-emploi.md`, `tools/screenshot_demo.py` (flag `--module`, script testé réellement via CDP headless contre la stack réelle — capture Configuration/demo_vin fonctionnelle), `tocheck.md` entièrement passés en vocabulaire `module` ; grep exhaustif final sur tout le dépôt (hors `finished plan/`, `doc/audit-ux-2026-12-09.md`, `plan-mark13.md`, `plan-mark14.md`, `.claude/agents/*.md`) : zéro résidu `meta_class`/`metaClass`/`meta-class`/`méta-classe` dans le code et les specs actives — seuls `resume.md`/ce fichier (historique de la décision elle-même) et `sql/init.sql` (commentaire historique de la migration Pass A, déjà committée) portent encore la mention à titre d'archive, volontairement non réécrits. Reste à faire : arbitrage + testeur-global avant clôture de l'action.
+- **Statut** : ✅ fait — renommage complet meta_class→module livré en 4 passes cohérentes (DB+backend commit 27ce8f6, model/*.json commit 07925f7, frontend commit ae51795, specs/docs commit 602625c) + 1 correctif ciblé post-revue croisée (résidu vocabulaire "definition" dans scheduler.py/tests/commentaires, commit 3a4416c). Migration DB appliquée en place sur la DB dev vivante, données de démo préservées (14 modules/69+ objets, aucune perte). Validé par testeur à chaque passe, revue croisée pessimiste+candide sur l'ensemble (aucun point bloquant, 1 résidu mineur corrigé), testeur-global OK (391/392 tests backend — 1 échec préexistant sans rapport —, build frontend propre, e2e 4/6 — 2 échecs préexistants sans rapport —, API/DB/RBAC/ingestion/recherche vérifiés en live).
 
 ## Historique — anciennes actions de ce plan
 
@@ -99,3 +99,25 @@
   2026-12-09 vers `plan-mark14.md`** (renumérotée 1 là-bas, même
   contenu) : notion de classe dérivée (héritage), démarche interactive
   toujours différée par l'utilisateur.
+
+## Clôture de Mark 12
+
+Mark 12 ne portait qu'une seule action active (l'ex-action 2,
+renommage `meta_class`→`module`) — l'historique des autres actions
+reportées vers `plan-mark13.md` et `plan-mark14.md` est documenté
+ci-dessus et n'a pas changé. Rien n'est abandonné.
+
+Livré : renommage complet `meta_class`→`module` partout dans le
+projet — table SQL `definition`→`module` (colonne `meta_class`→
+`name`), `object.meta_class`→`object.module`, `class.definition_id`→
+`class.module_id`, clé JSON `"meta_class"`→`"module"` dans
+`model/schema.json` et chaque `model/*.json`/`.objects.json`, code
+backend (routes, rbac, scheduler, requester), code frontend
+(identifiants, libellés UI), `specifications/*.md` et documentation.
+4 passes committées (DB+backend, model/*.json, frontend, specs/docs)
++ 1 correctif ciblé (résidu vocabulaire "definition"). Migration DB
+appliquée en place sur la base dev vivante, données de démo
+préservées. Validé à chaque passe par testeur, puis revue croisée
+pessimiste+candide et `testeur-global` au vert.
+
+Mark 12 est clos.
