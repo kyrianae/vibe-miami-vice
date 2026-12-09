@@ -411,8 +411,29 @@
 - **Fichiers** : nouveau(x) composant(s) dans `frontend/src/components/`,
   puis adoption progressive dans `NavigationPage.tsx`, `DashboardPage.tsx`,
   `OverviewPage.tsx`, `ConfigurationPage.tsx`, `Sidebar.tsx`, `Navbar.tsx`.
-- **Statut** : 🔲 à faire — après clôture de Mark 12 ; à coordonner avec
-  les actions 1/2/6 (premiers consommateurs naturels du socle).
+- **Statut** : 🔁 en cours — **démarrée en premier, décision explicite de
+  l'utilisateur (2026-12-09)** : « on va commencer par 9 pour simplifier
+  l'implémentation et retomber sur du modulaire avec standard »,
+  contrairement à l'approche initialement suggérée (socle construit à
+  l'occasion de 1/2/6) — ici le socle est construit standalone d'abord,
+  les actions 1/2/6 l'adopteront ensuite plutôt que de le faire naître.
+  Livraison en 3 groupes séparés (décision explicite de l'utilisateur,
+  2026-12-09) plutôt qu'en un seul passage :
+  - **Groupe 1** — Toast + état vide/chargement standardisé
+    (`Toast.tsx`, `ToastProvider.tsx`, `EmptyState.tsx`,
+    `LoadingState.tsx`) : ✅ fait — testeur, candide et pessimiste
+    passés ; 3 correctifs appliqués (ARIA sur `Toast.tsx`, max-height/
+    overflow sur `.toast-container`, cleanup des timeouts dans
+    `ToastProvider.tsx`) ; testeur-global vert (build frontend OK,
+    stack docker saine, aucune régression). 4 fichiers livrés.
+  - **Groupe 2** — segmented control / toggle à N options + liste à
+    cocher avec recherche (`SegmentedControl.tsx`,
+    `CheckableFilterList.tsx`) : 🔲 écrits par anticipation, non
+    validés, cycle dédié à venir.
+  - **Groupe 3** — modale avec contrat commun + champ fichier unifié
+    (`Modal.tsx`, `FileField.tsx`) : 🔲 écrits par anticipation, non
+    validés, cycle dédié à venir (pourra s'appuyer sur Toast/
+    LoadingState du Groupe 1 une fois celui-ci livré).
 
 ## 10. Contrat d'erreur unifié
 

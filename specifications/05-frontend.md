@@ -2493,3 +2493,42 @@ thème déplacé dans le panneau, libellés raccourcis, `aria-*`, Escape,
 resize/scroll), `frontend/src/styles.css` (`.navbar` gap réduit,
 `.navbar > .navbar-spacer`, `.navbar-dropdown-row-disabled`),
 `frontend/tests/e2e/navbar-affichage.spec.ts` (nouveau).
+
+## 6.28 Socle de composants partagés (`components/`, ajout 2026-12-09, `plan-mark13.md` action 9)
+
+Issu de l'audit UX (`doc/audit-ux-2026-12-09.md`, points 9.9/9.15/8.5/
+4.2/9.3/9.10) : socle construit standalone d'abord **sans adoption**
+(décision explicite de l'utilisateur de démarrer par le socle plutôt
+que de le faire naître à l'occasion d'une autre action), livré en 3
+groupes séparés. Cette section documente uniquement le **Groupe 1**
+(Toast + état vide/chargement standardisé). Aucune page existante
+(`NavigationPage.tsx`, `DashboardPage.tsx`, `OverviewPage.tsx`,
+`ConfigurationPage.tsx`, `Sidebar.tsx`, `Navbar.tsx`, `DiagramPage.tsx`)
+ne les importe encore. Adoption prévue par les actions 1/2/6/10 de
+`plan-mark13.md`, qui documenteront alors les points d'usage réels
+(comme déjà fait pour `Tabs.tsx`/`DualListModal.tsx`, §6.2/§6.13).
+
+> `SegmentedControl.tsx`, `CheckableFilterList.tsx` (Groupe 2) et
+> `Modal.tsx`, `FileField.tsx` (Groupe 3) existent déjà dans l'arbre
+> (écrits par anticipation lors du même passage que le Groupe 1) mais
+> ne sont pas encore validés ni adoptés : ils seront documentés ici
+> lors de leurs cycles dédiés respectifs, à venir.
+
+- **`Toast.tsx`** (affichage pur, `ToastItem[]`) + **`ToastProvider.tsx`**
+  (`ToastProvider`/`useToast()`) : remplace le pattern dupliqué
+  `toasts`/`addToast` local à `NavigationPage.tsx` (§6.2) par un contexte
+  partagé. Types `'success'|'error'|'info'|'warning'` (2 derniers
+  ajoutés par rapport à l'existant, classes CSS `.toast-info`/
+  `.toast-warning` ajoutées dans `styles.css`). Provider par nature :
+  nécessite d'englober l'arbre consommant `useToast()` — non branché
+  dans `App.tsx` à ce stade (hors périmètre de cette action).
+- **`EmptyState.tsx`** / **`LoadingState.tsx`** : états vide/chargement
+  standardisés (point 9.9), classe `.card` existante + un spinner CSS
+  neuf (`.loading-spinner`, `styles.css`), à la place des libellés texte
+  dupliqués (« Aucun objet trouvé », etc.).
+
+**Fichiers** : `frontend/src/components/Toast.tsx`,
+`ToastProvider.tsx`, `EmptyState.tsx`, `LoadingState.tsx` (nouveaux) ;
+`frontend/src/styles.css` (`.toast-info`, `.toast-warning`,
+`.loading-spinner`, `@keyframes spin`, à la suite des sections
+existantes).
