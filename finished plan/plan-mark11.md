@@ -462,3 +462,31 @@
   Sidebar.tsx` pour l'affichage d'une hiérarchie).
 - **Statut** : 🔲 à faire — démarche interactive à ouvrir plus tard,
   explicitement pas maintenant.
+
+## Clôture de Mark 11
+
+Plan clos sur demande explicite de l'utilisateur (2026-12-08 : « après 8
+finir le plan commencer un nouveau »), dès l'action 8 (priorité) validée —
+PAS parce que toutes les actions sont faites : 3 actions sur 9 ✅ fait
+(1, 2, 8), les 6 autres (3, 4, 5, 6, 7, 9) sont reportées **telles
+quelles, non abandonnées** dans `plan-mark12.md` (renumérotées 1 à 6,
+même contenu, un point de l'action 7 mis à jour pour refléter que
+l'action 8 a résolu son ambiguïté "id de classe").
+
+- **Action 1** — Brancher le jeu de démo « gémologie » dans l'onglet
+  Démo : ✅ fait, 1 itération.
+- **Action 2** — Type `image` unifié (download/externe, multi-valeur) +
+  classe `gisement` : ✅ fait, 2 itérations (2 bugs réels trouvés en
+  revue pessimiste/candide, corrigés), conception revue une fois en
+  cours de route (abandon du type séparé `image-url-list` au profit
+  d'une extension du type `image` existant, démarche interactive avec
+  l'utilisateur).
+- **Action 8** — Normaliser les classes en lignes DB avec id stable
+  (PRIORITÉ) : ✅ fait, 2 itérations, nouvelle table `class` exposée en
+  lecture sous `class_db_id`.
+- **Actions reportées à Mark 12** : 3 (sidebar Diagramme + multi-
+  sélection classes/objets), 4 (tri/filtre colonnes tableau), 5 (icônes
+  œil Sidebar), 6 (vue tableau dépliée par défaut), 7 (palette de
+  couleurs — ambiguïté id de classe désormais résolue par l'action 8),
+  9 (classe dérivée — démarche interactive explicitement différée par
+  l'utilisateur, pas avant Mark 12 au plus tôt).

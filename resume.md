@@ -1,9 +1,9 @@
 # Résumé — avancement du plan en cours
 
 > Vue rapide, juste le tableau récapitulatif. Détail complet de chaque
-> action (Problème/Correctif/Effort/Fichiers/Statut) : `plan-mark11.md`.
-> Marks 1 à 10 sont tous clos et archivés dans `finished plan/`
-> (`plan-mark1.md` à `plan-mark10.md`).
+> action (Problème/Correctif/Effort/Fichiers/Statut) : `plan-mark12.md`.
+> Marks 1 à 11 sont tous clos et archivés dans `finished plan/`
+> (`plan-mark1.md` à `plan-mark11.md`).
 >
 > **Convention Speckit (pilote depuis 2026-12-04)** : une action pilotée
 > via [GitHub Spec Kit](https://github.com/github/spec-kit)
@@ -18,12 +18,9 @@
 
 | # | Action | Statut |
 |---|--------|--------|
-| 1 | Brancher le jeu de démo « gémologie » dans l'onglet Démo | ✅ fait |
-| 2 | Type `image` unifié (download/externe, multi-valeur) + classe `gisement` | ✅ fait |
-| 3 | Sidebar utilisable sur Diagramme + sélection multi-classes/objets | 🔲 à faire — démarche interactive à ouvrir (groupée avec l'action 5) |
-| 4 | Tri et filtrage des colonnes en vue tableau (Navigation) | 🔲 à faire — dispatch différé après l'action 2 |
-| 5 | Icônes œil de la Sidebar : incohérence meta-classe/layer vs classe | 🔲 à faire — démarche interactive à ouvrir (groupée avec l'action 3) |
-| 6 | Vue tableau (Navigation) : groupes dépliés par défaut | 🔲 à faire — dispatch différé après l'action 2 |
-| 7 | Palette de couleurs configurable pour les classes | 🔲 à faire — dispatch différé après l'action 2, point à clarifier (id de classe) |
-| 8 | Normaliser les classes en lignes DB avec id stable | ✅ fait |
-| 9 | Notion de classe dérivée (héritage) | 🔲 à faire — démarche interactive différée, explicitement pas maintenant |
+| 1 | Sidebar utilisable sur Diagramme + sélection multi-classes/objets | 🔲 à faire — démarche interactive à ouvrir (groupée avec l'action 3) |
+| 2 | Tri et filtrage des colonnes en vue tableau (Navigation) | 🔲 à faire |
+| 3 | Icônes œil de la Sidebar : incohérence meta-classe/layer vs classe | 🔲 à faire — démarche interactive à ouvrir (groupée avec l'action 1) |
+| 4 | Vue tableau (Navigation) : groupes dépliés par défaut | 🔲 à faire |
+| 5 | Palette de couleurs configurable pour les classes | 🔲 à faire |
+| 6 | Notion de classe dérivée (héritage) | 🔲 à faire — démarche interactive différée, explicitement pas maintenant |
