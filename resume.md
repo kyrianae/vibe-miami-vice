@@ -30,8 +30,13 @@
 
 | # | Action | Statut |
 |---|--------|--------|
+| 1 | Renommer « meta_class » en « module » (vocabulaire + code + DB) | 🔄 en cours |
+
+## Mark 14 — préparé (reporté de Mark 12 action 1)
+
+| # | Action | Statut |
+|---|--------|--------|
 | 1 | Notion de classe dérivée (héritage) | 🔲 à faire — démarche interactive différée, explicitement pas maintenant |
-| 2 | Renommer « meta_class » en « module » (vocabulaire + code + DB) | 🔲 à faire — prêt pour dispatch |
 
 ## Mark 13 — préparé, démarre après clôture de Mark 12
 

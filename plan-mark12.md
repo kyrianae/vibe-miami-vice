@@ -1,56 +1,22 @@
-# Plan d'action — Mark 12 — Classe dérivée, renommage module
+# Plan d'action — Mark 12 — Renommage module
 
 > Mark 11 est clos (`finished plan/plan-mark11.md`, section "## Clôture
 > de Mark 11", 3/9 actions faites — 1, 2, 8). Mark 12 a été ouvert avec
-> 6 actions reportées + 1 action de régression (voir historique ci-
-> dessous). Sur demande explicite de l'utilisateur (2026-12-09) suite à
-> l'audit UX complet (`doc/audit-ux-2026-12-09.md`) : « on ouvre
-> mark13 dédié à l'affichage, reporte ce qui touche à l'IHM du mark12
-> aussi » — les actions à dominante IHM (anciennes actions 1, 2, 3, 4,
-> 5, 9, 10) ont été déplacées **telles quelles, non abandonnées** vers
-> `plan-mark13.md` (renumérotées 1 à 7 là-bas). Mark 12 continue avec
-> les 2 actions restantes, non-IHM (classe dérivée, renommage module),
-> plus l'action 7 déjà close (régression Navbar, conservée ici comme
-> historique puisque déjà terminée avant ce découpage). Travail sur
-> Mark 13 à démarrer une fois Mark 12 clos (ordre explicite de
-> l'utilisateur : « on termine 12 et après IHM avec le 13 »).
+> 6 actions reportées + 1 action de régression (voir historique
+> ci-dessous). Sur demande explicite de l'utilisateur (2026-12-09)
+> suite à l'audit UX complet (`doc/audit-ux-2026-12-09.md`) : « on
+> ouvre mark13 dédié à l'affichage, reporte ce qui touche à l'IHM du
+> mark12 aussi » — les actions à dominante IHM (anciennes actions 1, 2,
+> 3, 4, 5, 9, 10) ont été déplacées **telles quelles, non abandonnées**
+> vers `plan-mark13.md` (renumérotées 1 à 7 là-bas). Puis, sur nouvelle
+> demande explicite (2026-12-09) : « implémente 12.2 et reporte 12.1
+> sur mark 14, comme ça on termine 12 » — l'ancienne action 1 (classe
+> dérivée) est à son tour déplacée **telle quelle** vers
+> `plan-mark14.md` (renumérotée 1 là-bas). Mark 12 ne porte donc plus
+> qu'une seule action active (l'ex-action 2, renommage module), plus
+> l'historique de l'ex-action 7 déjà close.
 
-## 1. Notion de classe dérivée (héritage) — conception à ouvrir plus tard
-
-> Demande utilisateur (2026-12-08) : « notion de classe dérivée ».
-> Clarifié en échange : besoin de modélisation général (pas motivé par
-> un cas précis type gémologie), mais conception détaillée explicitement
-> **différée** par l'utilisateur (« interactif plus tard ») — ne pas
-> concevoir seul, ne pas deviner la portée de l'héritage (attributs/
-> layers/icon-couleur/tenants) tant que la démarche interactive n'a pas
-> été rouverte avec l'utilisateur.
-
-- **Existant (confirmé par lecture de code)** : `model/schema.json`
-  n'a aujourd'hui AUCUNE notion d'héritage/dérivation entre classes —
-  chaque classe liste ses propres attributs intégralement, aucune
-  notion de classe parente/abstraite. Lien possible avec le flou déjà
-  relevé dans Mark11 action 2 (images) et Mark13 action 5 (couleur),
-  toutes deux formulées « par classe ou classe parente » sans que
-  « classe parente » soit un concept défini dans le modèle actuel —
-  cette action pourrait être ce qui donne enfin un sens précis à cette
-  expression.
-- **Correctif** : **démarche interactive à ouvrir plus tard**
-  (explicitement reporté par l'utilisateur) — ne rien concevoir avant
-  cette discussion. Question ouverte à poser le moment venu : une
-  classe dérivée hérite-t-elle de tout (attributs + layers + icon/
-  couleur + tenants) ou d'un sous-ensemble choisi ? Héritage simple ou
-  multiple ? Une instance d'une classe dérivée reste-t-elle aussi une
-  instance de la classe parente pour les filtres/RBAC existants
-  (tenants, layers) ?
-- **Effort** : indéterminé avant la démarche interactive.
-- **Fichiers** : à déterminer (`model/schema.json` au minimum,
-  probablement `backend/routes/routes_read.py`/`routes_write.py` pour
-  la résolution d'attributs hérités, `frontend/src/components/
-  Sidebar.tsx` pour l'affichage d'une hiérarchie).
-- **Statut** : 🔲 à faire — démarche interactive à ouvrir plus tard,
-  explicitement pas maintenant.
-
-## 2. Renommer « meta_class » en « module » (vocabulaire + code + DB)
+## 1. Renommer « meta_class » en « module » (vocabulaire + code + DB)
 
 > Demande utilisateur (2026-12-09), discussion menée en conversation :
 > « dans objet class metaclass peuvent etre des jointure, definition
@@ -60,9 +26,9 @@
 > « module validé », puis confirmé par question explicite : renommage
 > **complet partout** (DB + clé JSON de chaque `model/*.json` + code
 > backend/frontend + specs), pas seulement le vocabulaire des
-> discussions. **Dispatch différé** : touchait très largement les mêmes
-> fichiers que l'ex-action 7 (close depuis, voir historique) — plus de
-> collision à ce jour, prêt pour dispatch.
+> discussions. Plus de collision de fichiers à ce jour (l'ex-action 7
+> IHM est close) — prêt pour dispatch, demandé explicitement
+> maintenant (« implémente 12.2 »).
 
 - **Constat (motivant le renommage)** : `meta_class` désigne en réalité
   un regroupement nommé de classes (une ligne `definition` par fichier
@@ -111,8 +77,7 @@
   rester vérifiable par testeur/pessimiste/candide.
 - **Fichiers** : très large (quasiment tout le projet) — voir
   Correctif ci-dessus pour le détail par zone.
-- **Statut** : 🔲 à faire — prêt pour dispatch (plus de collision de
-  fichiers, l'ex-action 7 IHM est close).
+- **Statut** : 🔄 en cours — dispatché 2026-12-09.
 
 ## Historique — anciennes actions de ce plan
 
@@ -121,9 +86,7 @@
   ✅ fait, commit `624e89c`. Cause réelle : CSS overflow pur sur
   `.navbar` (`position: fixed`, 100vw, sans gestion d'overflow), pas un
   bug React — confirmé par reproduction réelle. Fix + consolidation en
-  menu déroulant + test e2e ajouté. Détail complet conservé dans
-  l'historique git de ce fichier (voir `git log -- plan-mark12.md`) et
-  dans le rapport de l'agent correspondant.
+  menu déroulant + test e2e ajouté.
 - **Actions 1, 2, 3, 4, 5, 9, 10 (anciens numéros), déplacées le
   2026-12-09 vers `plan-mark13.md`** (renumérotées 1 à 7 là-bas, même
   contenu, aucune abandonnée) : sidebar Diagramme + multi-sélection,
@@ -132,3 +95,7 @@
   état de la vue dans l'URL. Déplacées car à dominante IHM/Affichage,
   regroupées avec le chantier issu de l'audit UX du 2026-12-09
   (`doc/audit-ux-2026-12-09.md`).
+- **Action 1 (ancien numéro, après le découpage ci-dessus), déplacée le
+  2026-12-09 vers `plan-mark14.md`** (renumérotée 1 là-bas, même
+  contenu) : notion de classe dérivée (héritage), démarche interactive
+  toujours différée par l'utilisateur.
