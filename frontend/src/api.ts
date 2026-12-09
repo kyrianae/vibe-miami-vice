@@ -1,7 +1,7 @@
 import type {
-  MetaClassInfo,
+  ModuleInfo,
   ClassInfo,
-  MetaClassDefinition,
+  ModuleDefinition,
   ObjectSummary,
   ObjectDetail,
   LogoEntry,
@@ -192,8 +192,8 @@ function fetchJsonTenantScoped<T>(url: string, init?: RequestInit): Promise<T> {
 }
 
 // READ - Definitions
-export const apiReadMetaClasses = () =>
-  fetchJson<MetaClassInfo[]>(`${BASE}/read/meta_class`);
+export const apiReadModules = () =>
+  fetchJson<ModuleInfo[]>(`${BASE}/read/module`);
 
 export const apiReadClasses = () =>
   fetchJson<ClassInfo[]>(`${BASE}/read/class`);
@@ -201,8 +201,8 @@ export const apiReadClasses = () =>
 export const apiReadClassById = (id: number) =>
   fetchJson<ClassInfo>(`${BASE}/read/class/${id}`);
 
-export const apiReadMetaClass = (metaClass: string) =>
-  fetchJson<MetaClassDefinition>(`${BASE}/read/${metaClass}`);
+export const apiReadModule = (module: string) =>
+  fetchJson<ModuleDefinition>(`${BASE}/read/${module}`);
 
 // READ - Objects
 // Narrowing additionnel par tenant de travail (plan-mark10.md action 1) :
@@ -232,7 +232,7 @@ export const apiReadObjectRelated = (objectId: number) =>
     incoming_total: number;
   }>(`${BASE}/read/object/${objectId}/related`);
 
-// Comptage d'objets groupé par (meta_class, class) (plan-mark5.md action 9) :
+// Comptage d'objets groupé par (module, class) (plan-mark5.md action 9) :
 // alimente les volumétries de Sidebar.tsx. Protégé comme toute route /api/*
 // (plan-mark8.md action 1) - RBAC tenant appliqué ensuite côté backend
 // (cf. _tenant_read_filter).
@@ -243,9 +243,9 @@ export const apiCountObjects = () =>
 // §10.17) : suggestions de valeurs apprises sur un attribut `string` marqué
 // `autosuggest: true`, triées par distance d'édition (rapidfuzz côté
 // backend) avec la saisie en cours `q`.
-export const apiSuggest = (metaClass: string, cls: string, attribute: string, q: string) =>
+export const apiSuggest = (module: string, cls: string, attribute: string, q: string) =>
   fetchJsonTenantScoped<{ suggestions: string[] }>(
-    `${BASE}/suggest/${metaClass}/${cls}/${attribute}?q=${encodeURIComponent(q)}`
+    `${BASE}/suggest/${module}/${cls}/${attribute}?q=${encodeURIComponent(q)}`
   );
 
 // Recherche globale (plan-mark3.md action 21, specifications/
@@ -260,9 +260,9 @@ export const apiSearch = (q: string, fuzzy: boolean, history: boolean) => {
 };
 
 // WRITE - Definitions
-export const apiWriteMetaClass = (data: MetaClassDefinition) =>
-  fetchJsonAuth<{ status: string; action: string; meta_class: string }>(
-    `${BASE}/write/metaclass`,
+export const apiWriteModule = (data: ModuleDefinition) =>
+  fetchJsonAuth<{ status: string; action: string; module: string }>(
+    `${BASE}/write/module`,
     {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -270,18 +270,18 @@ export const apiWriteMetaClass = (data: MetaClassDefinition) =>
     }
   );
 
-export const apiWriteClass = (metaClass: string, cls: { class: string; attributes: unknown[] }) =>
+export const apiWriteClass = (module: string, cls: { class: string; attributes: unknown[] }) =>
   fetchJsonAuth<{ status: string; action: string; class: string }>(
     `${BASE}/write/class`,
     {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ meta_class: metaClass, class: cls }),
+      body: JSON.stringify({ module, class: cls }),
     }
   );
 
 // WRITE - Objects
-export const apiWriteObject = (data: { id?: number; meta_class: string; class: string; attributes: Record<string, unknown>; tenants?: string[] | null }) =>
+export const apiWriteObject = (data: { id?: number; module: string; class: string; attributes: Record<string, unknown>; tenants?: string[] | null }) =>
   fetchJsonAuth<{ status: string; id: number; tenants?: string[] }>(
     `${BASE}/write/object`,
     {
@@ -306,7 +306,7 @@ export const apiWriteAttribute = (cls: string, id: number, attribute: string, va
 // métadonnées/attributs non-fichier, un champ multipart par attribut
 // file/image/csv porte le fichier correspondant.
 export const apiWriteObjectCreateMultipart = async (
-  metadata: { meta_class: string; class: string; attributes: Record<string, unknown>; tenants?: string[] | null },
+  metadata: { module: string; class: string; attributes: Record<string, unknown>; tenants?: string[] | null },
   files: Record<string, File>
 ) => {
   const formData = new FormData();
@@ -381,8 +381,8 @@ export const apiObjectFileUrl = (objectId: number, attribute: string) =>
 // donc résolu en Blob authentifié (comme apiReadObjectFileBlob/logoBlobCache
 // pour les logos d'objet) plutôt qu'en nouvelle exemption backend - voir
 // classIconBlobCache/resolvedClassIcons, DiagramPage.tsx.
-export const apiReadClassIconBlob = async (metaClass: string, cls: string) => {
-  const res = await authorizedFetch(`${BASE}/class_icon/${metaClass}/${cls}`);
+export const apiReadClassIconBlob = async (module: string, cls: string) => {
+  const res = await authorizedFetch(`${BASE}/class_icon/${module}/${cls}`);
   if (!res.ok) {
     const body = await res.text();
     throw new Error(`${res.status}: ${body}`);
@@ -425,10 +425,10 @@ export const apiInit = () =>
 
 // Seed de données de démonstration (plan-mark9.md action 1, global-admin
 // uniquement - onglet Démo de ConfigurationPage.tsx). Ne déclenche jamais le
-// chargement du schéma (`apiInit`) : nécessite que le meta_class soit déjà
+// chargement du schéma (`apiInit`) : nécessite que le module soit déjà
 // chargé en base, sinon `erreurs` liste une entrée par objet concerné.
-export const apiSeedDemo = (metaClass: string) =>
-  fetchJsonAuth<SeedDemoResponse>(`${BASE}/admin/seed_demo/${metaClass}`, { method: 'POST' });
+export const apiSeedDemo = (module: string) =>
+  fetchJsonAuth<SeedDemoResponse>(`${BASE}/admin/seed_demo/${module}`, { method: 'POST' });
 
 // Config - purge physique différée (plan-mark2.md action 6.2, global-admin uniquement)
 export const apiGetPurgeGracePeriod = () =>
@@ -515,7 +515,7 @@ export const apiSetKnownTenants = (tenants: string[]) =>
 export const apiListIngestionBindings = () =>
   fetchJsonAuth<IngestionBinding[]>(`${BASE}/ingestion/bindings`);
 
-export const apiCreateIngestionBinding = (data: { name: string; target_meta_class: string; target_class: string; mapping: FieldMapping[] }) =>
+export const apiCreateIngestionBinding = (data: { name: string; target_module: string; target_class: string; mapping: FieldMapping[] }) =>
   fetchJsonAuth<{ status: string; id: number }>(
     `${BASE}/ingestion/bindings`,
     {
@@ -525,7 +525,7 @@ export const apiCreateIngestionBinding = (data: { name: string; target_meta_clas
     }
   );
 
-export const apiUpdateIngestionBinding = (id: number, data: { name: string; target_meta_class: string; target_class: string; mapping: FieldMapping[] }) =>
+export const apiUpdateIngestionBinding = (id: number, data: { name: string; target_module: string; target_class: string; mapping: FieldMapping[] }) =>
   fetchJsonAuth<{ status: string; id: number }>(
     `${BASE}/ingestion/bindings/${id}`,
     {

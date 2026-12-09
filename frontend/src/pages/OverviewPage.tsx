@@ -367,7 +367,7 @@ function renderCountTable(title: string, map: Record<string, number>) {
 function StatsObjetsTab({ authInfo, workingTenant }: { authInfo: AuthInfo; workingTenant: string | null }) {
   const [classes, setClasses] = useState<ClassInfo[]>([]);
   const [counts, setCounts] = useState<ObjectCountEntry[]>([]);
-  const [dimension, setDimension] = useState<OverviewTrendDimension>('meta_class');
+  const [dimension, setDimension] = useState<OverviewTrendDimension>('module');
   const [hours, setHours] = useState(24);
   const [trend, setTrend] = useState<OverviewTrendSeries[]>([]);
   const [trendError, setTrendError] = useState<string | null>(null);
@@ -399,21 +399,21 @@ function StatsObjetsTab({ authInfo, workingTenant }: { authInfo: AuthInfo; worki
   }, [authInfo.isGlobalAdmin, dimension, hours, workingTenant]);
 
   // Comptages instantanés : même logique que Sidebar.tsx (countByClass Map,
-  // metaCountMap/layerCountMap agrégés sur toutes les classes connues) pour
-  // meta_class/layer ; pour domain, union des `domain` de tous les
+  // moduleCountMap/layerCountMap agrégés sur toutes les classes connues) pour
+  // module/layer ; pour domain, union des `domain` de tous les
   // attributs de la classe, une classe contribue à chaque domaine qu'elle
   // porte (pas de double-comptage au sein d'une même classe, `Set`).
   const countByClass = new Map<string, number>();
   for (const entry of counts) {
-    countByClass.set(`${entry.meta_class}::${entry.class}`, entry.count);
+    countByClass.set(`${entry.module}::${entry.class}`, entry.count);
   }
 
-  const metaCountMap: Record<string, number> = {};
+  const moduleCountMap: Record<string, number> = {};
   const layerCountMap: Record<string, number> = {};
   const domainCountMap: Record<string, number> = {};
   for (const c of classes) {
-    const count = countByClass.get(`${c.meta_class}::${c.class}`) || 0;
-    metaCountMap[c.meta_class] = (metaCountMap[c.meta_class] || 0) + count;
+    const count = countByClass.get(`${c.module}::${c.class}`) || 0;
+    moduleCountMap[c.module] = (moduleCountMap[c.module] || 0) + count;
     for (const l of (c.layers || []).map((x) => x.trim()).filter(Boolean)) {
       layerCountMap[l] = (layerCountMap[l] || 0) + count;
     }
@@ -448,7 +448,7 @@ function StatsObjetsTab({ authInfo, workingTenant }: { authInfo: AuthInfo; worki
       <div className="card">
         <h3>Comptages instantanés ({totalObjects} objets au total)</h3>
         <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap' }}>
-          {renderCountTable('Par meta-classe', metaCountMap)}
+          {renderCountTable('Par module', moduleCountMap)}
           {renderCountTable('Par layer', layerCountMap)}
           {renderCountTable('Par domaine', domainCountMap)}
         </div>
@@ -463,7 +463,7 @@ function StatsObjetsTab({ authInfo, workingTenant }: { authInfo: AuthInfo; worki
               onChange={(e) => setDimension(e.target.value as OverviewTrendDimension)}
               style={{ padding: 6, background: 'var(--color-bg)', color: 'var(--color-text)', border: '1px solid var(--color-border)', borderRadius: 4 }}
             >
-              <option value="meta_class">Meta-classe</option>
+              <option value="module">Module</option>
               <option value="layer">Layer</option>
               <option value="domain">Domaine</option>
             </select>

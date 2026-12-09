@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { apiReadObjects, apiReadObject, apiWriteObject, apiDeleteObject, apiReadMetaClass } from '../api';
+import { apiReadObjects, apiReadObject, apiWriteObject, apiDeleteObject, apiReadModule } from '../api';
 import type { ObjectSummary, ObjectDetail, AttributeDefinition } from '../types';
 import { isFieldVisible, objectDetailToValues } from '../types';
 
 // Action 10b (plan-mark3.md) : rendu en LECTURE SEULE d'un dashboard et de
-// ses tabs (meta-classe `dashboard`, classes `dashboard`/`tab`, créée en
+// ses tabs (module `dashboard`, classes `dashboard`/`tab`, créée en
 // 10a).
 // Action 10c : ajout du CRUD (création dashboard, création/édition/
 // suppression de tab) au-dessus de ce rendu lecture seule - toutes les
@@ -12,7 +12,7 @@ import { isFieldVisible, objectDetailToValues } from '../types';
 // `readOnly === true`, le rendu lecture seule de 10b reste inchangé dans ce
 // cas.
 // Action 10d : chargement réel (lazy, tab actif uniquement) des objets
-// ciblés par target_meta_class/target_class, filtre optionnel
+// ciblés par target_module/target_class, filtre optionnel
 // filter_attribute/filter_value (égalité stricte après cast string), rendu
 // en tableau lecture seule (colonnes = attributs de target_class).
 
@@ -32,7 +32,7 @@ interface TabFormState {
   mode: 'create' | 'edit';
   id?: number;
   name: string;
-  target_meta_class: string;
+  target_module: string;
   target_class: string;
   filter_attribute: string;
   filter_value: string;
@@ -100,10 +100,10 @@ export default function DashboardPage({ readOnly, workingTenant }: DashboardPage
     try {
       const summaries = await apiReadObjects();
       const dashboardSummaries = summaries.filter(
-        (o: ObjectSummary) => o.meta_class === 'dashboard' && o.class === 'dashboard'
+        (o: ObjectSummary) => o.module === 'dashboard' && o.class === 'dashboard'
       );
       const tabSummaries = summaries.filter(
-        (o: ObjectSummary) => o.meta_class === 'dashboard' && o.class === 'tab'
+        (o: ObjectSummary) => o.module === 'dashboard' && o.class === 'tab'
       );
       const [dashboardResults, tabResults] = await Promise.all([
         Promise.allSettled(dashboardSummaries.map((o) => apiReadObject(o.id))),
@@ -181,20 +181,20 @@ export default function DashboardPage({ readOnly, workingTenant }: DashboardPage
   }, [selectedDashboardId, tabs]);
 
   const selectedTab = tabsForSelectedDashboard.find((t) => t.id === selectedTabId) || null;
-  const targetMetaClass = selectedTab ? getStringAttr(selectedTab, 'target_meta_class') : '';
+  const targetModule = selectedTab ? getStringAttr(selectedTab, 'target_module') : '';
   const targetClass = selectedTab ? getStringAttr(selectedTab, 'target_class') : '';
   const filterAttribute = selectedTab ? getStringAttr(selectedTab, 'filter_attribute') : '';
   const filterValue = selectedTab ? getStringAttr(selectedTab, 'filter_value') : '';
 
   // Chargement lazy des objets ciblés par le tab ACTIF uniquement (jamais
   // les autres tabs) - déclenché par le changement de tab sélectionné ou de
-  // ses champs target_meta_class/target_class/filter_attribute/filter_value
+  // ses champs target_module/target_class/filter_attribute/filter_value
   // (ex. après édition du tab via handleSaveTab). Réutilise apiReadObjects()
   // dédié (résumés légers) puis apiReadObject() uniquement pour les
-  // candidats déjà filtrés meta_class/class (RBAC tenant appliqué côté
+  // candidats déjà filtrés module/class (RBAC tenant appliqué côté
   // backend sur apiReadObject, rien à faire ici).
   useEffect(() => {
-    if (selectedTabId == null || targetMetaClass === '' || targetClass === '') {
+    if (selectedTabId == null || targetModule === '' || targetClass === '') {
       setTargetData(null);
       return;
     }
@@ -202,11 +202,11 @@ export default function DashboardPage({ readOnly, workingTenant }: DashboardPage
     setTargetData({ tabId: selectedTabId, loading: true, error: null, attributes: [], objects: [] });
     (async () => {
       try {
-        const metaClassDef = await apiReadMetaClass(targetMetaClass);
-        const classDef = metaClassDef.classes.find((c) => c.class === targetClass);
+        const moduleDef = await apiReadModule(targetModule);
+        const classDef = moduleDef.classes.find((c) => c.class === targetClass);
         const summaries = await apiReadObjects();
         const candidates = summaries.filter(
-          (o: ObjectSummary) => o.meta_class === targetMetaClass && o.class === targetClass
+          (o: ObjectSummary) => o.module === targetModule && o.class === targetClass
         );
         const results = await Promise.allSettled(candidates.map((o) => apiReadObject(o.id)));
         let objects = results
@@ -232,14 +232,14 @@ export default function DashboardPage({ readOnly, workingTenant }: DashboardPage
       }
     })();
     return () => { cancelled = true; };
-  }, [selectedTabId, targetMetaClass, targetClass, filterAttribute, filterValue, workingTenant]);
+  }, [selectedTabId, targetModule, targetClass, filterAttribute, filterValue, workingTenant]);
 
   const handleCreateDashboard = async () => {
     const name = newDashboardName.trim();
     if (!name) return;
     setMutationError(null);
     try {
-      const res = await apiWriteObject({ meta_class: 'dashboard', class: 'dashboard', attributes: { name } });
+      const res = await apiWriteObject({ module: 'dashboard', class: 'dashboard', attributes: { name } });
       setNewDashboardName('');
       await loadData();
       setSelectedDashboardId(res.id);
@@ -251,7 +251,7 @@ export default function DashboardPage({ readOnly, workingTenant }: DashboardPage
   const openCreateTabForm = () => {
     if (selectedDashboardId == null) return;
     setMutationError(null);
-    setTabForm({ mode: 'create', name: '', target_meta_class: '', target_class: '', filter_attribute: '', filter_value: '', dashboardId: selectedDashboardId });
+    setTabForm({ mode: 'create', name: '', target_module: '', target_class: '', filter_attribute: '', filter_value: '', dashboardId: selectedDashboardId });
   };
 
   const openEditTabForm = (tab: ObjectDetail) => {
@@ -267,7 +267,7 @@ export default function DashboardPage({ readOnly, workingTenant }: DashboardPage
       mode: 'edit',
       id: tab.id,
       name: getStringAttr(tab, 'name'),
-      target_meta_class: getStringAttr(tab, 'target_meta_class'),
+      target_module: getStringAttr(tab, 'target_module'),
       target_class: getStringAttr(tab, 'target_class'),
       filter_attribute: getStringAttr(tab, 'filter_attribute'),
       filter_value: getStringAttr(tab, 'filter_value'),
@@ -298,13 +298,13 @@ export default function DashboardPage({ readOnly, workingTenant }: DashboardPage
         name,
         dashboard: { joint_id: tabForm.dashboardId },
       };
-      if (tabForm.target_meta_class.trim() !== '') attributes.target_meta_class = tabForm.target_meta_class.trim();
+      if (tabForm.target_module.trim() !== '') attributes.target_module = tabForm.target_module.trim();
       if (tabForm.target_class.trim() !== '') attributes.target_class = tabForm.target_class.trim();
       if (tabForm.filter_attribute.trim() !== '') attributes.filter_attribute = tabForm.filter_attribute.trim();
       if (tabForm.filter_value.trim() !== '') attributes.filter_value = tabForm.filter_value.trim();
 
-      const payload: { id?: number; meta_class: string; class: string; attributes: Record<string, unknown> } = {
-        meta_class: 'dashboard',
+      const payload: { id?: number; module: string; class: string; attributes: Record<string, unknown> } = {
+        module: 'dashboard',
         class: 'tab',
         attributes,
       };
@@ -410,9 +410,9 @@ export default function DashboardPage({ readOnly, workingTenant }: DashboardPage
                   />
                   <input
                     type="text"
-                    placeholder="target_meta_class"
-                    value={tabForm.target_meta_class}
-                    onChange={(e) => setTabForm({ ...tabForm, target_meta_class: e.target.value })}
+                    placeholder="target_module"
+                    value={tabForm.target_module}
+                    onChange={(e) => setTabForm({ ...tabForm, target_module: e.target.value })}
                   />
                   <input
                     type="text"
@@ -445,13 +445,13 @@ export default function DashboardPage({ readOnly, workingTenant }: DashboardPage
             <div style={{ marginTop: 16 }}>
               <p>
                 Cible : classe <code>{targetClass || '(non renseignée)'}</code>
-                {' '}(meta-classe <code>{targetMetaClass || '(non renseignée)'}</code>)
+                {' '}(module <code>{targetModule || '(non renseignée)'}</code>)
                 {filterAttribute !== '' && (
                   <> — filtre <code>{filterAttribute}</code> = <code>{filterValue}</code></>
                 )}
               </p>
 
-              {targetMetaClass !== '' && targetClass !== '' && (
+              {targetModule !== '' && targetClass !== '' && (
                 targetData == null || targetData.tabId !== selectedTab.id ? (
                   <p>Chargement des objets…</p>
                 ) : targetData.loading ? (

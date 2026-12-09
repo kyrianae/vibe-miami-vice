@@ -132,18 +132,18 @@ export interface ClassDefinition {
   attributes: AttributeDefinition[];
 }
 
-export interface MetaClassDefinition {
-  meta_class: string;
+export interface ModuleDefinition {
+  module: string;
   classes: ClassDefinition[];
 }
 
-export interface MetaClassInfo {
+export interface ModuleInfo {
   id: number;
-  meta_class: string;
+  module: string;
 }
 
 export interface ClassInfo {
-  meta_class: string;
+  module: string;
   class: string;
   displayname?: string;
   tenants?: string[];
@@ -170,19 +170,19 @@ export interface LogoEntry {
   display_name: string;
 }
 
-// Comptage d'objets groupé par (meta_class, class) (plan-mark5.md action 9,
+// Comptage d'objets groupé par (module, class) (plan-mark5.md action 9,
 // GET /api/count/objects) : alimente les volumétries de Sidebar.tsx (chips
-// layers, arbres meta-class/layer). Scopé tenant côté backend - jamais de
+// layers, arbres module/layer). Scopé tenant côté backend - jamais de
 // fuite de volume cross-tenant.
 export interface ObjectCountEntry {
-  meta_class: string;
+  module: string;
   class: string;
   count: number;
 }
 
 export interface ObjectSummary {
   id: number;
-  meta_class: string;
+  module: string;
   class: string;
   // RBAC multi-tenant (plan.md action 11.1) : liste de tenants (noms de
   // groupes Keycloak, sans '/'). Absente/vide = objet hors tenant,
@@ -261,7 +261,7 @@ export function objectDetailToValues(detail: ObjectDetail | undefined): Record<s
 // docstring de backend/routes/routes_search.py (search_objects).
 export interface SearchResultRow {
   id: number;
-  meta_class: string;
+  module: string;
   class: string;
   attribute: string;
   value: string;
@@ -278,7 +278,7 @@ export interface SearchFacetCount {
 }
 
 export interface SearchClassFacetCount {
-  meta_class: string;
+  module: string;
   class: string;
   count: number;
 }
@@ -315,7 +315,7 @@ export interface FieldMapping {
 export interface IngestionBinding {
   id: number;
   name: string;
-  target_meta_class: string;
+  target_module: string;
   target_class: string;
   mapping: FieldMapping[];
   created_at: string;
@@ -439,7 +439,7 @@ export interface OverviewLatencyResponse {
   endpoints: OverviewLatencyEndpoint[];
 }
 
-export type OverviewTrendDimension = 'meta_class' | 'layer' | 'domain';
+export type OverviewTrendDimension = 'module' | 'layer' | 'domain';
 
 export interface OverviewTrendPoint {
   t: number;
@@ -459,14 +459,14 @@ export interface OverviewTrendResponse {
 
 // Seed de données de démonstration (plan-mark9.md action 1, onglet « Démo »
 // de ConfigurationPage.tsx, réservé global-admin) : réponse de
-// POST /api/admin/seed_demo/<meta_class>.
+// POST /api/admin/seed_demo/<module>.
 export interface SeedDemoError {
   objet: string;
   message: string;
 }
 
 export interface SeedDemoResponse {
-  meta_class: string;
+  module: string;
   crees: number;
   deja_presents: number;
   erreurs: SeedDemoError[];

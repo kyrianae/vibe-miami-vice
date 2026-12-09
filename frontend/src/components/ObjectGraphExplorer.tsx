@@ -116,7 +116,7 @@ export default function ObjectGraphExplorer({ rootObjectId, classes }: ObjectGra
 
   const resolveDisplayName = useCallback(
     (detail: ObjectDetail): string => {
-      const classDef = classes.find((c) => c.meta_class === detail.meta_class && c.class === detail.class);
+      const classDef = classes.find((c) => c.module === detail.module && c.class === detail.class);
       const template = classDef?.displayname;
       if (template) {
         return template.replace(/\{\{(\w+)\}\}/g, (_m, name) => {

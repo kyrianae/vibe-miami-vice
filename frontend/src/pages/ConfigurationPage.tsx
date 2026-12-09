@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
 import {
-  apiReadMetaClass, apiWriteMetaClass, apiInit, apiReadClasses,
+  apiReadModule, apiWriteModule, apiInit, apiReadClasses,
   apiGetPurgeGracePeriod, apiSetPurgeGracePeriod,
   apiGetDefaultLayers, apiSetDefaultLayers,
   apiListIngestionBindings, apiCreateIngestionBinding, apiUpdateIngestionBinding,
@@ -11,16 +11,16 @@ import {
   apiDeleteServiceToken, apiRotateServiceToken,
   apiSeedDemo,
 } from '../api';
-import type { MetaClassDefinition, ClassDefinition, AttributeDefinition, ClassInfo, IngestionBinding, FieldMapping, PermissionRule, PermissionCondition, ServiceToken, SeedDemoResponse } from '../types';
+import type { ModuleDefinition, ClassDefinition, AttributeDefinition, ClassInfo, IngestionBinding, FieldMapping, PermissionRule, PermissionCondition, ServiceToken, SeedDemoResponse } from '../types';
 import type { AuthInfo } from '../auth';
 import { CLASS_ICONS, classIconDataUri } from '../classIcons';
 import Tabs, { type TabDefinition } from '../components/Tabs';
 import DualListModal from '../components/DualListModal';
 
 interface ConfigurationPageProps {
-  selectedMetaClass: string | null;
+  selectedModule: string | null;
   authInfo: AuthInfo;
-  onSelectMetaClass: (metaClass: string | null) => void;
+  onSelectModule: (module: string | null) => void;
   onSelectClass: (cls: string | null) => void;
 }
 
@@ -48,8 +48,8 @@ function emptyClass(): ClassDefinition {
   return { class: '', displayname: '', attributes: [emptyAttribute()] };
 }
 
-export default function ConfigurationPage({ selectedMetaClass, authInfo, onSelectMetaClass, onSelectClass }: ConfigurationPageProps) {
-  const [metaClassName, setMetaClassName] = useState('');
+export default function ConfigurationPage({ selectedModule, authInfo, onSelectModule, onSelectClass }: ConfigurationPageProps) {
+  const [moduleName, setModuleName] = useState('');
   const [classDefs, setClassDefs] = useState<ClassDefinition[]>([emptyClass()]);
   const [toasts, setToasts] = useState<{ id: number; type: 'success' | 'error'; text: string; fading: boolean }[]>([]);
   const toastIdRef = useRef(0);
@@ -213,11 +213,11 @@ export default function ConfigurationPage({ selectedMetaClass, authInfo, onSelec
 
   // Outil d'ingestion avec binding (plan-mark4.md action 7) : stockage
   // dédié, hors du modèle dynamique - liste chargée indépendamment de
-  // selectedMetaClass. emptyBindingForm() sert à la fois à l'initialisation
+  // selectedModule. emptyBindingForm() sert à la fois à l'initialisation
   // et à la réinitialisation après création/annulation d'édition.
   const [ingestionBindings, setIngestionBindings] = useState<IngestionBinding[]>([]);
-  const [bindingForm, setBindingForm] = useState<{ id: number | null; name: string; target_meta_class: string; target_class: string; mapping: FieldMapping[] }>(
-    { id: null, name: '', target_meta_class: '', target_class: '', mapping: [{ source_field: '', target_attribute: '' }] }
+  const [bindingForm, setBindingForm] = useState<{ id: number | null; name: string; target_module: string; target_class: string; mapping: FieldMapping[] }>(
+    { id: null, name: '', target_module: '', target_class: '', mapping: [{ source_field: '', target_attribute: '' }] }
   );
   const [bindingSaving, setBindingSaving] = useState(false);
   // Création/édition via fenêtre modale (plan-mark5.md action 15) :
@@ -235,13 +235,13 @@ export default function ConfigurationPage({ selectedMetaClass, authInfo, onSelec
   }, [reloadIngestionBindings]);
 
   const emptyBindingForm = () => ({
-    id: null, name: '', target_meta_class: '', target_class: '',
+    id: null, name: '', target_module: '', target_class: '',
     mapping: [{ source_field: '', target_attribute: '' }] as FieldMapping[],
   });
 
   const startEditBinding = (b: IngestionBinding) => {
     setBindingForm({
-      id: b.id, name: b.name, target_meta_class: b.target_meta_class, target_class: b.target_class,
+      id: b.id, name: b.name, target_module: b.target_module, target_class: b.target_class,
       mapping: b.mapping.length > 0 ? b.mapping : [{ source_field: '', target_attribute: '' }],
     });
     setBindingModalOpen(true);
@@ -273,8 +273,8 @@ export default function ConfigurationPage({ selectedMetaClass, authInfo, onSelec
   const handleSaveBinding = async () => {
     const name = bindingForm.name.trim();
     if (!name) { addToast('error', 'Le nom du binding est requis'); return; }
-    if (!bindingForm.target_meta_class || !bindingForm.target_class) {
-      addToast('error', 'Meta-classe et classe cible requises'); return;
+    if (!bindingForm.target_module || !bindingForm.target_class) {
+      addToast('error', 'Module et classe cible requis'); return;
     }
     const cleanMapping = bindingForm.mapping
       .map((m) => ({ source_field: m.source_field.trim(), target_attribute: m.target_attribute.trim() }))
@@ -284,7 +284,7 @@ export default function ConfigurationPage({ selectedMetaClass, authInfo, onSelec
     }
     const payload = {
       name,
-      target_meta_class: bindingForm.target_meta_class,
+      target_module: bindingForm.target_module,
       target_class: bindingForm.target_class,
       mapping: cleanMapping,
     };
@@ -552,15 +552,15 @@ export default function ConfigurationPage({ selectedMetaClass, authInfo, onSelec
     ...classDefs.map((c) => c.class).filter(Boolean),
   ])];
 
-  // Sélecteur meta-classe/classe cible du binding (section Ingestion
+  // Sélecteur module/classe cible du binding (section Ingestion
   // ci-dessous) : même pattern cascade (deux <select>) que la modale de
-  // création d'objet de NavigationPage.tsx (newMetaClass/newClass), réutilisé
+  // création d'objet de NavigationPage.tsx (newModule/newClass), réutilisé
   // tel quel ici plutôt qu'un nouveau composant.
-  const bindingMetaClassOptions = [...new Set(allClasses.map((c) => c.meta_class))];
-  const bindingClassOptions = allClasses.filter((c) => c.meta_class === bindingForm.target_meta_class);
+  const bindingModuleOptions = [...new Set(allClasses.map((c) => c.module))];
+  const bindingClassOptions = allClasses.filter((c) => c.module === bindingForm.target_module);
 
   // Registre des layers (plan-mark3.md action 14, point 3 ; union avec
-  // default_layers ajoutée action 18) : pas de meta-classe dédiée - union
+  // default_layers ajoutée action 18) : pas de module dédiée - union
   // dédupliquée (trim) des `layers` de toutes les classes du modèle chargé
   // (allClasses, déjà filtré par tenant) ET des layers par défaut persistés
   // en base (defaultLayersStored, toujours proposés même sans classe),
@@ -571,39 +571,39 @@ export default function ConfigurationPage({ selectedMetaClass, authInfo, onSelec
     ...defaultLayersStored,
   ])].sort();
 
-  // Load definition when selecting a meta_class
+  // Load definition when selecting a module
   useEffect(() => {
-    if (!selectedMetaClass) {
-      setMetaClassName('');
+    if (!selectedModule) {
+      setModuleName('');
       setClassDefs([emptyClass()]);
       setExpandedClasses(new Set([0]));
       return;
     }
     setLoading(true);
-    apiReadMetaClass(selectedMetaClass)
+    apiReadModule(selectedModule)
       .then((data) => {
         // RBAC multi-tenant (action 11) : un tenant-admin ne voit/n'édite
         // que les classes dans son périmètre - voir isClassVisibleForTenant.
-        // Limitation connue (documentée dans le rapport worker) : si la
-        // meta-classe contient aussi des classes hors périmètre, elles
+        // Limitation connue (documentée dans le rapport worker) : si le
+        // module contient aussi des classes hors périmètre, elles
         // disparaissent de cette vue d'édition ; le backend refuse alors la
-        // sauvegarde complète (write_metaclass vérifie que les classes
+        // sauvegarde complète (write_module vérifie que les classes
         // existantes restent dans le périmètre avant tout remplacement),
         // donc aucune perte de données silencieuse, mais l'édition de ce
-        // type de meta-classe mixte n'est pas possible depuis cette UI.
+        // type de module mixte n'est pas possible depuis cette UI.
         const visibleClasses = data.classes.filter((c) => isClassVisibleForTenant(c, authInfo));
-        setMetaClassName(data.meta_class);
+        setModuleName(data.module);
         setClassDefs(visibleClasses.length > 0 ? visibleClasses : [emptyClass()]);
         setExpandedClasses(new Set(visibleClasses.map((_, i) => i)));
       })
       .catch(() => {
-        setMetaClassName(selectedMetaClass);
+        setModuleName(selectedModule);
         setClassDefs([emptyClass()]);
         setExpandedClasses(new Set([0]));
       })
       .finally(() => setLoading(false));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedMetaClass, authInfo]);
+  }, [selectedModule, authInfo]);
 
   // --- Class operations ---
   const updateClass = (idx: number, patch: Partial<ClassDefinition>) => {
@@ -776,7 +776,7 @@ export default function ConfigurationPage({ selectedMetaClass, authInfo, onSelec
   // --- Save ---
   const handleSave = async () => {
     // Clean up: remove empty classes array items, clean attributes. Déplacé
-    // avant le test de `metaClassName` vide (plan-mark3.md action 22,
+    // avant le test de `moduleName` vide (plan-mark3.md action 22,
     // specifications/07-roadmap.md §10.19) : il faut connaître le nombre de
     // classes réelles du formulaire pour décider du défaut auto ci-dessous.
     const cleanClasses: ClassDefinition[] = classDefs
@@ -843,18 +843,18 @@ export default function ConfigurationPage({ selectedMetaClass, authInfo, onSelec
         return def;
       });
 
-    // meta_class auto-déduite (plan-mark3.md action 22, specifications/
-    // 07-roadmap.md §10.19) : si le nom de meta-classe est vide, on le
+    // module auto-déduite (plan-mark3.md action 22, specifications/
+    // 07-roadmap.md §10.19) : si le nom de module est vide, on le
     // déduit du nom de la classe UNIQUEMENT si le formulaire ne porte
     // qu'une seule classe réelle (cleanClasses) - sinon ambiguïté (0 ou 2+
     // classes), on garde le blocage explicite déjà en place.
-    let effectiveMetaClassName = metaClassName.trim();
-    if (!effectiveMetaClassName) {
+    let effectiveModuleName = moduleName.trim();
+    if (!effectiveModuleName) {
       if (cleanClasses.length === 1) {
-        effectiveMetaClassName = cleanClasses[0].class;
-        setMetaClassName(effectiveMetaClassName);
+        effectiveModuleName = cleanClasses[0].class;
+        setModuleName(effectiveModuleName);
       } else {
-        addToast('error', 'Le nom de la meta-classe est requis');
+        addToast('error', 'Le nom du module est requis');
         return;
       }
     }
@@ -901,9 +901,9 @@ export default function ConfigurationPage({ selectedMetaClass, authInfo, onSelec
 
     // Unicité du nom de classe DANS ce même formulaire (plan-mark3.md action
     // 21bis) : deux classes de même nom soumises dans un seul payload
-    // write_metaclass ne doivent jamais être acceptées (une occurrence
+    // write_module ne doivent jamais être acceptées (une occurrence
     // secrète, l'autre non, par ex.) - distinct du contrôle ci-dessous
-    // (otherClassNames, action 22) qui ne compare qu'aux AUTRES meta-classes
+    // (otherClassNames, action 22) qui ne compare qu'aux AUTRES modules
     // déjà en base. Voir _check_no_duplicate_class_names_in_payload côté
     // backend.
     const seenClassNamesInPayload = new Set<string>();
@@ -917,30 +917,30 @@ export default function ConfigurationPage({ selectedMetaClass, authInfo, onSelec
 
     // Unicité du nom de classe (plan-mark3.md action 22, specifications/
     // 07-roadmap.md §10.19) : une classe de cleanClasses ne doit pas déjà
-    // exister dans une AUTRE meta-classe que celle en cours d'édition. Set
+    // exister dans un AUTRE module que celui en cours d'édition. Set
     // scopé construit ici (allClassNames, ligne ~137, ne convient pas : il
     // fusionne aussi classDefs courant, donc une classe du formulaire s'y
-    // retrouverait toujours - faux conflit garanti). Quand selectedMetaClass
+    // retrouverait toujours - faux conflit garanti). Quand selectedModule
     // est null (création), aucune exclusion n'a lieu. Garde-fou UX - le
     // contrôle réel (contournement direct de l'API) est fait côté backend,
     // voir _check_class_name_unique dans routes_write.py.
     const otherClassNames = new Set(
       allClasses
-        .filter((c) => c.meta_class !== selectedMetaClass)
+        .filter((c) => c.module !== selectedModule)
         .map((c) => c.class)
     );
     for (const c of cleanClasses) {
       if (otherClassNames.has(c.class)) {
-        addToast('error', `La classe "${c.class}" existe déjà dans une autre meta-classe`);
+        addToast('error', `La classe "${c.class}" existe déjà dans un autre module`);
         return;
       }
     }
 
-    const data: MetaClassDefinition = { meta_class: effectiveMetaClassName, classes: cleanClasses };
+    const data: ModuleDefinition = { module: effectiveModuleName, classes: cleanClasses };
 
     try {
-      const res = await apiWriteMetaClass(data);
-      addToast('success', `Meta-classe "${res.meta_class}" ${res.action === 'created' ? 'créée' : 'mise à jour'}`);
+      const res = await apiWriteModule(data);
+      addToast('success', `Module "${res.module}" ${res.action === 'created' ? 'créé' : 'mis à jour'}`);
       apiReadClasses().then(setAllClasses).catch(() => {});
     } catch (e: unknown) {
       addToast('error', e instanceof Error ? e.message : 'Erreur');
@@ -958,20 +958,20 @@ export default function ConfigurationPage({ selectedMetaClass, authInfo, onSelec
   };
 
   // Seed de données de démonstration (plan-mark9.md action 1) : un résultat
-  // par meta_class de démo ('loading' pendant l'appel), affiché sous le
+  // par module de démo ('loading' pendant l'appel), affiché sous le
   // bouton correspondant - ne déclenche jamais le chargement du schéma
   // (apiInit), hors scope de cette action.
   const [seedDemoResults, setSeedDemoResults] = useState<Record<string, SeedDemoResponse | 'loading'>>({});
 
-  const handleSeedDemo = async (metaClass: string) => {
-    setSeedDemoResults((prev) => ({ ...prev, [metaClass]: 'loading' }));
+  const handleSeedDemo = async (module: string) => {
+    setSeedDemoResults((prev) => ({ ...prev, [module]: 'loading' }));
     try {
-      const res = await apiSeedDemo(metaClass);
-      setSeedDemoResults((prev) => ({ ...prev, [metaClass]: res }));
+      const res = await apiSeedDemo(module);
+      setSeedDemoResults((prev) => ({ ...prev, [module]: res }));
       addToast(res.erreurs.length > 0 ? 'error' : 'success',
-        `${metaClass} : ${res.crees} créé(s), ${res.deja_presents} déjà présent(s), ${res.erreurs.length} erreur(s)`);
+        `${module} : ${res.crees} créé(s), ${res.deja_presents} déjà présent(s), ${res.erreurs.length} erreur(s)`);
     } catch (e: unknown) {
-      setSeedDemoResults((prev) => { const next = { ...prev }; delete next[metaClass]; return next; });
+      setSeedDemoResults((prev) => { const next = { ...prev }; delete next[module]; return next; });
       addToast('error', e instanceof Error ? e.message : 'Erreur');
     }
   };
@@ -1135,35 +1135,35 @@ export default function ConfigurationPage({ selectedMetaClass, authInfo, onSelec
                   <div className="card"><p>Chargement...</p></div>
                 ) : (
                   <>
-                    {/* Meta-class name */}
+                    {/* Module name */}
                     <div className="card">
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: 12 }}>
                         <div className="form-group" style={{ marginBottom: 0, flex: 1 }}>
-                          <label>Meta-classe</label>
+                          <label>Module</label>
                           <input
                             type="text"
-                            value={metaClassName}
-                            onChange={(e) => setMetaClassName(e.target.value)}
-                            placeholder="Nom de la meta-classe"
-                            disabled={!!selectedMetaClass}
+                            value={moduleName}
+                            onChange={(e) => setModuleName(e.target.value)}
+                            placeholder="Nom du module"
+                            disabled={!!selectedModule}
                           />
                         </div>
                         {/* Correctif régression action 9 (plan-mark5.md action 13) :
-                            seul moyen de revenir à une page blanche pour créer une
-                            nouvelle meta-classe depuis une sélection existante, la
+                            seul moyen de revenir à une page blanche pour créer un
+                            nouveau module depuis une sélection existante, la
                             sidebar n'ayant plus d'entrée "Tous" pour ce faire. */}
                         <button
                           className="btn btn-secondary"
                           style={{ fontSize: 12, whiteSpace: 'nowrap' }}
                           onClick={() => {
-                            onSelectMetaClass(null);
+                            onSelectModule(null);
                             onSelectClass(null);
-                            setMetaClassName('');
+                            setModuleName('');
                             setClassDefs([emptyClass()]);
                             setExpandedClasses(new Set([0]));
                           }}
                         >
-                          + Nouvelle meta-classe
+                          + Nouveau module
                         </button>
                       </div>
                     </div>
@@ -1913,7 +1913,7 @@ export default function ConfigurationPage({ selectedMetaClass, authInfo, onSelec
                             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
                               <div>
                                 <strong>{b.name}</strong>{' '}
-                                <span className="badge badge-meta" style={{ marginLeft: 6 }}>{b.target_meta_class}</span>{' '}
+                                <span className="badge badge-module" style={{ marginLeft: 6 }}>{b.target_module}</span>{' '}
                                 <span className="badge badge-class">{b.target_class}</span>
                                 <div style={{ fontSize: 11, color: 'var(--color-text-muted)', marginTop: 4 }}>
                                   {b.mapping.map((m) => `${m.source_field} → ${m.target_attribute}`).join(', ')}
@@ -1978,18 +1978,18 @@ export default function ConfigurationPage({ selectedMetaClass, authInfo, onSelec
                             placeholder="ex: import personnes" style={smallInput} />
                         </div>
                         <div className="form-group" style={{ marginBottom: 0 }}>
-                          <label style={{ fontSize: 12 }}>Meta-classe cible</label>
-                          <select value={bindingForm.target_meta_class} style={smallSelect}
-                            onChange={(e) => setBindingForm((prev) => ({ ...prev, target_meta_class: e.target.value, target_class: '' }))}
+                          <label style={{ fontSize: 12 }}>Module cible</label>
+                          <select value={bindingForm.target_module} style={smallSelect}
+                            onChange={(e) => setBindingForm((prev) => ({ ...prev, target_module: e.target.value, target_class: '' }))}
                           >
                             <option value="">-- Sélectionner --</option>
-                            {bindingMetaClassOptions.map((mc) => <option key={mc} value={mc}>{mc}</option>)}
+                            {bindingModuleOptions.map((mc) => <option key={mc} value={mc}>{mc}</option>)}
                           </select>
                         </div>
                         <div className="form-group" style={{ marginBottom: 0 }}>
                           <label style={{ fontSize: 12 }}>Classe cible</label>
                           <select value={bindingForm.target_class} style={smallSelect}
-                            disabled={!bindingForm.target_meta_class}
+                            disabled={!bindingForm.target_module}
                             onChange={(e) => setBindingForm((prev) => ({ ...prev, target_class: e.target.value }))}
                           >
                             <option value="">-- Sélectionner --</option>
@@ -2050,16 +2050,16 @@ export default function ConfigurationPage({ selectedMetaClass, authInfo, onSelec
                       Idempotent : un second clic ne recrée jamais de doublon, seuls les objets manquants sont ajoutés.
                     </p>
 
-                    {(['demo_vin', 'demo_kafka', 'demo_gemologie'] as const).map((metaClass) => {
-                      const result = seedDemoResults[metaClass];
+                    {(['demo_vin', 'demo_kafka', 'demo_gemologie'] as const).map((module) => {
+                      const result = seedDemoResults[module];
                       return (
-                        <div key={metaClass} style={{ border: '1px solid var(--color-border)', borderRadius: 6, padding: 10, marginBottom: 10 }}>
+                        <div key={module} style={{ border: '1px solid var(--color-border)', borderRadius: 6, padding: 10, marginBottom: 10 }}>
                           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                            <strong>{metaClass}</strong>
+                            <strong>{module}</strong>
                             <button className="btn btn-primary" style={{ fontSize: 12 }}
                               disabled={result === 'loading'}
-                              onClick={() => handleSeedDemo(metaClass)}
-                            >{result === 'loading' ? 'Seed en cours...' : `Seeder ${metaClass}`}</button>
+                              onClick={() => handleSeedDemo(module)}
+                            >{result === 'loading' ? 'Seed en cours...' : `Seeder ${module}`}</button>
                           </div>
                           {result && result !== 'loading' && (
                             <div style={{ marginTop: 8, fontSize: 12 }}>

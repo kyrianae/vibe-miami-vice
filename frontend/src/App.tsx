@@ -15,7 +15,7 @@ type Page = 'configuration' | 'navigation' | 'diagramme' | 'dashboard' | 'overvi
 type Theme = 'dark' | 'midnight' | 'light';
 
 // Filtre layers (plan-mark3.md action 14, point 2) : multi-sélection,
-// orthogonale à selectedMetaClass/selectedClass (mono-sélection) -
+// orthogonale à selectedModule/selectedClass (mono-sélection) -
 // persistée en localStorage pour survivre à un reload, clé alignée sur la
 // convention déjà en place (AUTH_TOKEN_STORAGE_KEY, frontend/src/api.ts).
 const SELECTED_LAYERS_STORAGE_KEY = 'miami-vice-selected-layers';
@@ -91,7 +91,7 @@ export default function App() {
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [readOnly, setReadOnly] = useState(false);
   const [theme, setTheme] = useState<Theme>('dark');
-  const [selectedMetaClass, setSelectedMetaClass] = useState<string | null>(null);
+  const [selectedModule, setSelectedModule] = useState<string | null>(null);
   const [selectedClass, setSelectedClass] = useState<string | null>(null);
   const [selectedLayers, setSelectedLayers] = useState<Set<string>>(() => loadSelectedLayers());
   // Masquage de classe (plan-mark5.md action 9, correctif post-revue) :
@@ -252,9 +252,9 @@ export default function App() {
       <div className="layout">
         {/* Dashboard (plan-mark3.md action 15, point 2) : ni Sidebar ni
             bouton toggle, absence complète du DOM (pas juste open=false) -
-            DashboardPage ne consomme ni meta_class/class/layers. Overview
+            DashboardPage ne consomme ni module/class/layers. Overview
             (plan-mark5.md action 7) : même traitement, page de lecture
-            seule sans notion de meta_class/class/layers sélectionnée.
+            seule sans notion de module/class/layers sélectionnée.
             Recherche (action 21) : page retirée (plan-mark6.md action 9),
             absorbée par NavigationPage.tsx (garde son Sidebar normal). */}
         {page !== 'dashboard' && page !== 'overview' && (
@@ -269,9 +269,9 @@ export default function App() {
           <Sidebar
             open={sidebarOpen}
             page={page}
-            selectedMetaClass={selectedMetaClass}
+            selectedModule={selectedModule}
             selectedClass={selectedClass}
-            onSelectMetaClass={setSelectedMetaClass}
+            onSelectModule={setSelectedModule}
             onSelectClass={setSelectedClass}
             selectedLayers={selectedLayers}
             onSelectedLayersChange={setSelectedLayers}
@@ -283,14 +283,14 @@ export default function App() {
         <div className="main-content">
           {page === 'configuration' ? (
             <ConfigurationPage
-              selectedMetaClass={selectedMetaClass}
+              selectedModule={selectedModule}
               authInfo={authInfo}
-              onSelectMetaClass={setSelectedMetaClass}
+              onSelectModule={setSelectedModule}
               onSelectClass={setSelectedClass}
             />
           ) : page === 'diagramme' ? (
             <DiagramPage
-              selectedMetaClass={selectedMetaClass}
+              selectedModule={selectedModule}
               selectedClass={selectedClass}
               readOnly={effectiveReadOnly}
               selectedLayers={selectedLayers}
@@ -304,7 +304,7 @@ export default function App() {
             <OverviewPage authInfo={authInfo} workingTenant={workingTenant} />
           ) : (
             <NavigationPage
-              selectedMetaClass={selectedMetaClass}
+              selectedModule={selectedModule}
               selectedClass={selectedClass}
               readOnly={effectiveReadOnly}
               authInfo={authInfo}

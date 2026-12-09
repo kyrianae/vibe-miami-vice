@@ -7,7 +7,7 @@
   --color-text-muted: #999;
   --color-border: #2a2a4a;
   /* Élargie de 260px à 320px (plan-mark6.md action 9) : l'arbre
-     meta_class/layer (Sidebar.tsx) et ses badges de comptage étaient à
+     module/layer (Sidebar.tsx) et ses badges de comptage étaient à
      l'étroit, d'autant plus depuis l'ajout du champ Recherche et du
      switch table/carte dans le panneau de filtre de NavigationPage.tsx
      (action 8/9) juste à côté. */
@@ -757,7 +757,7 @@ tr:hover {
   font-weight: 600;
 }
 
-.badge-meta {
+.badge-module {
   background: rgba(52, 152, 219, 0.2);
   color: #3498db;
 }

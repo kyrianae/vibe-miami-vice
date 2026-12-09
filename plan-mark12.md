@@ -77,7 +77,7 @@
   rester vérifiable par testeur/pessimiste/candide.
 - **Fichiers** : très large (quasiment tout le projet) — voir
   Correctif ci-dessus pour le détail par zone.
-- **Statut** : 🔄 en cours — passe B (model/*.json + schema.json + retrait shim backend) terminée et testée 2026-12-09 (391/392 backend, échec préexistant sans rapport ; /api/init rechargé OK, DB sans trace de `meta_class`), reste passe C (frontend) et passe D (specs/doc). Passe A (DB + backend/routes HTTP) committée (27ce8f6).
+- **Statut** : 🔄 en cours — passe C (frontend) terminée et testée 2026-12-09 : `frontend/src/` entièrement renommé (0 résidu `meta_class`/`metaClass`/`meta-class`/`MetaClass` confirmé par grep exhaustif), build `tsc -b && vite build` sans erreur, suite Playwright (6 tests) : 4 passent (navigation/dashboard/diagramme/navbar-affichage 1366x768), 2 échecs préexistants sans rapport avec le renommage (confirmé : heading `configuration.spec.ts` déjà absent du JSX à HEAD avant cette passe ; `navbar-affichage.spec.ts` 1280x720 échoue sur une ambiguïté de locator `.sidebar li` imbriqué, structure JSX inchangée par ce renommage). Passe A (DB + backend/routes HTTP) committée (27ce8f6). Passe B (model/*.json + schema.json + retrait shim backend) terminée et testée 2026-12-09 (391/392 backend, échec préexistant sans rapport ; /api/init rechargé OK, DB sans trace de `meta_class`), committée (07925f7). Reste passe D (specs/doc).
 
 ## Historique — anciennes actions de ce plan
 

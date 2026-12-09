@@ -275,12 +275,12 @@ function FileAttributeValueDisplay({ objectId, attrDef, value, onSelect }: { obj
 // debounce dédiée). Composant local partagé entre le formulaire modal et
 // l'édition inline de cellule (NavigationPage.tsx, même rappel explicite
 // qu'aux actions 7/19 : brancher les deux endroits d'édition).
-function AutosuggestInput({ value, onChange, onCommit, onCancel, metaClass, cls, attribute, inputProps }: {
+function AutosuggestInput({ value, onChange, onCommit, onCancel, module, cls, attribute, inputProps }: {
   value: string;
   onChange: (v: string) => void;
   onCommit: () => void;
   onCancel: () => void;
-  metaClass: string;
+  module: string;
   cls: string;
   attribute: string;
   inputProps?: React.InputHTMLAttributes<HTMLInputElement>;
@@ -290,15 +290,15 @@ function AutosuggestInput({ value, onChange, onCommit, onCancel, metaClass, cls,
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
-    if (!metaClass || !cls) return;
+    if (!module || !cls) return;
     if (debounceRef.current) clearTimeout(debounceRef.current);
     debounceRef.current = setTimeout(() => {
-      apiSuggest(metaClass, cls, attribute, value)
+      apiSuggest(module, cls, attribute, value)
         .then((res) => setSuggestions(res.suggestions))
         .catch(() => setSuggestions([]));
     }, 300);
     return () => { if (debounceRef.current) clearTimeout(debounceRef.current); };
-  }, [value, metaClass, cls, attribute]);
+  }, [value, module, cls, attribute]);
 
   return (
     <div style={{ position: 'relative' }}>
@@ -548,12 +548,12 @@ function CascadeJointSelect({
 }
 
 interface NavigationPageProps {
-  selectedMetaClass: string | null;
+  selectedModule: string | null;
   selectedClass: string | null;
   readOnly: boolean;
   authInfo: AuthInfo;
   // Filtre layers (plan-mark3.md action 14, point 6) : multi-sélection,
-  // orthogonal au filtre meta_class/class ci-dessus. Vide = pas de filtre
+  // orthogonal au filtre module/class ci-dessus. Vide = pas de filtre
   // actif (tout visible).
   selectedLayers: Set<string>;
   // Objet sélectionné pour le mini-graphe incrémental (plan-mark5.md action
@@ -657,7 +657,7 @@ interface JointEdit {
   selected: number[];
 }
 
-export default function NavigationPage({ selectedMetaClass, selectedClass, readOnly, authInfo, selectedLayers, selectedObjectId, onSelectObject, viewMode, cardsPerRow, workingTenant }: NavigationPageProps) {
+export default function NavigationPage({ selectedModule, selectedClass, readOnly, authInfo, selectedLayers, selectedObjectId, onSelectObject, viewMode, cardsPerRow, workingTenant }: NavigationPageProps) {
   const [objects, setObjects] = useState<ObjectSummary[]>([]);
   const [detailCache, setDetailCache] = useState<Record<number, ObjectDetail>>({});
   const [loadingIds, setLoadingIds] = useState<Set<number>>(new Set());
@@ -695,7 +695,7 @@ export default function NavigationPage({ selectedMetaClass, selectedClass, readO
   const [visibleClasses, setVisibleClasses] = useState<Set<string>>(new Set());
 
   // Form state (create + edit modal)
-  const [newMetaClass, setNewMetaClass] = useState('');
+  const [newModule, setNewModule] = useState('');
   const [newClass, setNewClass] = useState('');
   const [newAttrs, setNewAttrs] = useState<Record<string, string>>({});
   // Types file/image/csv (plan-mark3.md action 3) : fichier sélectionné par
@@ -753,7 +753,7 @@ export default function NavigationPage({ selectedMetaClass, selectedClass, readO
   const [quickCreate, setQuickCreate] = useState<{
     attrName: string; // nom de l'attribut joint parent
     targetClass: string;
-    targetMetaClass: string;
+    targetModule: string;
     attrs: Record<string, string>;
     context: 'modal' | 'jointEdit'; // dans quelle modale
   } | null>(null);
@@ -782,20 +782,20 @@ export default function NavigationPage({ selectedMetaClass, selectedClass, readO
 
   // Quand la sélection sidebar change
   useEffect(() => {
-    if (selectedMetaClass) {
-      const classesOfMeta = classes
-        .filter((c) => c.meta_class === selectedMetaClass)
+    if (selectedModule) {
+      const classesOfModule = classes
+        .filter((c) => c.module === selectedModule)
         .map((c) => c.class);
       if (selectedClass) {
         setVisibleClasses(new Set([selectedClass]));
       } else {
-        setVisibleClasses(new Set(classesOfMeta));
+        setVisibleClasses(new Set(classesOfModule));
       }
-      setNewMetaClass(selectedMetaClass);
+      setNewModule(selectedModule);
       setNewClass(selectedClass || '');
     } else {
       setVisibleClasses(new Set());
-      setNewMetaClass('');
+      setNewModule('');
       setNewClass('');
     }
     setShowCreate(false);
@@ -806,19 +806,19 @@ export default function NavigationPage({ selectedMetaClass, selectedClass, readO
     setJointEdit(null);
     setGroupFilters({});
     setSearchText('');
-  }, [selectedMetaClass, selectedClass, classes]);
+  }, [selectedModule, selectedClass, classes]);
 
-  const availableClasses = selectedMetaClass
-    ? classes.filter((c) => c.meta_class === selectedMetaClass)
+  const availableClasses = selectedModule
+    ? classes.filter((c) => c.module === selectedModule)
     : [];
 
   const filtered = useMemo(
     () =>
       objects.filter((o) => {
-        if (selectedMetaClass && o.meta_class !== selectedMetaClass) return false;
-        if (selectedMetaClass && visibleClasses.size > 0 && !visibleClasses.has(o.class)) return false;
-        if (!selectedMetaClass && selectedClass && o.class !== selectedClass) return false;
-        const def = classes.find((c) => c.meta_class === o.meta_class && c.class === o.class);
+        if (selectedModule && o.module !== selectedModule) return false;
+        if (selectedModule && visibleClasses.size > 0 && !visibleClasses.has(o.class)) return false;
+        if (!selectedModule && selectedClass && o.class !== selectedClass) return false;
+        const def = classes.find((c) => c.module === o.module && c.class === o.class);
         // Layer effectif par objet (action 18) : remplace classDef.layers
         // statique seul par le calcul union, repli automatique si le détail
         // n'est pas encore en cache (voir getObjectEffectiveLayers).
@@ -826,31 +826,31 @@ export default function NavigationPage({ selectedMetaClass, selectedClass, readO
         if (!isClassVisibleForLayers({ layers: effectiveLayers }, selectedLayers)) return false;
         return true;
       }),
-    [objects, selectedMetaClass, selectedClass, visibleClasses, classes, selectedLayers, detailCache],
+    [objects, selectedModule, selectedClass, visibleClasses, classes, selectedLayers, detailCache],
   );
 
-  const grouped: Record<string, { meta_class: string; class: string; objects: ObjectSummary[] }> = {};
+  const grouped: Record<string, { module: string; class: string; objects: ObjectSummary[] }> = {};
   // Ajouter les groupes vides pour les classes visibles (pour pouvoir créer des objets)
-  if (selectedMetaClass) {
+  if (selectedModule) {
     const classesToShow = selectedClass ? [selectedClass] : [...visibleClasses];
     for (const cls of classesToShow) {
-      const def = classes.find((c) => c.meta_class === selectedMetaClass && c.class === cls);
+      const def = classes.find((c) => c.module === selectedModule && c.class === cls);
       if (def) {
-        const key = `${selectedMetaClass}::${cls}`;
-        grouped[key] = { meta_class: selectedMetaClass, class: cls, objects: [] };
+        const key = `${selectedModule}::${cls}`;
+        grouped[key] = { module: selectedModule, class: cls, objects: [] };
       }
     }
   }
   for (const obj of filtered) {
-    const key = `${obj.meta_class}::${obj.class}`;
+    const key = `${obj.module}::${obj.class}`;
     if (!grouped[key]) {
-      grouped[key] = { meta_class: obj.meta_class, class: obj.class, objects: [] };
+      grouped[key] = { module: obj.module, class: obj.class, objects: [] };
     }
     grouped[key].objects.push(obj);
   }
 
   const getClassDef = (mc: string, cls: string) =>
-    classes.find((c) => c.meta_class === mc && c.class === cls);
+    classes.find((c) => c.module === mc && c.class === cls);
 
   // Auto-load
   useEffect(() => {
@@ -902,7 +902,7 @@ export default function NavigationPage({ selectedMetaClass, selectedClass, readO
 
   // --- Display helpers ---
   const resolveDisplayName = (detail: ObjectDetail): string => {
-    const classDef = classes.find((c) => c.meta_class === detail.meta_class && c.class === detail.class);
+    const classDef = classes.find((c) => c.module === detail.module && c.class === detail.class);
     const template = classDef?.displayname;
     const currentValues = objectDetailToValues(detail);
     if (template) {
@@ -999,7 +999,7 @@ export default function NavigationPage({ selectedMetaClass, selectedClass, readO
   };
 
   // --- Form helpers (create/edit modal) ---
-  const selectedClassDef = classes.find((c) => c.meta_class === newMetaClass && c.class === newClass);
+  const selectedClassDef = classes.find((c) => c.module === newModule && c.class === newClass);
 
   // Valeurs courantes du formulaire de création/édition en cours
   // (plan-mark4.md action 4, `visible_if`) : newAttrs (scalaires) + premier
@@ -1047,9 +1047,9 @@ export default function NavigationPage({ selectedMetaClass, selectedClass, readO
   };
 
   const handleSelectNewClass = (mc: string, cls: string) => {
-    setNewMetaClass(mc);
+    setNewModule(mc);
     setNewClass(cls);
-    const def = classes.find((c) => c.meta_class === mc && c.class === cls);
+    const def = classes.find((c) => c.module === mc && c.class === cls);
     if (def) {
       const attrs: Record<string, string> = {};
       const joints: Record<string, number[]> = {};
@@ -1080,11 +1080,11 @@ export default function NavigationPage({ selectedMetaClass, selectedClass, readO
   // --- Open edit modal (double-click) ---
   const handleEditObject = (obj: ObjectSummary) => {
     const detail = detailCache[obj.id];
-    const def = getClassDef(obj.meta_class, obj.class);
+    const def = getClassDef(obj.module, obj.class);
     if (!detail || !def) return;
 
     setEditingObjectId(obj.id);
-    setNewMetaClass(obj.meta_class);
+    setNewModule(obj.module);
     setNewClass(obj.class);
 
     const attrs: Record<string, string> = {};
@@ -1192,8 +1192,8 @@ export default function NavigationPage({ selectedMetaClass, selectedClass, readO
 
   // --- Save (create or update) ---
   const handleSave = async () => {
-    if (!newMetaClass || !newClass) {
-      addToast('error', 'Sélectionnez une meta-classe et une classe');
+    if (!newModule || !newClass) {
+      addToast('error', 'Sélectionnez un module et une classe');
       return;
     }
     try {
@@ -1201,7 +1201,7 @@ export default function NavigationPage({ selectedMetaClass, selectedClass, readO
       for (const [k, v] of Object.entries(newAttrs)) {
         if (v !== '') attributes[k] = v;
       }
-      const def = classes.find((c) => c.meta_class === newMetaClass && c.class === newClass);
+      const def = classes.find((c) => c.module === newModule && c.class === newClass);
       if (def) {
         for (const attr of def.attributes) {
           // boolean (plan-mark3.md action 19) : newAttrs ne porte jamais
@@ -1257,8 +1257,8 @@ export default function NavigationPage({ selectedMetaClass, selectedClass, readO
         // garde le flux JSON + upload(s) séparé(s) ci-dessous.
         const metadataAttributes = { ...attributes };
         for (const name of imageAttrNames) delete metadataAttributes[name];
-        const metadata: { meta_class: string; class: string; attributes: Record<string, unknown>; tenants?: string[] } = {
-          meta_class: newMetaClass,
+        const metadata: { module: string; class: string; attributes: Record<string, unknown>; tenants?: string[] } = {
+          module: newModule,
           class: newClass,
           attributes: metadataAttributes,
         };
@@ -1303,18 +1303,18 @@ export default function NavigationPage({ selectedMetaClass, selectedClass, readO
           }
         }
         if (Object.keys(pendingImageAttrs).length > 0) {
-          await apiWriteObject({ id: objectId, meta_class: newMetaClass, class: newClass, attributes: pendingImageAttrs });
+          await apiWriteObject({ id: objectId, module: newModule, class: newClass, attributes: pendingImageAttrs });
         }
       } else {
         const payload: Record<string, unknown> = {
-          meta_class: newMetaClass,
+          module: newModule,
           class: newClass,
           attributes,
         };
         if (editingObjectId) payload.id = editingObjectId;
         else if (objectTenant && (authInfo.isGlobalAdmin || (authInfo.isTenantAdmin && authInfo.tenants.length > 1))) payload.tenants = [objectTenant];
 
-        const res = await apiWriteObject(payload as { meta_class: string; class: string; attributes: Record<string, unknown> });
+        const res = await apiWriteObject(payload as { module: string; class: string; attributes: Record<string, unknown> });
         objectId = editingObjectId || res.id;
         resultId = res.id;
 
@@ -1382,7 +1382,7 @@ export default function NavigationPage({ selectedMetaClass, selectedClass, readO
 
   // --- Inline cell click ---
   const handleCellClick = (obj: ObjectSummary, attrName: string) => {
-    const def = getClassDef(obj.meta_class, obj.class);
+    const def = getClassDef(obj.module, obj.class);
     if (!def) return;
     const attrDef = def.attributes.find((a) => a.name === attrName);
     if (!attrDef) return;
@@ -1497,7 +1497,7 @@ export default function NavigationPage({ selectedMetaClass, selectedClass, readO
     const obj = objects.find((o) => o.id === objectId)
     if (!obj) return
 
-    const def = getClassDef(obj.meta_class, obj.class)
+    const def = getClassDef(obj.module, obj.class)
     const attrDef = def?.attributes.find((a) => a.name === attrName)
 
     try {
@@ -1525,11 +1525,11 @@ export default function NavigationPage({ selectedMetaClass, selectedClass, readO
           }
         }
         await apiWriteObject({
-          meta_class: obj.meta_class,
+          module: obj.module,
           class: obj.class,
           attributes,
           id: obj.id,
-        } as unknown as { meta_class: string; class: string; attributes: Record<string, unknown> });
+        } as unknown as { module: string; class: string; attributes: Record<string, unknown> });
       } else {
         await apiWriteAttribute(obj.class, obj.id, attrName, value);
       }
@@ -1550,7 +1550,7 @@ export default function NavigationPage({ selectedMetaClass, selectedClass, readO
     const detail = detailCache[obj.id];
     if (!detail) return;
 
-    const def = getClassDef(obj.meta_class, obj.class);
+    const def = getClassDef(obj.module, obj.class);
     const attributes: Record<string, unknown> = {};
     if (def) {
       for (const attrDef of def.attributes) {
@@ -1574,11 +1574,11 @@ export default function NavigationPage({ selectedMetaClass, selectedClass, readO
 
     try {
       await apiWriteObject({
-        meta_class: obj.meta_class,
+        module: obj.module,
         class: obj.class,
         attributes,
         id: obj.id,
-      } as unknown as { meta_class: string; class: string; attributes: Record<string, unknown> });
+      } as unknown as { module: string; class: string; attributes: Record<string, unknown> });
       const refreshed = await apiReadObject(obj.id);
       setDetailCache((prev) => ({ ...prev, [obj.id]: refreshed }));
       addToast('success', `Jointure "${jointEdit.attrName}" mise à jour`);
@@ -1596,7 +1596,7 @@ export default function NavigationPage({ selectedMetaClass, selectedClass, readO
     for (const a of def.attributes) {
       if (a.type !== 'joint-1-1' && a.type !== 'joint-1-n') attrs[a.name] = '';
     }
-    setQuickCreate({ attrName, targetClass, targetMetaClass: def.meta_class, attrs, context });
+    setQuickCreate({ attrName, targetClass, targetModule: def.module, attrs, context });
   };
 
   const handleQuickCreateSave = async () => {
@@ -1609,7 +1609,7 @@ export default function NavigationPage({ selectedMetaClass, selectedClass, readO
     }
     try {
       const res = await apiWriteObject({
-        meta_class: quickCreate.targetMetaClass,
+        module: quickCreate.targetModule,
         class: quickCreate.targetClass,
         attributes,
       });
@@ -1692,8 +1692,8 @@ export default function NavigationPage({ selectedMetaClass, selectedClass, readO
     );
   };
 
-  const metaClassOptions = [...new Set(classes.map((c) => c.meta_class))];
-  const classOptions = classes.filter((c) => c.meta_class === newMetaClass);
+  const moduleOptions = [...new Set(classes.map((c) => c.module))];
+  const classOptions = classes.filter((c) => c.module === newModule);
 
   // --- Render ---
   return (
@@ -1702,8 +1702,8 @@ export default function NavigationPage({ selectedMetaClass, selectedClass, readO
       <div className="card">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
           <h2 style={{ margin: 0 }}>
-            {selectedMetaClass ? (
-              <span className="badge badge-meta">{selectedMetaClass}</span>
+            {selectedModule ? (
+              <span className="badge badge-module">{selectedModule}</span>
             ) : (
               'Tous les objets'
             )}
@@ -1717,7 +1717,7 @@ export default function NavigationPage({ selectedMetaClass, selectedClass, readO
           </h2>
         </div>
 
-        {selectedMetaClass && availableClasses.length > 0 && (
+        {selectedModule && availableClasses.length > 0 && (
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 16 }}>
             {availableClasses.map((c) => (
               <button
@@ -1762,20 +1762,20 @@ export default function NavigationPage({ selectedMetaClass, selectedClass, readO
               <button className="modal-close" onClick={closeModal}>✕</button>
             </div>
 
-            {!editingObjectId && !selectedMetaClass && (
+            {!editingObjectId && !selectedModule && (
               <div className="form-group">
-                <label>Meta-classe</label>
-                <select value={newMetaClass} onChange={(e) => handleSelectNewClass(e.target.value, '')}>
+                <label>Module</label>
+                <select value={newModule} onChange={(e) => handleSelectNewClass(e.target.value, '')}>
                   <option value="">-- Sélectionner --</option>
-                  {metaClassOptions.map((mc) => <option key={mc} value={mc}>{mc}</option>)}
+                  {moduleOptions.map((mc) => <option key={mc} value={mc}>{mc}</option>)}
                 </select>
               </div>
             )}
 
-            {!editingObjectId && (selectedMetaClass && !selectedClass) && (
+            {!editingObjectId && (selectedModule && !selectedClass) && (
               <div className="form-group">
                 <label>Classe</label>
-                <select value={newClass} onChange={(e) => handleSelectNewClass(newMetaClass, e.target.value)}>
+                <select value={newClass} onChange={(e) => handleSelectNewClass(newModule, e.target.value)}>
                   <option value="">-- Sélectionner --</option>
                   {classOptions.map((c) => <option key={c.class} value={c.class}>{c.class}</option>)}
                 </select>
@@ -2055,7 +2055,7 @@ export default function NavigationPage({ selectedMetaClass, selectedClass, readO
                 );
               }
               if (attr.type === 'datasource') {
-                // Pointeur vers un objet d'une meta-classe datasource_*
+                // Pointeur vers un objet d'un module datasource_*
                 // dédiée (plan-mark3.md action 9) : sélecteur d'objet
                 // cible, même mécanisme que joint-1-1 (getCandidates/
                 // getCandidateLabel), mais stocké dans newAttrs (string)
@@ -2154,7 +2154,7 @@ export default function NavigationPage({ selectedMetaClass, selectedClass, readO
                       onChange={(v) => setNewAttrs({ ...newAttrs, [attr.name]: v })}
                       onCommit={() => {}}
                       onCancel={() => {}}
-                      metaClass={newMetaClass}
+                      module={newModule}
                       cls={newClass}
                       attribute={attr.name}
                       inputProps={{ placeholder: attr.constraint ? `Format: ${attr.constraint}` : '' }}
@@ -2300,7 +2300,7 @@ export default function NavigationPage({ selectedMetaClass, selectedClass, readO
           disponible car pas de classe mono-sélectionnée, cf. toolbar
           ci-dessus) */}
       {(viewMode === 'table' || !selectedClass) && Object.entries(grouped).map(([groupKey, group]) => {
-        const classDef = getClassDef(group.meta_class, group.class);
+        const classDef = getClassDef(group.module, group.class);
         const attrDefs = classDef ? classDef.attributes : [];
         const attrNames = attrDefs.map((a) => a.name);
         const isExpanded = expandedGroups.has(groupKey);
@@ -2318,7 +2318,7 @@ export default function NavigationPage({ selectedMetaClass, selectedClass, readO
               onClick={() => toggleGroup(groupKey)}
             >
               <h2 style={{ margin: 0 }}>
-                {!selectedMetaClass && <span className="badge badge-meta" style={{ marginRight: 8 }}>{group.meta_class}</span>}
+                {!selectedModule && <span className="badge badge-module" style={{ marginRight: 8 }}>{group.module}</span>}
                 <span className="badge badge-class">{group.class}</span>
                 {/* Compte reflète uniquement le filtre layer/classe en amont (group.objects),
                     pas groupFilter ni searchText (visibleObjects, calculé juste au-dessus, est
@@ -2330,7 +2330,7 @@ export default function NavigationPage({ selectedMetaClass, selectedClass, readO
                 {!readOnly && <button
                   className="btn btn-primary"
                   style={{ fontSize: 12, padding: '3px 10px', lineHeight: '1.4' }}
-                  onClick={(e) => { e.stopPropagation(); handleSelectNewClass(group.meta_class, group.class); setEditingObjectId(null); setShowCreate(true); }}
+                  onClick={(e) => { e.stopPropagation(); handleSelectNewClass(group.module, group.class); setEditingObjectId(null); setShowCreate(true); }}
                   title={`Ajouter un ${group.class}`}
                 >+</button>}
                 <span style={{ fontSize: 14, color: 'var(--color-text-muted)' }}>{isExpanded ? '▲' : '▼'}</span>
@@ -2409,7 +2409,7 @@ export default function NavigationPage({ selectedMetaClass, selectedClass, readO
                                     onChange={(v) => setInlineEdit({ ...inlineEdit, value: v })}
                                     onCommit={saveInlineEdit}
                                     onCancel={() => setInlineEdit(null)}
-                                    metaClass={obj.meta_class}
+                                    module={obj.module}
                                     cls={obj.class}
                                     attribute={attrDef.name}
                                     inputProps={{
@@ -2636,8 +2636,8 @@ export default function NavigationPage({ selectedMetaClass, selectedClass, readO
           classe actuellement sélectionnée - réutilise `filtered`/
           `detailCache` déjà chargés pour la vue tableau ci-dessus, pas de
           fetch dédié. */}
-      {viewMode === 'card' && selectedClass && selectedMetaClass && (() => {
-        const classDef = getClassDef(selectedMetaClass, selectedClass);
+      {viewMode === 'card' && selectedClass && selectedModule && (() => {
+        const classDef = getClassDef(selectedModule, selectedClass);
         if (!classDef) return null;
         const rawClassObjects = filtered.filter((o) => o.class === selectedClass);
         const cardSearchNeedle = searchText.trim().toLowerCase();

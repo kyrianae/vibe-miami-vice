@@ -31,19 +31,19 @@ function getCachedLogoBlob(objectId: number, pointer: string) {
 
 // Cache des blobs d'icône de secours résolus par classe (plan-mark8.md
 // action 1, correctif régression class_icon) : même pattern que
-// logoBlobCache ci-dessus, mais clé "<meta_class>:<class>" plutôt que par
+// logoBlobCache ci-dessus, mais clé "<module>:<class>" plutôt que par
 // objet - le fallback auto-généré est identique pour tous les objets d'une
 // même classe, donc un seul fetch partagé suffit pour toute la classe au
 // lieu d'un par nœud. /api/class_icon/* exige désormais un Bearer (liste
 // noire) : une URL brute `image://` ne peut jamais le porter, d'où ce fetch
 // explicite + Blob (URL.createObjectURL), identique au cas logo.
-const classIconKey = (metaClass: string, cls: string) => `${metaClass}:${cls}`;
+const classIconKey = (module: string, cls: string) => `${module}:${cls}`;
 const classIconBlobCache = new Map<string, Promise<Blob>>();
-function getCachedClassIconBlob(metaClass: string, cls: string) {
-  const key = classIconKey(metaClass, cls);
+function getCachedClassIconBlob(module: string, cls: string) {
+  const key = classIconKey(module, cls);
   let entry = classIconBlobCache.get(key);
   if (!entry) {
-    entry = apiReadClassIconBlob(metaClass, cls);
+    entry = apiReadClassIconBlob(module, cls);
     entry.catch(() => { classIconBlobCache.delete(key); });
     classIconBlobCache.set(key, entry);
   }
@@ -124,19 +124,19 @@ const AGGREGATE_NODE_PREFIX = '__agg__';
 // duquel le graphe n'est de toute façon plus exploitable (lisibilité, temps
 // de layout ECharts) même agrégé - on affiche alors un message bloquant
 // plutôt qu'un rendu illisible. 150 est un choix arbitraire faute de jeu de
-// test réel représentatif du pire cas ; ordre de grandeur de référence : une
-// meta-classe comme organisation/cmdb pèse déjà ~75 objets à elle seule dans
+// test réel représentatif du pire cas ; ordre de grandeur de référence : un
+// module comme organisation/cmdb pèse déjà ~75 objets à lui seul dans
 // les jeux de démo de ce dépôt, donc 150 laisse de la marge pour une
 // sélection multi-classes raisonnable tout en bloquant les cas extrêmes.
 // Ajustable plus tard si des retours terrain montrent qu'il est trop bas/haut.
 const MAX_NODES_AFTER_AGGREGATION = 150;
 
 interface DiagramPageProps {
-  selectedMetaClass: string | null;
+  selectedModule: string | null;
   selectedClass: string | null;
   readOnly: boolean;
   // Filtre layers (plan-mark3.md action 14, point 7) : multi-sélection,
-  // orthogonal à selectedMetaClass/selectedClass. Vide = pas de filtre actif
+  // orthogonal à selectedModule/selectedClass. Vide = pas de filtre actif
   // (tout visible). Sidebar.tsx est désormais la seule source de filtrage
   // sur cette page (plan-mark5.md action 9, retrait de la barre de filtre
   // propre à DiagramPage - chips classes + hiddenClasses/toggleClass).
@@ -144,7 +144,7 @@ interface DiagramPageProps {
   // Masquage de classe (plan-mark5.md action 9, correctif post-revue) :
   // noms de classe exclus du graphe, piloté depuis Sidebar.tsx (remplace
   // l'ancien hiddenClasses/toggleClass local à cette page, retiré avec la
-  // barre de filtre). Orthogonal à selectedMetaClass/selectedClass/
+  // barre de filtre). Orthogonal à selectedModule/selectedClass/
   // selectedLayers.
   hiddenClasses: Set<string>;
   // Objet sélectionné pour le mini-graphe incrémental (plan-mark5.md action
@@ -200,7 +200,7 @@ function getObjectEffectiveLayers(
   return extra.length > 0 ? [...new Set([...base, ...extra])] : base;
 }
 
-export default function DiagramPage({ selectedMetaClass, selectedClass, readOnly, selectedLayers, hiddenClasses, selectedObjectId, workingTenant }: DiagramPageProps) {
+export default function DiagramPage({ selectedModule, selectedClass, readOnly, selectedLayers, hiddenClasses, selectedObjectId, workingTenant }: DiagramPageProps) {
   const chartRef = useRef<HTMLDivElement>(null);
   const chartInstance = useRef<echarts.ECharts | null>(null);
 
@@ -235,7 +235,7 @@ export default function DiagramPage({ selectedMetaClass, selectedClass, readOnly
   // plus resserrée. Dépendances = les props qui pilotent filteredObjects.
   useEffect(() => {
     setExpandedAggregateParents(new Set());
-  }, [selectedMetaClass, selectedClass, selectedLayers, hiddenClasses]);
+  }, [selectedModule, selectedClass, selectedLayers, hiddenClasses]);
 
   // Load all objects and classes - dépend de workingTenant (plan-mark10.md
   // action 1, correctif post-revue) : apiReadObjects() est tenant-scopé côté
@@ -271,7 +271,7 @@ export default function DiagramPage({ selectedMetaClass, selectedClass, readOnly
   const resolveDisplayName = useCallback(
     (detail: ObjectDetail): string => {
       const classDef = classes.find(
-        (c) => c.meta_class === detail.meta_class && c.class === detail.class
+        (c) => c.module === detail.module && c.class === detail.class
       );
       const template = classDef?.displayname;
       if (template) {
@@ -306,17 +306,17 @@ export default function DiagramPage({ selectedMetaClass, selectedClass, readOnly
   // à DiagramPage).
   const filteredObjects = useMemo(() => {
     return objects.filter((o) => {
-      if (selectedMetaClass && o.meta_class !== selectedMetaClass) return false;
+      if (selectedModule && o.module !== selectedModule) return false;
       if (selectedClass && o.class !== selectedClass) return false;
       if (hiddenClasses.has(o.class)) return false;
-      const def = classes.find((c) => c.meta_class === o.meta_class && c.class === o.class);
+      const def = classes.find((c) => c.module === o.module && c.class === o.class);
       // Layer effectif par objet (action 18) : remplace classDef.layers
       // statique seul par le calcul union (voir getObjectEffectiveLayers).
       const effectiveLayers = getObjectEffectiveLayers(def, details[o.id]);
       if (!isClassVisibleForLayers({ layers: effectiveLayers }, selectedLayers)) return false;
       return true;
     });
-  }, [objects, selectedMetaClass, selectedClass, hiddenClasses, classes, selectedLayers, details]);
+  }, [objects, selectedModule, selectedClass, hiddenClasses, classes, selectedLayers, details]);
 
   // Pointeur logo actif par objet (bug 2, correction post-revue) : extrait
   // ici une seule fois, réutilisé à la fois par l'effet de résolution de
@@ -327,7 +327,7 @@ export default function DiagramPage({ selectedMetaClass, selectedClass, readOnly
     for (const obj of filteredObjects) {
       const detail = details[obj.id];
       if (!detail) continue;
-      const classDef = classes.find((c) => c.meta_class === obj.meta_class && c.class === obj.class);
+      const classDef = classes.find((c) => c.module === obj.module && c.class === obj.class);
       const hasLogoAttr = classDef?.attributes.some((a) => a.name === 'logo' && a.type === 'image') ?? false;
       if (!hasLogoAttr) continue;
       const logoValue = detail.attributes.find((a) => a.name === 'logo')?.values[0];
@@ -403,9 +403,9 @@ export default function DiagramPage({ selectedMetaClass, selectedClass, readOnly
   const fallbackIconClassKeys = useMemo(() => {
     const keys = new Set<string>();
     for (const obj of filteredObjects) {
-      const classDef = classes.find((c) => c.meta_class === obj.meta_class && c.class === obj.class);
+      const classDef = classes.find((c) => c.module === obj.module && c.class === obj.class);
       if (!classDef || findClassIcon(classDef.icon)) continue;
-      keys.add(classIconKey(classDef.meta_class, classDef.class));
+      keys.add(classIconKey(classDef.module, classDef.class));
     }
     return keys;
   }, [filteredObjects, classes]);
@@ -414,8 +414,8 @@ export default function DiagramPage({ selectedMetaClass, selectedClass, readOnly
     let cancelled = false;
     for (const key of fallbackIconClassKeys) {
       if (resolvedClassIconsRef.current.has(key)) continue;
-      const [metaClass, cls] = key.split(':');
-      getCachedClassIconBlob(metaClass, cls).then((blob) => {
+      const [module, cls] = key.split(':');
+      getCachedClassIconBlob(module, cls).then((blob) => {
         if (cancelled) return;
         setResolvedClassIcons((prev) => {
           if (prev.has(key)) return prev;
@@ -537,7 +537,7 @@ export default function DiagramPage({ selectedMetaClass, selectedClass, readOnly
       //    jamais retiré - un logo/icône cassé en session retombe sur un
       //    rendu <img> cassé le temps d'un rendu, garde-fou serveur côté
       //    lecture, pas de détection d'erreur d'image ajoutée ici).
-      const classDef = classes.find((c) => c.meta_class === obj.meta_class && c.class === obj.class);
+      const classDef = classes.find((c) => c.module === obj.module && c.class === obj.class);
       const activeLogoPointer = activeLogoPointers.get(obj.id);
       const resolvedLogo = activeLogoPointer ? resolvedLogos.get(obj.id) : undefined;
 
@@ -557,7 +557,7 @@ export default function DiagramPage({ selectedMetaClass, selectedClass, readOnly
         if (manualIcon) {
           symbol = `image://${classIconDataUri(manualIcon.svg)}`;
         } else if (classDef) {
-          const resolvedClassIconUrl = resolvedClassIcons.get(classIconKey(classDef.meta_class, classDef.class));
+          const resolvedClassIconUrl = resolvedClassIcons.get(classIconKey(classDef.module, classDef.class));
           if (resolvedClassIconUrl) {
             symbol = `image://${resolvedClassIconUrl}`;
           }

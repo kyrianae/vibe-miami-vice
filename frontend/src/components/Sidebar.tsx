@@ -11,20 +11,20 @@ interface SidebarProps {
   // 'recherche' retirée (plan-mark6.md action 9) : page supprimée, absorbée
   // par NavigationPage.tsx (qui garde son Sidebar normal).
   page: 'configuration' | 'navigation' | 'diagramme' | 'dashboard' | 'overview';
-  selectedMetaClass: string | null;
+  selectedModule: string | null;
   selectedClass: string | null;
-  onSelectMetaClass: (mc: string | null) => void;
+  onSelectModule: (mc: string | null) => void;
   onSelectClass: (cls: string | null) => void;
   // Filtre layers (plan-mark3.md action 14) : multi-sélection, mécanisme
-  // orthogonal à l'arbre meta_class/class ci-dessus (mono-sélection) - ne
-  // touche jamais onSelectMetaClass/onSelectClass. Rendu unifié en chips sur
+  // orthogonal à l'arbre module/class ci-dessus (mono-sélection) - ne
+  // touche jamais onSelectModule/onSelectClass. Rendu unifié en chips sur
   // toutes les pages depuis plan-mark5.md action 9 (remplace l'ancienne
   // combo-list dédiée à la page diagramme).
   selectedLayers: Set<string>;
   onSelectedLayersChange: (layers: Set<string>) => void;
   // Masquage de classe (plan-mark5.md action 9, correctif post-revue) :
   // noms de classe à exclure du graphe, orthogonal à
-  // selectedMetaClass/selectedClass/selectedLayers (coexiste librement avec
+  // selectedModule/selectedClass/selectedLayers (coexiste librement avec
   // n'importe quelle autre sélection active - permet p.ex. "tout un layer
   // sauf une classe bruyante"). Équivalent de l'ancien hiddenClasses/
   // toggleClass de DiagramPage.tsx (retiré avec la barre de filtre propre à
@@ -37,7 +37,7 @@ interface SidebarProps {
   // pas de narrowing supplémentaire (comportement pré-existant inchangé -
   // l'arbre montre le catalogue complet, même si certaines entrées ont un
   // compte à 0). Non-null ("Défaut" ou un tenant précis) : l'arbre se
-  // restreint aux meta-classes/classes/layers ayant RÉELLEMENT des objets
+  // restreint aux modules/classes/layers ayant RÉELLEMENT des objets
   // dans ce périmètre (compte > 0 via `apiCountObjects`, déjà tenant-scopé
   // côté backend - voir api.ts `fetchJsonTenantScoped`). Vérifié
   // empiriquement : le comptage affiché se mettait déjà à jour tout seul
@@ -50,9 +50,9 @@ interface SidebarProps {
 export default function Sidebar({
   open,
   page,
-  selectedMetaClass,
+  selectedModule,
   selectedClass,
-  onSelectMetaClass,
+  onSelectModule,
   onSelectClass,
   selectedLayers,
   onSelectedLayersChange,
@@ -62,31 +62,31 @@ export default function Sidebar({
 }: SidebarProps) {
   const [classes, setClasses] = useState<ClassInfo[]>([]);
   // Filtre texte (plan-mark3.md action 15, point 3c) : une seule case,
-  // partagée par les deux arbres (meta_class et layer) et par
+  // partagée par les deux arbres (module et layer) et par
   // ConfigurationPage (qui réutilise ce même filtre Sidebar, aucune liste
   // dédiée côté ConfigurationPage.tsx).
   const [filterText, setFilterText] = useState('');
   // Repli/dépli (plan-mark3.md action 15, point 3b) : état local distinct de
-  // selectedMetaClass/selectedClass, replié par défaut (Set vide). Les deux
+  // selectedModule/selectedClass, replié par défaut (Set vide). Les deux
   // arbres ont chacun leur propre Set de clés dépliées.
-  const [expandedMeta, setExpandedMeta] = useState<Set<string>>(new Set());
+  const [expandedModule, setExpandedModule] = useState<Set<string>>(new Set());
   const [expandedLayerGroups, setExpandedLayerGroups] = useState<Set<string>>(new Set());
   // Layers par défaut persistés en base (plan-mark3.md action 18), fetch
   // ouvert (aucune notion d'authInfo/admin dans ce composant) : toujours
   // proposés même si aucune classe chargée ne les référence encore.
   const [defaultLayers, setDefaultLayers] = useState<string[]>([]);
-  // Comptage d'objets par (meta_class, class) (plan-mark5.md action 9,
+  // Comptage d'objets par (module, class) (plan-mark5.md action 9,
   // GET /api/count/objects) : chargé une seule fois au montage, scopé tenant
   // côté backend - indépendant de `page` (le volume ne dépend pas de la page
   // affichée).
   const [objectCounts, setObjectCounts] = useState<ObjectCountEntry[]>([]);
-  // Switch arbre meta-class / layer (plan-mark5.md action 9) : les deux
+  // Switch arbre module / layer (plan-mark5.md action 9) : les deux
   // arbres existent toujours mais un seul est rendu à la fois (objectif :
   // alléger l'affichage). Depuis action 16, les chips de filtre layers ne
   // s'affichent qu'en mode 'layer' ; le narrow par selectedLayers, lui,
   // continue de s'appliquer aux deux arbres quel que soit ce mode. Pas de
-  // persistance (state local simple, défaut 'meta').
-  const [treeMode, setTreeMode] = useState<'meta' | 'layer'>('meta');
+  // persistance (state local simple, défaut 'module').
+  const [treeMode, setTreeMode] = useState<'module' | 'layer'>('module');
 
   useEffect(() => {
     apiReadClasses().then(setClasses).catch(() => {});
@@ -106,10 +106,10 @@ export default function Sidebar({
     apiCountObjects().then(setObjectCounts).catch(() => {});
   }, [workingTenant]);
 
-  // Map (meta_class, class) -> count, pour lookup rapide dans le rendu.
+  // Map (module, class) -> count, pour lookup rapide dans le rendu.
   const countByClass = new Map<string, number>();
   for (const entry of objectCounts) {
-    countByClass.set(`${entry.meta_class}::${entry.class}`, entry.count);
+    countByClass.set(`${entry.module}::${entry.class}`, entry.count);
   }
   const getClassCount = (mc: string, cls: string) => countByClass.get(`${mc}::${cls}`) || 0;
 
@@ -122,17 +122,17 @@ export default function Sidebar({
     ...defaultLayers,
   ])].sort();
 
-  // Comptage par meta-classe (somme des classes qui la composent) et par
+  // Comptage par module (somme des classes qui la composent) et par
   // layer (somme des classes qui le portent, doublons acceptés si une classe
   // porte plusieurs layers - même convention que l'arbre par layer) :
   // toujours calculé sur l'ensemble COMPLET des classes connues (`classes`),
   // jamais sur le sous-ensemble filtré par le texte - un volume affiché ne
   // doit pas varier silencieusement selon ce qui est tapé dans le filtre.
-  const metaCountMap: Record<string, number> = {};
+  const moduleCountMap: Record<string, number> = {};
   const layerCountMap: Record<string, number> = {};
   for (const c of classes) {
-    const count = getClassCount(c.meta_class, c.class);
-    metaCountMap[c.meta_class] = (metaCountMap[c.meta_class] || 0) + count;
+    const count = getClassCount(c.module, c.class);
+    moduleCountMap[c.module] = (moduleCountMap[c.module] || 0) + count;
     const layersForClass = (c.layers || []).map((l) => l.trim()).filter(Boolean);
     for (const l of layersForClass) {
       layerCountMap[l] = (layerCountMap[l] || 0) + count;
@@ -140,10 +140,10 @@ export default function Sidebar({
   }
 
   // Filtre texte (point 3c) : sous-chaîne insensible à la casse, sur le nom
-  // de classe et/ou de meta_class, appliqué aux deux arbres ci-dessous.
+  // de classe et/ou de module, appliqué aux deux arbres ci-dessous.
   const needle = filterText.trim().toLowerCase();
   const textFiltered = needle
-    ? classes.filter((c) => c.class.toLowerCase().includes(needle) || c.meta_class.toLowerCase().includes(needle))
+    ? classes.filter((c) => c.class.toLowerCase().includes(needle) || c.module.toLowerCase().includes(needle))
     : classes;
 
   // Narrow par layers sélectionnés (révision plan-mark5.md action 9) :
@@ -174,14 +174,14 @@ export default function Sidebar({
   // remplacement des filtres existants).
   const tenantScopeActive = workingTenant !== null;
   const scopedTreeClasses = tenantScopeActive
-    ? treeClasses.filter((c) => getClassCount(c.meta_class, c.class) > 0)
+    ? treeClasses.filter((c) => getClassCount(c.module, c.class) > 0)
     : treeClasses;
 
-  // Arbre par meta_class (existant).
-  const groupedByMeta: Record<string, ClassInfo[]> = {};
+  // Arbre par module (existant).
+  const groupedByModule: Record<string, ClassInfo[]> = {};
   for (const c of scopedTreeClasses) {
-    if (!groupedByMeta[c.meta_class]) groupedByMeta[c.meta_class] = [];
-    groupedByMeta[c.meta_class].push(c);
+    if (!groupedByModule[c.module]) groupedByModule[c.module] = [];
+    groupedByModule[c.module].push(c);
   }
 
   // Arbre par layer (nouveau, point 3a) : une classe apparaît dans chaque
@@ -239,24 +239,24 @@ export default function Sidebar({
     setter(next);
   };
 
-  const handleMetaClick = (mc: string) => {
-    if (selectedMetaClass === mc) {
-      onSelectMetaClass(null);
+  const handleModuleClick = (mc: string) => {
+    if (selectedModule === mc) {
+      onSelectModule(null);
       onSelectClass(null);
     } else {
-      onSelectMetaClass(mc);
+      onSelectModule(mc);
       onSelectClass(null);
     }
   };
 
   const handleClassClick = (mc: string, cls: string) => {
-    onSelectMetaClass(mc);
+    onSelectModule(mc);
     onSelectClass(selectedClass === cls ? null : cls);
   };
 
   return (
     <aside className={`sidebar ${open ? '' : 'collapsed'}`}>
-      {/* Switch arbre meta-class / layer : bascule l'affichage entre les
+      {/* Switch arbre module / layer : bascule l'affichage entre les
           deux arbres ci-dessous, un seul rendu à la fois. Depuis la révision
           plan-mark5.md action 16, les chips de filtre layers ci-dessous ne
           sont affichées que lorsque ce switch est sur 'layer' - le narrow
@@ -264,15 +264,15 @@ export default function Sidebar({
           (selectedLayers n'est jamais réinitialisé par ce switch). */}
       <div style={{ display: 'flex', gap: 6, padding: '0 16px 12px' }}>
         <span
-          onClick={() => setTreeMode('meta')}
-          className={`badge ${treeMode === 'meta' ? 'badge-meta' : ''}`}
-          style={{ cursor: 'pointer', background: treeMode === 'meta' ? undefined : 'var(--color-bg)', border: '1px solid var(--color-border)' }}
+          onClick={() => setTreeMode('module')}
+          className={`badge ${treeMode === 'module' ? 'badge-module' : ''}`}
+          style={{ cursor: 'pointer', background: treeMode === 'module' ? undefined : 'var(--color-bg)', border: '1px solid var(--color-border)' }}
         >
-          Par meta-class
+          Par module
         </span>
         <span
           onClick={() => setTreeMode('layer')}
-          className={`badge ${treeMode === 'layer' ? 'badge-meta' : ''}`}
+          className={`badge ${treeMode === 'layer' ? 'badge-module' : ''}`}
           style={{ cursor: 'pointer', background: treeMode === 'layer' ? undefined : 'var(--color-bg)', border: '1px solid var(--color-border)' }}
         >
           Par layer
@@ -304,7 +304,7 @@ export default function Sidebar({
                 key={layer}
                 onClick={() => toggleLayer(layer)}
                 onDoubleClick={() => selectLayerExclusive(layer)}
-                className={`badge ${selectedLayers.has(layer) ? 'badge-meta' : ''}`}
+                className={`badge ${selectedLayers.has(layer) ? 'badge-module' : ''}`}
                 style={{
                   cursor: 'pointer',
                   background: selectedLayers.has(layer) ? undefined : 'var(--color-bg)',
@@ -320,7 +320,7 @@ export default function Sidebar({
       )}
 
       {/* Filtre texte (point 3c) : une seule case, filtre les deux arbres
-          ci-dessous par sous-chaîne sur classe et/ou meta_class. */}
+          ci-dessous par sous-chaîne sur classe et/ou module. */}
       <div style={{ padding: '0 16px 12px' }}>
         <input
           type="text"
@@ -331,30 +331,30 @@ export default function Sidebar({
         />
       </div>
 
-      {treeMode === 'meta' && (
+      {treeMode === 'module' && (
       <>
-      <h3>Types d'objets (par meta-class)</h3>
+      <h3>Types d'objets (par module)</h3>
       <ul>
-        {Object.entries(groupedByMeta).map(([mc, cls]) => (
+        {Object.entries(groupedByModule).map(([mc, cls]) => (
           <li key={mc} style={{ padding: 0 }}>
             <div style={{ display: 'flex', alignItems: 'center', padding: '8px 16px', cursor: 'pointer' }}>
               <span
-                onClick={() => toggleExpanded(expandedMeta, setExpandedMeta, mc)}
+                onClick={() => toggleExpanded(expandedModule, setExpandedModule, mc)}
                 style={{ width: 16, display: 'inline-block', fontSize: 10, color: 'var(--color-text-muted)' }}
-                title={expandedMeta.has(mc) ? 'Replier' : 'Déplier'}
+                title={expandedModule.has(mc) ? 'Replier' : 'Déplier'}
               >
-                {expandedMeta.has(mc) ? '▼' : '▶'}
+                {expandedModule.has(mc) ? '▼' : '▶'}
               </span>
               <span
-                className={selectedMetaClass === mc && !selectedClass ? 'active' : ''}
+                className={selectedModule === mc && !selectedClass ? 'active' : ''}
                 style={{ fontWeight: 600 }}
-                onClick={() => handleMetaClick(mc)}
+                onClick={() => handleModuleClick(mc)}
               >
-                <span className="badge badge-meta">{mc}</span>
-                <span style={{ marginLeft: 4, fontSize: 11, color: 'var(--color-text-muted)' }}>({metaCountMap[mc] || 0})</span>
+                <span className="badge badge-module">{mc}</span>
+                <span style={{ marginLeft: 4, fontSize: 11, color: 'var(--color-text-muted)' }}>({moduleCountMap[mc] || 0})</span>
               </span>
             </div>
-            {expandedMeta.has(mc) && (
+            {expandedModule.has(mc) && (
               <ul style={{ paddingLeft: 16 }}>
                 {cls.map((c) => (
                   <li
@@ -411,14 +411,14 @@ export default function Sidebar({
                   <ul style={{ paddingLeft: 16 }}>
                     {cls.map((c) => (
                       <li
-                        key={`${layer}:${c.meta_class}:${c.class}`}
+                        key={`${layer}:${c.module}:${c.class}`}
                         className={selectedClass === c.class ? 'active' : ''}
                         style={page === 'diagramme' && hiddenClasses.has(c.class) ? { opacity: 0.5 } : undefined}
-                        onClick={() => handleClassClick(c.meta_class, c.class)}
+                        onClick={() => handleClassClick(c.module, c.class)}
                       >
-                        <span className="badge badge-meta" style={{ marginRight: 4 }}>{c.meta_class}</span>
+                        <span className="badge badge-module" style={{ marginRight: 4 }}>{c.module}</span>
                         <span className="badge badge-class" style={page === 'diagramme' && hiddenClasses.has(c.class) ? { textDecoration: 'line-through' } : undefined}>{c.class}</span>
-                        <span style={{ marginLeft: 4, fontSize: 11, color: 'var(--color-text-muted)' }}>({getClassCount(c.meta_class, c.class)})</span>
+                        <span style={{ marginLeft: 4, fontSize: 11, color: 'var(--color-text-muted)' }}>({getClassCount(c.module, c.class)})</span>
                         {page === 'diagramme' && (
                           <span
                             onClick={(e) => { e.stopPropagation(); toggleHiddenClass(c.class); }}
