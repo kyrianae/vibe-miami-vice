@@ -77,7 +77,7 @@
   rester vérifiable par testeur/pessimiste/candide.
 - **Fichiers** : très large (quasiment tout le projet) — voir
   Correctif ci-dessus pour le détail par zone.
-- **Statut** : 🔄 en cours — dispatché 2026-12-09.
+- **Statut** : 🔄 en cours — passe B (model/*.json + schema.json + retrait shim backend) terminée et testée 2026-12-09 (391/392 backend, échec préexistant sans rapport ; /api/init rechargé OK, DB sans trace de `meta_class`), reste passe C (frontend) et passe D (specs/doc). Passe A (DB + backend/routes HTTP) committée (27ce8f6).
 
 ## Historique — anciennes actions de ce plan
 

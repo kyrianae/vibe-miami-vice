@@ -1,6 +1,6 @@
 {
     "$schema": "schema.json",
-    "meta_class": "datasource",
+    "module": "datasource",
     "classes": [
         {
             "class": "datasource_prometheus",

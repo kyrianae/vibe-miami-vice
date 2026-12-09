@@ -1,6 +1,6 @@
 {
     "$schema": "schema.json",
-    "meta_class": "demo_gemologie",
+    "module": "demo_gemologie",
     "classes": [
         {
             "class": "famille_pierre",

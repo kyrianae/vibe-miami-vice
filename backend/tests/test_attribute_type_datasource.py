@@ -294,7 +294,7 @@ def test_schema_rejects_datasource_attribute_without_classes():
 
     with pytest.raises(jsonschema.ValidationError):
         jsonschema.validate(instance={
-            "meta_class": "m",
+            "module": "m",
             "classes": [{
                 "class": "c",
                 "attributes": [{"domain": "d", "name": "n", "type": "datasource"}],
@@ -307,7 +307,7 @@ def test_schema_accepts_datasource_attribute_with_classes():
     from data.db import load_schema
 
     jsonschema.validate(instance={
-        "meta_class": "m",
+        "module": "m",
         "classes": [{
             "class": "c",
             "attributes": [{"domain": "d", "name": "n", "type": "datasource", "classes": ["datasource_prometheus"]}],

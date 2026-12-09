@@ -1,5 +1,5 @@
 """Tests ciblés sur plan-mark3.md action 5 : champ "version" (optionnel,
-entier >= 1, défaut 1) sur un document modèle (meta_class/classes),
+entier >= 1, défaut 1) sur un document modèle (module/classes),
 propagé par /api/init (deux branches RBAC : fusion tenant-admin et
 remplacement intégral global-admin) et /api/write/module, et exposé
 dans la réponse de /api/init sous "versions" (dict module -> version)
@@ -122,7 +122,7 @@ def _write_model_file(tmp_path, filename, content):
 
 def test_init_loads_file_without_version_defaults_to_1(client, monkeypatch, tmp_path):
     _write_model_file(tmp_path, "personnes.json", {
-        "meta_class": "personne",
+        "module": "personne",
         "classes": [
             {"class": "personne_physique", "attributes": [{"domain": "d", "name": "nom", "type": "string"}]},
         ],
@@ -169,7 +169,7 @@ def test_init_loads_all_existing_repo_model_files(client, monkeypatch):
 
 def test_init_preserves_explicit_version_global_admin(client, monkeypatch, tmp_path):
     _write_model_file(tmp_path, "personnes.json", {
-        "meta_class": "personne",
+        "module": "personne",
         "version": 3,
         "classes": [
             {"class": "personne_physique", "attributes": [{"domain": "d", "name": "nom", "type": "string"}]},
@@ -202,7 +202,7 @@ def test_init_preserves_explicit_version_tenant_admin_merge_branch(client, monke
         "personne": {
             "id": 1,
             "data": {
-                "meta_class": "personne",
+                "module": "personne",
                 "version": 5,
                 "classes": [
                     {"class": "personne_physique", "attributes": [{"domain": "d", "name": "nom", "type": "string"}], "tenants": ["tenant1"]},
@@ -213,7 +213,7 @@ def test_init_preserves_explicit_version_tenant_admin_merge_branch(client, monke
     }
 
     _write_model_file(tmp_path, "personnes.json", {
-        "meta_class": "personne",
+        "module": "personne",
         "version": 2,
         "classes": [
             {"class": "personne_physique", "attributes": [{"domain": "d", "name": "nom", "type": "string"}], "tenants": ["tenant1"]},
@@ -308,7 +308,7 @@ def test_write_module_rejects_float_version(client, monkeypatch):
 
 def test_init_skips_file_with_float_version(client, monkeypatch, tmp_path):
     _write_model_file(tmp_path, "personnes.json", {
-        "meta_class": "personne",
+        "module": "personne",
         "version": 2.0,
         "classes": [
             {"class": "personne_physique", "attributes": [{"domain": "d", "name": "nom", "type": "string"}]},
@@ -345,7 +345,7 @@ def test_init_tenant_admin_partial_merge_with_out_of_scope_class_preserves_versi
         "personne": {
             "id": 1,
             "data": {
-                "meta_class": "personne",
+                "module": "personne",
                 "version": 5,
                 "classes": [
                     {"class": "personne_physique", "attributes": [{"domain": "d", "name": "nom", "type": "string"}], "tenants": ["tenant1"]},
@@ -356,7 +356,7 @@ def test_init_tenant_admin_partial_merge_with_out_of_scope_class_preserves_versi
     }
 
     _write_model_file(tmp_path, "personnes.json", {
-        "meta_class": "personne",
+        "module": "personne",
         "version": 1,
         "classes": [
             {"class": "personne_physique", "attributes": [{"domain": "d", "name": "nom", "type": "string"}], "tenants": ["tenant1"]},
@@ -384,7 +384,7 @@ def test_init_tenant_admin_partial_merge_with_out_of_scope_class_preserves_versi
 
 def test_init_tenant_admin_first_creation_keeps_file_version(client, monkeypatch, tmp_path):
     _write_model_file(tmp_path, "personnes.json", {
-        "meta_class": "personne",
+        "module": "personne",
         "version": 2,
         "classes": [
             {"class": "personne_physique", "attributes": [{"domain": "d", "name": "nom", "type": "string"}], "tenants": ["tenant1"]},
@@ -420,7 +420,7 @@ def test_init_tenant_admin_full_coverage_no_skip_applies_file_version(client, mo
         "personne": {
             "id": 1,
             "data": {
-                "meta_class": "personne",
+                "module": "personne",
                 "version": 5,
                 "classes": [
                     {"class": "personne_physique", "attributes": [{"domain": "d", "name": "nom", "type": "string"}], "tenants": ["tenant1"]},
@@ -430,7 +430,7 @@ def test_init_tenant_admin_full_coverage_no_skip_applies_file_version(client, mo
     }
 
     _write_model_file(tmp_path, "personnes.json", {
-        "meta_class": "personne",
+        "module": "personne",
         "version": 7,
         "classes": [
             {"class": "personne_physique", "attributes": [{"domain": "d", "name": "nom", "type": "string"}], "tenants": ["tenant1"]},

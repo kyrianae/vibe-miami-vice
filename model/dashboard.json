@@ -1,6 +1,6 @@
 {
     "$schema": "schema.json",
-    "meta_class": "dashboard",
+    "module": "dashboard",
     "classes": [
         {
             "class": "dashboard",
@@ -32,7 +32,7 @@
                 },
                 {
                     "domain": "affichage",
-                    "name": "target_meta_class",
+                    "name": "target_module",
                     "type": "string"
                 },
                 {

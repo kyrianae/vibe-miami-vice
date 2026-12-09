@@ -1,6 +1,6 @@
 {
     "$schema": "schema.json",
-    "meta_class": "localisation",
+    "module": "localisation",
     "classes": [
         {
             "class": "batiment",

@@ -1,5 +1,5 @@
 {
-    "meta_class": "demo_vin",
+    "module": "demo_vin",
     "tenants": ["DemoVin"],
     "objects": [
         {"class": "cepage", "attributes": {"nom": "Pinot Noir"}},

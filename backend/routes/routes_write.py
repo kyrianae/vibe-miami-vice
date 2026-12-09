@@ -1194,9 +1194,7 @@ def write_class():
 def write_module():
     """Crée ou remplace un module entier.
 
-    Body JSON attendu (même format que les fichiers model/*.json, qui
-    utilisent encore la clé historique "meta_class" dans leur contenu tant
-    que la passe de renommage model/*.json n'est pas faite) :
+    Body JSON attendu (même format que les fichiers model/*.json) :
     {
         "module": "personne",
         "classes": [...]
@@ -1211,11 +1209,7 @@ def write_module():
         abort(403, description="Rôle tenant-readonly : écriture de schéma interdite")
 
     module_name = body["module"]
-    # "meta_class" reste la clé de `data` (contenu JSONB validé par
-    # model/schema.json, qui porte encore ce nom - renommage reporté à la
-    # passe model/*.json), même si le champ reçu/exposé par cette route
-    # s'appelle désormais "module".
-    data = {"meta_class": module_name, "classes": body["classes"]}
+    data = {"module": module_name, "classes": body["classes"]}
     data["version"] = body.get("version", 1)
 
     conn = app.get_db()

@@ -1,6 +1,6 @@
 {
     "$schema": "schema.json",
-    "meta_class": "demo_vin",
+    "module": "demo_vin",
     "classes": [
         {
             "class": "cepage",

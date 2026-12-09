@@ -1,6 +1,6 @@
 {
     "$schema": "schema.json",
-    "meta_class": "organisation",
+    "module": "organisation",
     "classes": [
         {
             "class": "service_organisation",

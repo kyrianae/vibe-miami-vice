@@ -1,6 +1,6 @@
 {
   "_comment": "Préparation pour une future fonctionnalité 'image externe par classe' (pas encore implémentée - voir plan-mark10.md ou suivant). Séparé des fichiers de schéma/objets existants (même principe que la séparation config/objets déjà actée, plan-mark6.md action 4) pour ne pas bloquer sur une fonctionnalité qui reste à construire. Toutes les URLs vérifiées manuellement (curl, 200 image/jpeg) le 2026-12-07 - Wikimedia Commons, licences CC BY-SA/domaine public, attribution à conserver si affiché.",
-  "meta_class": "demo_gemologie",
+  "module": "demo_gemologie",
   "images_by_class": {
     "pierre": {
       "Rubis": [

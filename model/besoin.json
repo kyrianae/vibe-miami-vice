@@ -1,6 +1,6 @@
 {
     "$schema": "schema.json",
-    "meta_class": "besoin",
+    "module": "besoin",
     "depends_on": [
         "cmdb",
         "cluster"

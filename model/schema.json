@@ -1,15 +1,15 @@
 {
     "$schema": "http://json-schema.org/draft-07/schema#",
     "type": "object",
-    "required": ["meta_class", "classes"],
+    "required": ["module", "classes"],
     "properties": {
         "$schema": {
             "type": "string",
             "description": "Référence informative vers ce schéma, ignorée au runtime"
         },
-        "meta_class": {
+        "module": {
             "type": "string",
-            "description": "Nom de la meta-classe regroupant les classes"
+            "description": "Nom du module regroupant les classes"
         },
         "version": {
             "type": "integer",
@@ -21,7 +21,7 @@
             "items": {
                 "type": "string"
             },
-            "description": "Noms des meta-classes externes dont une ou plusieurs classes de ce document dependent (ex: une classe ici a un attribut joint-1-1/joint-1-n dont la liste 'classes' cite une classe definie dans une autre meta-classe). Purement documentaire/informatif, non verifie au runtime : sert a tracer les dependances entre fichiers de modele (model/*.json, classes/*.json) quand une jointure traverse une meta-classe."
+            "description": "Noms des modules externes dont une ou plusieurs classes de ce document dependent (ex: une classe ici a un attribut joint-1-1/joint-1-n dont la liste 'classes' cite une classe definie dans un autre module). Purement documentaire/informatif, non verifie au runtime : sert a tracer les dependances entre fichiers de modele (model/*.json, classes/*.json) quand une jointure traverse un module."
         },
         "classes": {
             "type": "array",
@@ -49,7 +49,7 @@
                         "items": {
                             "type": "string"
                         },
-                        "description": "Calques thématiques (plan-mark3.md action 14) : tag texte libre regroupant des classes transverses à plusieurs meta-classes (ex. 'physique', 'reseau', 'securite'), filtrables ensemble dans l'IHM et les diagrammes. Purement un filtre d'affichage 100% frontend, pas un mécanisme RBAC (contrairement à 'tenants'). Absent ou vide = classe toujours visible quel que soit le filtre layer actif."
+                        "description": "Calques thématiques (plan-mark3.md action 14) : tag texte libre regroupant des classes transverses à plusieurs modules (ex. 'physique', 'reseau', 'securite'), filtrables ensemble dans l'IHM et les diagrammes. Purement un filtre d'affichage 100% frontend, pas un mécanisme RBAC (contrairement à 'tenants'). Absent ou vide = classe toujours visible quel que soit le filtre layer actif."
                     },
                     "icon": {
                         "type": "string",
@@ -79,7 +79,7 @@
                                 "type": {
                                     "type": "string",
                                     "enum": ["string", "integer", "float", "joint-1-1", "joint-1-n", "file", "image", "csv", "select", "datasource", "secret", "boolean"],
-                                    "description": "Type de la valeur de l'attribut (joint-1-1 pour liaison 1:1, joint-1-n pour liaison 1:N, file/image/csv pour un pointeur vers FileStorage, select pour une liste de valeurs fixes, datasource pour un pointeur vers un objet d'une meta-classe datasource_* dédiée, ex. datasource_prometheus - plan-mark3.md action 9, secret pour une valeur sensible chiffrée en base, jamais renvoyée en clair par la lecture générique - plan-mark3.md action 8, boolean pour une case à cocher simple, stockée en texte 'true'/'false' dans value_string comme les autres types scalaires - plan-mark3.md action 19, image accepte aussi une valeur multi-valeur 'url:<http(s)://...>' pointant une image hébergée en externe (en plus du pointeur interne habituel vers un fichier uploadé en FileStorage) - plan-mark11.md action 2)"
+                                    "description": "Type de la valeur de l'attribut (joint-1-1 pour liaison 1:1, joint-1-n pour liaison 1:N, file/image/csv pour un pointeur vers FileStorage, select pour une liste de valeurs fixes, datasource pour un pointeur vers un objet d'un module datasource_* dédié, ex. datasource_prometheus - plan-mark3.md action 9, secret pour une valeur sensible chiffrée en base, jamais renvoyée en clair par la lecture générique - plan-mark3.md action 8, boolean pour une case à cocher simple, stockée en texte 'true'/'false' dans value_string comme les autres types scalaires - plan-mark3.md action 19, image accepte aussi une valeur multi-valeur 'url:<http(s)://...>' pointant une image hébergée en externe (en plus du pointeur interne habituel vers un fichier uploadé en FileStorage) - plan-mark11.md action 2)"
                                 },
                                 "classes": {
                                     "type": "array",
@@ -109,7 +109,7 @@
                                 },
                                 "autosuggest": {
                                     "type": "boolean",
-                                    "description": "Suggestions de valeurs auto-apprises à partir des valeurs déjà saisies (actives uniquement) sur cet attribut, réservé au type 'string' (plan-mark3.md action 20, specifications/07-roadmap.md §10.17). Tri par distance d'édition (rapidfuzz) côté route GET /api/suggest/<meta_class>/<class>/<attribute>. Absent ou false = pas de suggestion (comportement actuel inchangé). Sans objet pour les autres types."
+                                    "description": "Suggestions de valeurs auto-apprises à partir des valeurs déjà saisies (actives uniquement) sur cet attribut, réservé au type 'string' (plan-mark3.md action 20, specifications/07-roadmap.md §10.17). Tri par distance d'édition (rapidfuzz) côté route GET /api/suggest/<module>/<class>/<attribute>. Absent ou false = pas de suggestion (comportement actuel inchangé). Sans objet pour les autres types."
                                 },
                                 "layer_map": {
                                     "type": "object",

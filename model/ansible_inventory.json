@@ -1,6 +1,6 @@
 {
     "$schema": "schema.json",
-    "meta_class": "ansible_inventory",
+    "module": "ansible_inventory",
     "depends_on": [
         "cmdb"
     ],

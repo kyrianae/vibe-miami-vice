@@ -1,6 +1,6 @@
 {
     "$schema": "schema.json",
-    "meta_class": "ticketing",
+    "module": "ticketing",
     "depends_on": [
         "organisation",
         "cmdb"

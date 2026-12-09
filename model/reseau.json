@@ -1,6 +1,6 @@
 {
     "$schema": "schema.json",
-    "meta_class": "element_avec_ip",
+    "module": "element_avec_ip",
     "classes": [
         {
             "class": "addresse_ip",

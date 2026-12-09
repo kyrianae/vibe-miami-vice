@@ -51,15 +51,10 @@ def init_from_model_files():
                     with open(filepath) as f:
                         data = json.load(f)
 
-                    if "meta_class" not in data or "classes" not in data:
+                    if "module" not in data or "classes" not in data:
                         continue
 
-                    # Clé "meta_class" du fichier model/*.json lue telle
-                    # quelle (contenu régi par model/schema.json, non
-                    # renommé dans cette passe) ; le reste de cette route
-                    # (table/colonnes SQL, réponse JSON) utilise déjà
-                    # "module".
-                    module_name = data["meta_class"]
+                    module_name = data["module"]
                     version = data.get("version", 1)
 
                     try:
@@ -162,9 +157,9 @@ def init_from_model_files():
                         if any_class_skipped:
                             version = existing_defn["data"].get("version", 1)
 
-                        store_data = {"meta_class": module_name, "classes": merged_classes, "version": version}
+                        store_data = {"module": module_name, "classes": merged_classes, "version": version}
                     else:
-                        store_data = {"meta_class": module_name, "classes": data["classes"], "version": version}
+                        store_data = {"module": module_name, "classes": data["classes"], "version": version}
 
                     cur.execute(
                             """INSERT INTO module (name, data) VALUES (%s, %s)

@@ -149,7 +149,7 @@ def test_schema_rejects_select_attribute_without_values():
 
     with pytest.raises(jsonschema.ValidationError):
         jsonschema.validate(instance={
-            "meta_class": "m",
+            "module": "m",
             "classes": [{
                 "class": "c",
                 "attributes": [{"domain": "d", "name": "n", "type": "select"}],
@@ -162,7 +162,7 @@ def test_schema_accepts_select_attribute_with_values():
     from data.db import load_schema
 
     jsonschema.validate(instance={
-        "meta_class": "m",
+        "module": "m",
         "classes": [{
             "class": "c",
             "attributes": [{"domain": "d", "name": "n", "type": "select", "values": ["a", "b"]}],
@@ -178,7 +178,7 @@ def test_schema_still_rejects_joint_1_1_attribute_without_classes():
 
     with pytest.raises(jsonschema.ValidationError):
         jsonschema.validate(instance={
-            "meta_class": "m",
+            "module": "m",
             "classes": [{
                 "class": "c",
                 "attributes": [{"domain": "d", "name": "n", "type": "joint-1-1"}],
@@ -191,7 +191,7 @@ def test_schema_still_accepts_plain_string_attribute():
     from data.db import load_schema
 
     jsonschema.validate(instance={
-        "meta_class": "m",
+        "module": "m",
         "classes": [{
             "class": "c",
             "attributes": [{"domain": "d", "name": "n", "type": "string"}],

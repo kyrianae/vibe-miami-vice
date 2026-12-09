@@ -402,7 +402,7 @@ def _write_model_file(tmp_path, filename, content):
 
 def test_init_skips_file_with_duplicate_attribute_name_in_a_class(client, monkeypatch, tmp_path):
     _write_model_file(tmp_path, "securite_init_dup_attr.json", {
-        "meta_class": "securite_init_dup_attr",
+        "module": "securite_init_dup_attr",
         "classes": [
             {
                 "class": "compte_init_dup_attr",
@@ -435,7 +435,7 @@ def test_init_skips_file_with_duplicate_attribute_name_in_a_class(client, monkey
 
 def test_init_skips_file_with_duplicate_class_name_in_same_file(client, monkeypatch, tmp_path):
     _write_model_file(tmp_path, "securite_init_dup_class.json", {
-        "meta_class": "securite_init_dup_class",
+        "module": "securite_init_dup_class",
         "classes": [
             {"class": "compte_init_dup_class", "attributes": [{"domain": "d", "name": "a", "type": "string"}]},
             {"class": "compte_init_dup_class", "attributes": [{"domain": "d", "name": "b", "type": "secret"}]},
@@ -462,7 +462,7 @@ def test_init_skips_file_with_duplicate_class_name_in_same_file(client, monkeypa
 
 def test_init_does_not_abort_other_files_when_one_file_has_duplicate_names(client, monkeypatch, tmp_path):
     _write_model_file(tmp_path, "securite_init_dup_attr_batch.json", {
-        "meta_class": "securite_init_dup_attr_batch",
+        "module": "securite_init_dup_attr_batch",
         "classes": [
             {
                 "class": "compte_init_dup_attr_batch",
@@ -474,7 +474,7 @@ def test_init_does_not_abort_other_files_when_one_file_has_duplicate_names(clien
         ],
     })
     _write_model_file(tmp_path, "securite_init_ok_batch.json", {
-        "meta_class": "securite_init_ok_batch",
+        "module": "securite_init_ok_batch",
         "classes": [
             {"class": "compte_init_ok_batch", "attributes": [{"domain": "d", "name": "nom", "type": "string"}]},
         ],

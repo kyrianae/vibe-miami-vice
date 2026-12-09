@@ -109,7 +109,7 @@ def test_schema_accepts_icon_field_on_class():
     from data.db import load_schema
 
     jsonschema.validate(instance={
-        "meta_class": "m",
+        "module": "m",
         "classes": [{"class": "c", "icon": "server", "attributes": [{"domain": "d", "name": "n", "type": "string"}]}],
     }, schema=load_schema())
 

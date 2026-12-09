@@ -526,7 +526,7 @@ def test_schema_accepts_separator_on_csv_attribute():
     from data.db import load_schema
 
     jsonschema.validate(instance={
-        "meta_class": "m",
+        "module": "m",
         "classes": [{
             "class": "c",
             "attributes": [{"domain": "d", "name": "n", "type": "csv", "separator": ";"}],
@@ -539,7 +539,7 @@ def test_schema_accepts_csv_attribute_without_separator():
     from data.db import load_schema
 
     jsonschema.validate(instance={
-        "meta_class": "m",
+        "module": "m",
         "classes": [{
             "class": "c",
             "attributes": [{"domain": "d", "name": "n", "type": "csv"}],

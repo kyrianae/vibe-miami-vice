@@ -268,7 +268,7 @@ def test_schema_accepts_string_attribute_with_autosuggest():
     from data.db import load_schema
 
     jsonschema.validate(instance={
-        "meta_class": "m",
+        "module": "m",
         "classes": [{
             "class": "c",
             "attributes": [{"domain": "d", "name": "n", "type": "string", "autosuggest": True}],

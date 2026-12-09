@@ -124,7 +124,7 @@ def _seed_personne_store(classes):
     return {
         "personne": {
             "id": 1,
-            "data": {"meta_class": "personne", "classes": classes},
+            "data": {"module": "personne", "classes": classes},
         }
     }
 
@@ -279,7 +279,7 @@ def test_init_skips_only_blocked_class_and_loads_the_rest(client, monkeypatch, t
 
     model_file = tmp_path / "personnes.json"
     model_file.write_text(json.dumps({
-        "meta_class": "personne",
+        "module": "personne",
         "classes": [
             # Classe globale déjà en base -> doit être skippée, pas re-taguée.
             {"class": "personne_physique", "attributes": [{"domain": "d", "name": "nom", "type": "string"}]},

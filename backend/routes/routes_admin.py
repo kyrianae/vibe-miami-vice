@@ -737,12 +737,11 @@ def seed_demo(module):
     objects = dataset.get("objects") or []
     # Tenant(s) du fichier de démo (plan-mark10.md action 1) : clé
     # "tenants" optionnelle au niveau racine du fichier (même format que
-    # "meta_class" du fichier - clé de contenu model/*.objects.json,
-    # non renommée dans cette passe, cf. "module" ci-dessus pour le segment
-    # d'URL), un seul tenant par fichier dans les jeux de
-    # données actuels (demo_vin/demo_kafka) mais une liste pour rester
-    # cohérent avec le format déjà attendu par `_determine_object_tenants`/
-    # `_normalize_tenants_input` (auth/rbac.py) côté écriture.
+    # la clé "module" du fichier model/*.objects.json), un seul tenant
+    # par fichier dans les jeux de données actuels (demo_vin/demo_kafka)
+    # mais une liste pour rester cohérent avec le format déjà attendu par
+    # `_determine_object_tenants`/`_normalize_tenants_input` (auth/rbac.py)
+    # côté écriture.
     dataset_tenants = [str(t).strip() for t in (dataset.get("tenants") or []) if str(t).strip()]
 
     conn = app.get_db()

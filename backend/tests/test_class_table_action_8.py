@@ -158,7 +158,7 @@ def _class_rows_by_name(db):
 
 def test_first_init_creates_class_rows(client, monkeypatch, tmp_path):
     _write_model_file(tmp_path, "personnes.json", {
-        "meta_class": "personne",
+        "module": "personne",
         "classes": [
             {"class": "personne_physique", "attributes": [{"domain": "d", "name": "nom", "type": "string"}]},
             {"class": "personne_morale", "attributes": [{"domain": "d", "name": "raison_sociale", "type": "string"}]},
@@ -187,7 +187,7 @@ def test_first_init_creates_class_rows(client, monkeypatch, tmp_path):
 
 def test_second_init_same_file_does_not_duplicate(client, monkeypatch, tmp_path):
     content = {
-        "meta_class": "personne",
+        "module": "personne",
         "classes": [
             {"class": "personne_physique", "attributes": [{"domain": "d", "name": "nom", "type": "string"}]},
         ],
@@ -217,7 +217,7 @@ def test_second_init_same_file_does_not_duplicate(client, monkeypatch, tmp_path)
 
 def test_class_removed_from_reloaded_file_stays_orphaned(client, monkeypatch, tmp_path):
     _write_model_file(tmp_path, "personnes.json", {
-        "meta_class": "personne",
+        "module": "personne",
         "classes": [
             {"class": "personne_physique", "attributes": [{"domain": "d", "name": "nom", "type": "string"}]},
             {"class": "personne_morale", "attributes": [{"domain": "d", "name": "raison_sociale", "type": "string"}]},
@@ -236,7 +236,7 @@ def test_class_removed_from_reloaded_file_stays_orphaned(client, monkeypatch, tm
     # Rechargement du même fichier, sans "personne_morale" (classe
     # supprimée côté JSON).
     _write_model_file(tmp_path, "personnes.json", {
-        "meta_class": "personne",
+        "module": "personne",
         "classes": [
             {"class": "personne_physique", "attributes": [{"domain": "d", "name": "nom", "type": "string"}]},
         ],
@@ -261,7 +261,7 @@ def test_class_removed_from_reloaded_file_stays_orphaned(client, monkeypatch, tm
 
 def test_read_endpoints_expose_class_db_id_distinct_from_index_id(client, monkeypatch, tmp_path):
     _write_model_file(tmp_path, "personnes.json", {
-        "meta_class": "personne",
+        "module": "personne",
         "classes": [
             {"class": "personne_physique", "attributes": [{"domain": "d", "name": "nom", "type": "string"}]},
             {"class": "personne_morale", "attributes": [{"domain": "d", "name": "raison_sociale", "type": "string"}]},
@@ -281,7 +281,7 @@ def test_read_endpoints_expose_class_db_id_distinct_from_index_id(client, monkey
     # classes restantes par rapport à leur class_db_id - démonstration que
     # les deux concepts divergent dès qu'une classe est retirée en tête.
     _write_model_file(tmp_path, "personnes.json", {
-        "meta_class": "personne",
+        "module": "personne",
         "classes": [
             {"class": "personne_morale", "attributes": [{"domain": "d", "name": "raison_sociale", "type": "string"}]},
             {"class": "personne_defunte", "attributes": [{"domain": "d", "name": "nom", "type": "string"}]},
@@ -327,7 +327,7 @@ def test_read_endpoints_expose_class_db_id_distinct_from_index_id(client, monkey
 
 def test_renaming_class_creates_new_row_old_one_orphaned(client, monkeypatch, tmp_path):
     _write_model_file(tmp_path, "personnes.json", {
-        "meta_class": "personne",
+        "module": "personne",
         "classes": [
             {"class": "personne_physique", "attributes": [{"domain": "d", "name": "nom", "type": "string"}]},
         ],
@@ -342,7 +342,7 @@ def test_renaming_class_creates_new_row_old_one_orphaned(client, monkeypatch, tm
     old_id = _class_rows_by_name(db)["personne_physique"]
 
     _write_model_file(tmp_path, "personnes.json", {
-        "meta_class": "personne",
+        "module": "personne",
         "classes": [
             {"class": "personne_physique_v2", "attributes": [{"domain": "d", "name": "nom", "type": "string"}]},
         ],
@@ -369,7 +369,7 @@ def test_renaming_class_creates_new_row_old_one_orphaned(client, monkeypatch, tm
 
 def test_tenant_admin_skip_keeps_class_row_upsert_a_noop(client, monkeypatch, tmp_path):
     content = {
-        "meta_class": "personne",
+        "module": "personne",
         "classes": [
             {"class": "personne_physique", "attributes": [{"domain": "d", "name": "nom", "type": "string"}]},
             {

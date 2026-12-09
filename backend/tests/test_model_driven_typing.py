@@ -60,10 +60,10 @@ class FakeDB:
         self._next_val_id = 1
 
     def seed_module(self, module_name, classes):
-        # Clé "meta_class" conservée dans `data` (contenu JSONB régi par
+        # Clé "module" conservée dans `data` (contenu JSONB régi par
         # model/schema.json, non renommé dans cette passe) - cf. décision
         # passe A plan-mark12.md action 1.
-        self.modules[module_name] = {"id": self._next_def_id, "data": {"meta_class": module_name, "classes": classes}}
+        self.modules[module_name] = {"id": self._next_def_id, "data": {"module": module_name, "classes": classes}}
         self._next_def_id += 1
 
 

@@ -1,5 +1,5 @@
 {
-  "meta_class": "demo_gemologie",
+  "module": "demo_gemologie",
   "tenants": ["DemoGemologie"],
   "objects": [
     {
