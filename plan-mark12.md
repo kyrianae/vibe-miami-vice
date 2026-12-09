@@ -260,3 +260,222 @@
   Sidebar.tsx` pour l'affichage d'une hiérarchie).
 - **Statut** : 🔲 à faire — démarche interactive à ouvrir plus tard,
   explicitement pas maintenant.
+
+## 7. Groupe Affichage (Navbar) : régression table/carte + consolidation en menu déroulant (PRIORITÉ)
+
+> Demande utilisateur (2026-12-09) : « il faut fix carte tableau, ca ne
+> marche plus » — régression confirmée par l'utilisateur (un premier
+> signalement le 2026-12-08, lecture de code statique à l'époque n'avait
+> rien trouvé d'évident, pas de reproduction live possible alors,
+> Playwright MCP indisponible dans cette session). « je voulais un menu
+> déroulant affichage dans la navbar avec les 2-3 paramètres d'affichage
+> dedans » — reprend une demande déjà faite le 2026-12-08 en même temps
+> que le signalement du bug, jamais encore tracée dans un plan.
+
+- **Problème (bug, PRIORITÉ)** : le groupe « Affichage » de la Navbar
+  (toggle Tableau/Carte + sélecteur « cartes par ligne »,
+  `frontend/src/components/Navbar.tsx` ~ligne 203-220, state levé dans
+  `App.tsx`, consommé par `frontend/src/pages/NavigationPage.tsx`) ne
+  fonctionne plus / ne bascule plus correctement entre les deux vues.
+  Lecture de code lors d'un précédent passage (2026-12-08) n'a rien
+  trouvé d'anormal dans le câblage statique (prop `viewMode` bien
+  destructurée, conditions de rendu `viewMode === 'table'`/`'card'`
+  cohérentes) — la cause réelle nécessite une reproduction live
+  (exécuter l'app, cliquer réellement le toggle), pas seulement une
+  relecture de code. Dispatcher avec une étape de reproduction réelle
+  avant tout correctif (ex. lancer le frontend en dev, inspecter l'état
+  React réel au clic, pas seulement relire le JSX).
+- **Problème (consolidation UI)** : le groupe Affichage occupe
+  aujourd'hui plusieurs éléments séparés côte à côte dans la Navbar
+  (déjà signalé comme source d'encombrement/débordement visuel,
+  cf. `finished plan/plan-mark11.md` ancienne action 4 — le `.navbar-group`
+  peut déborder/être coupé sur une largeur de fenêtre standard).
+- **Correctif** :
+  - Bug : reproduire réellement (lancer l'app via le skill `run` ou
+    équivalent, pas seulement lire le code), identifier la cause
+    exacte, corriger, ajouter un test de non-régression si possible
+    (ex. test frontend ciblé sur le toggle, ou au minimum vérifier
+    manuellement après correctif).
+  - Consolidation : regrouper les 2-3 paramètres d'affichage actuels
+    (toggle Tableau/Carte, cartes par ligne, et tout autre paramètre
+    d'affichage pertinent à ce moment du dispatch) dans un seul menu
+    déroulant « Affichage » dans la Navbar, au lieu de contrôles
+    séparés — réduit l'encombrement, cohérent avec la demande du
+    2026-12-08 de « minimiser les choses dans la barre ».
+- **Effort** : indéterminé pour le bug avant reproduction réelle ;
+  faible/moyen pour la consolidation (regroupement UI, pas de nouvelle
+  logique).
+- **Fichiers** : `frontend/src/components/Navbar.tsx`, `frontend/src/
+  App.tsx`, `frontend/src/pages/NavigationPage.tsx`.
+- **Statut** : ✅ fait (2026-12-09).
+  - Cause du bug : CSS overflow pur sur `.navbar` (position:fixed,
+    100vw, sans gestion d'overflow) — pas un bug React. Confirmé par
+    reproduction Playwright réelle (scrollWidth > clientWidth à
+    1280-1440px).
+  - Fix : clamp de position du panneau dropdown (absent initialement,
+    corrigé après rapport pessimiste), réduction réelle de la largeur
+    navbar (thème déplacé dans le menu Affichage, gap réduit, libellés
+    raccourcis), fermeture resize/scroll/Escape, overflow-x:auto en
+    filet de sécurité supplémentaire.
+  - Consolidation : menu déroulant unique « Affichage » regroupant
+    thème + toggle Tableau/Carte + cartes par ligne, remplace 2
+    contrôles séparés.
+  - Investigation complémentaire menée sur une piste utilisateur
+    additionnelle (différence de comportement meta-class vs layer en
+    vue carte) : bug NON confirmé sur ce chemin précis après
+    reproduction réelle avec inspection d'état React.
+  - Limitation connue signalée, non corrigée (hors scope de la demande
+    d'origine qui portait sur le clic souris) : le contenu du menu
+    déroulant n'est pas pleinement opérable au clavier (le switch
+    Tableau/Carte n'a jamais eu de support clavier, avant ou après
+    cette action ; le portail React casse l'ordre de tabulation
+    logique après le bouton déclencheur). À traiter dans une action
+    accessibilité dédiée si priorisé plus tard.
+  - Test de non-régression ajouté :
+    `frontend/tests/e2e/navbar-affichage.spec.ts` (2 scénarios,
+    1280x720 et 1366x768).
+  - Itérations : 2 (dispatch initial + 1 correction après rapport
+    pessimiste bloquant), + 1 investigation complémentaire négative.
+
+## 8. Renommer « meta_class » en « module » (vocabulaire + code + DB)
+
+> Demande utilisateur (2026-12-09), discussion menée en conversation :
+> « dans objet class metaclass peuvent etre des jointure, definition
+> est en fait metaclass ? / metaclass est peut etre malchoisi comme
+> nom ? propose moi 2 3 noms » → proposition de 3 noms (module,
+> namespace/espace de noms, groupe/catalogue), l'utilisateur a validé
+> « module validé », puis confirmé par question explicite : renommage
+> **complet partout** (DB + clé JSON de chaque `model/*.json` + code
+> backend/frontend + specs), pas seulement le vocabulaire des
+> discussions. **Dispatch différé** : touche très largement les mêmes
+> fichiers que l'action 7 en cours (`Sidebar.tsx`, `NavigationPage.tsx`,
+> `App.tsx`, `Navbar.tsx` notamment) — dispatché après la clôture de
+> l'action 7 pour éviter toute collision d'édition.
+
+- **Constat (motivant le renommage)** : `meta_class` désigne en réalité
+  un regroupement nommé de classes (une ligne `definition` par fichier
+  `model/<name>.json`) — PAS une "classe de classes" au sens
+  métaclasse/Smalltalk/Python habituel, d'où la confusion de nom
+  relevée par l'utilisateur. `definition` (table SQL) EST cette entité
+  de regroupement dans les faits.
+- **Correctif (renommage complet, décisions prises pour lever toute
+  ambiguïté avant dispatch)** :
+  - Table `definition` → renommée en table `module` (`id`, `name`
+    (ex-colonne `meta_class`, simplifiée en `name` car `module.module`
+    serait redondant/moche une fois la table elle-même renommée),
+    `data JSONB`).
+  - `object.meta_class` → `object.module` (convention déjà en place :
+    `object.class` est un nom nu, pas `class_name` — même logique
+    appliquée ici).
+  - `class.definition_id` (Mark11 action 8) → `class.module_id`,
+    FK vers `module(id)` au lieu de `definition(id)`.
+  - Clé JSON `"meta_class"` → `"module"` dans `model/schema.json`
+    (le méta-schéma lui-même) ET dans CHAQUE fichier `model/*.json`/
+    `.objects.json` existant du dépôt (tous à mettre à jour, pas
+    seulement le schéma validateur).
+  - Code backend : toute variable/paramètre/clé de requête SQL
+    `meta_class` → `module`/`module_name`/`module_id` selon le
+    contexte (routes_init.py, routes_read.py, routes_write.py,
+    rbac.py, scheduler.py, requester/, etc. — recherche exhaustive
+    nécessaire, ce terme est très répandu dans le projet).
+  - Code frontend : `selectedMetaClass`/`groupedByMeta`/
+    `badge-meta`/tout identifiant contenant "meta" dans ce sens →
+    équivalent "module" (`selectedModule`/`groupedByModule`/
+    `badge-module`...). Libellés UI français ("par meta-class" dans
+    `Sidebar.tsx`, etc.) → "par module".
+  - Specs (`specifications/*.md`) et commentaires de code mentionnant
+    "méta-classe"/"meta-classe"/"meta_class" → "module".
+  - Base de données déjà en service (dev) : migrer la table/les
+    colonnes existantes (`ALTER TABLE ... RENAME`) plutôt qu'un purge
+    complet, pour préserver les données de démo déjà seedées
+    (gisement/pierre/etc.) — un purge reste acceptable si plus simple
+    à exécuter et que l'utilisateur confirme (convention déjà actée :
+    purge DB dev libre), mais la migration en place est préférable par
+    défaut.
+- **Effort** : élevé — renommage mécanique mais très large (probablement
+  50+ fichiers touchés entre backend/frontend/model/specs/tests). À
+  envisager en plusieurs passes (ex. backend+DB d'abord, puis frontend,
+  puis model/*.json + specs) plutôt qu'un unique diff géant, pour
+  rester vérifiable par testeur/pessimiste/candide.
+- **Fichiers** : très large (quasiment tout le projet) — voir
+  Correctif ci-dessus pour le détail par zone.
+- **Statut** : 🔲 à faire — dispatch différé jusqu'à la clôture de
+  l'action 7 (collision de fichiers : Sidebar.tsx/NavigationPage.tsx/
+  App.tsx/Navbar.tsx).
+
+## 9. Modale et carte objet : grouper les attributs par domaine (« sub-card »)
+
+> Demande utilisateur (2026-12-09) : « en modal et carte d'un objet,
+> grouper les attributs par domaine en faisant un seul cadre par
+> domaine et tous les attributs à l'intérieur ~ sub card ? ». **Dispatch
+> différé** : même fichier que les actions 7/8 (`NavigationPage.tsx`).
+
+- **Existant (confirmé par lecture de code)** : le `domain` d'un
+  attribut (ex. `details`/`proprietes`/`origine`/`usage`, voir
+  `model/demo_gemologie.json`) est aujourd'hui affiché uniquement comme
+  une mention textuelle entre parenthèses à côté de chaque attribut
+  (ex. `<label>{attr.name} ({attr.type} — {attr.domain})</label>`,
+  nombreuses occurrences dans `NavigationPage.tsx`) — tous les attributs
+  d'une classe s'affichent à plat, dans l'ordre du schéma, sans
+  regroupement visuel par domaine.
+- **Correctif** : dans la modale fiche objet ET dans la vue carte,
+  regrouper les attributs par leur `domain` — un cadre/bloc visuel
+  distinct par domaine (« sub-card »), avec tous les attributs de ce
+  domaine affichés à l'intérieur, plutôt qu'une liste plate avec le
+  domaine en simple annotation textuelle. Ordre des cadres : probablement
+  l'ordre d'apparition des domaines dans le schéma (premier attribut
+  rencontré de ce domaine détermine la position du cadre) — à confirmer
+  au dispatch si un ordre différent est souhaité.
+- **Effort** : moyen — restructuration du rendu des attributs (modale +
+  carte) en `NavigationPage.tsx`, pas de changement backend/schéma
+  (le champ `domain` existe déjà sur chaque attribut).
+- **Fichiers** : `frontend/src/pages/NavigationPage.tsx`.
+- **Statut** : 🔲 à faire — dispatch différé jusqu'à la clôture des
+  actions 7/8 (même fichier).
+
+## 10. État de la vue encodé dans l'URL (liens partageables)
+
+> Demande utilisateur (2026-12-09) : « il faudrait que l'url intègre la
+> définition de ce qui est affiché, page ouverte, filtre actif...
+> type d'affichage de manière à pouvoir le partager ».
+
+- **Existant (confirmé par lecture de code)** : AUCUNE gestion d'URL
+  aujourd'hui — pas de react-router, pas de `URLSearchParams`, pas de
+  `history.pushState`/`replaceState` dans `App.tsx`. Tout l'état actif
+  (page, meta-classe/classe/layers sélectionnés, tenant de travail,
+  mode table/carte, cartes par ligne, classes masquées Diagramme...)
+  vit uniquement en state React, l'URL reste statique quelle que soit
+  la navigation. Seule persistance existante : `localStorage` pour
+  `viewMode`/`cardsPerRow` (par navigateur, jamais partageable).
+- **Correctif** : **démarche interactive à ouvrir avant conception** —
+  décision d'architecture structurante à ne pas trancher seul :
+  - Mécanisme : adopter une librairie de routing (ex. react-router,
+    changement structurel assez large sur l'app entière) vs gestion
+    manuelle légère (`URLSearchParams` + `history.replaceState`, sans
+    librairie, suffisant si le besoin est uniquement "refléter l'état
+    courant dans l'URL pour pouvoir la copier", sans navigation
+    précédent/suivant du navigateur) ?
+  - Portée de l'état à encoder : au minimum page active + meta-classe/
+    classe sélectionnés + layers actifs + tenant de travail + mode
+    table/carte — à étendre au fur et à mesure des futures actions de
+    filtrage (tri/filtre colonnes de l'action 2, multi-sélection de
+    l'action 1, classes masquées Diagramme) : cette action devrait
+    probablement être conçue en connaissance de ces futures extensions
+    d'état, pas seulement l'existant, pour éviter de refaire le
+    mécanisme à chaque nouvelle action de filtrage.
+  - Un lien partagé doit-il re-authentifier/respecter le RBAC du
+    destinataire (ex. un tenant dans l'URL que le destinataire n'a pas
+    le droit de voir) ? Comportement à définir (probablement : l'URL
+    encode une INTENTION d'affichage, le narrowing RBAC existant
+    s'applique normalement derrière, jamais un contournement — cohérent
+    avec le principe déjà acté que l'URL ne doit jamais élargir un
+    périmètre, seulement le proposer).
+- **Effort** : indéterminé avant les décisions ci-dessus — potentiellement
+  élevé si une librairie de routing est introduite (changement
+  structurel sur toute la navigation de l'app).
+- **Fichiers** : `frontend/src/App.tsx` (état central), probablement
+  toutes les pages (`NavigationPage.tsx`, `DiagramPage.tsx`,
+  `DashboardPage.tsx`, `OverviewPage.tsx`), `Sidebar.tsx`, `Navbar.tsx`.
+- **Statut** : 🔲 à faire — démarche interactive à ouvrir avant
+  conception (décision d'architecture : librairie de routing ou
+  gestion manuelle).

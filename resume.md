@@ -24,3 +24,7 @@
 | 4 | Vue tableau (Navigation) : groupes dépliés par défaut | 🔲 à faire |
 | 5 | Palette de couleurs configurable pour les classes | 🔲 à faire |
 | 6 | Notion de classe dérivée (héritage) | 🔲 à faire — démarche interactive différée, explicitement pas maintenant |
+| 7 | Groupe Affichage (Navbar) : régression table/carte + menu déroulant | ✅ fait |
+| 8 | Renommer « meta_class » en « module » (vocabulaire + code + DB) | 🔲 à faire — dispatch différé après l'action 7 (collision de fichiers) |
+| 9 | Modale/carte objet : grouper les attributs par domaine (« sub-card ») | 🔲 à faire — dispatch différé après les actions 7/8 (même fichier) |
+| 10 | État de la vue encodé dans l'URL (liens partageables) | 🔲 à faire — démarche interactive à ouvrir (choix d'architecture routing) |

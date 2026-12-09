@@ -53,15 +53,20 @@
   (§6.23) : Configuration, Navigation, Diagramme, Dashboard, Overview
   (Configuration passée en tête ; Dashboard ajouté par l'action 10b,
   §6.11 ; Overview ajouté par `plan-mark5.md` action 7, en dernière
-  position avant le sélecteur de thème, libellé non francisé, aucun
-  gating RBAC particulier) —, sélecteur de thème, puis **3 groupes**
-  séparés par un trait vertical léger (`.navbar-separator`, itération 2 de
-  `plan-mark10.md` action 1, 2026-12-07) : **RO/RW** (interrupteur,
-  réellement non-cliquable si `writeAllowed` est `false`, §6.27), **Tenant
-  de travail** (sélecteur « Tous »/« Défaut »/tenants, §6.27), **Affichage**
-  (toggle vue tableau/carte + sélecteur « cartes par ligne », déplacé
-  depuis `NavigationPage.tsx`, grisé si la page active n'est pas
-  Navigation, §6.27) — puis la zone d'authentification.
+  position avant le 1er groupe, libellé non francisé, aucun gating RBAC
+  particulier) —, puis **3 groupes** séparés par un trait vertical léger
+  (`.navbar-separator`, itération 2 de `plan-mark10.md` action 1,
+  2026-12-07) : **RO/RW** (interrupteur, réellement non-cliquable si
+  `writeAllowed` est `false`, §6.27), **Tenant de travail** (sélecteur
+  « Tous »/« Défaut »/tenants, §6.27), **Affichage** (menu déroulant, §6.27
+  itération 4/5 ci-dessous : thème + toggle vue tableau/carte + sélecteur
+  « cartes par ligne » ; bouton toujours cliquable, seules les lignes
+  Vue/Cartes par ligne sont grisées si la page active n'est pas Navigation)
+  — puis la zone d'authentification (bouton « Quitter », ex-« Déconnexion »,
+  itération 5). Le sélecteur de thème, auparavant un `<select>` séparé
+  entre le titre/les pages et le groupe RO/RW, a été absorbé dans le menu
+  déroulant Affichage par l'itération 5 (§6.27) — correctif de débordement
+  de la Navbar à 1280/1366px.
   **Affichage** (7e bouton à son introduction, ajouté par `plan-mark5.md`
   action 1 entre Dashboard et Recherche) a été **retiré** par
   `plan-mark6.md` action 8 — Navigation (§6.2) absorbe désormais la vue
@@ -309,9 +314,10 @@ dépliables par groupe.
   §6.27, point D)** : `NavigationPage.tsx` ne possède plus cet état ni le
   sélecteur lui-même (ex-`card-view-toolbar` retiré) — reçoit
   `viewMode`/`cardsPerRow` en simples props, le contrôle vit désormais
-  dans le groupe « Affichage » de `Navbar.tsx`, toujours visible (grisé,
-  jamais masqué, quand la page active n'est pas Navigation ou quand la
-  vue tableau est active pour le sélecteur de cartes par ligne). Navigation
+  dans le groupe « Affichage » de `Navbar.tsx`, **consolidé en menu
+  déroulant par `plan-mark12.md` action 7 (2026-12-09)** (voir §6.27, point
+  D mis à jour ci-dessous pour le détail), toujours visible (grisé,
+  jamais masqué, quand la page active n'est pas Navigation). Navigation
   **reste mono-classe** pour ce mode, pas de sélection multi-classe
   simultanée ajoutée (tranché explicitement, conformément à la remise en
   cause de la sidebar à facettes de l'ex-page Affichage, voir ci-dessous) ;
@@ -2298,3 +2304,192 @@ redéclencher l'effet de fetch.
 Sidebar.tsx`, `frontend/src/pages/NavigationPage.tsx`, `frontend/src/
 pages/DiagramPage.tsx`, `frontend/src/pages/DashboardPage.tsx`,
 `frontend/src/pages/OverviewPage.tsx`.
+
+### Itération 4 (`plan-mark12.md` action 7, 2026-12-09) : correctif débordement Navbar + consolidation du groupe Affichage en menu déroulant
+
+**Problème (bug, régression utilisateur confirmée)** : `.navbar` (CSS,
+`position: fixed`, largeur = 100 % du viewport) n'avait aucune gestion de
+débordement (ni `flex-wrap`, ni `overflow-x`). Reproduction réelle
+(Playwright, conteneur officiel `mcr.microsoft.com/playwright`, stack
+docker-compose déjà up) : à 1440×900/1366×768/1280×800 (largeurs de
+fenêtre standard), `scrollWidth` de `.navbar` (1482px avant correctif)
+dépassait `clientWidth` — le bouton « Déconnexion » (`.auth-box`) et, sur
+les largeurs les plus étroites, le groupe « Affichage » lui-même se
+retrouvaient positionnés au-delà du bord droit du viewport, **sans
+scrollbar pour les atteindre** (un élément `position: fixed` en
+débordement ne crée pas de scrollbar de document — confirmé par
+reproduction, pas une supposition). Le mécanisme React/état
+(`viewMode`/`cardsPerRow`, conditions de rendu `NavigationPage.tsx`)
+fonctionnait correctement dès lors que les éléments étaient effectivement
+cliqués (vérifié en sélectionnant une classe dans la sidebar puis en
+cliquant le toggle : bascule table/carte immédiate, 6 cartes rendues) — la
+régression est un défaut de layout CSS, pas un bug de câblage React.
+
+**Correctif (bug)** :
+- `.navbar` (`styles.css`) : `overflow-x: auto` + `overflow-y: hidden` +
+  `.navbar > * { flex-shrink: 0; }` — filet de sécurité pérenne : si le
+  contenu ne tient plus dans la largeur disponible, une scrollbar
+  horizontale apparaît au lieu de clipper silencieusement les éléments de
+  fin de ligne (vaut pour tout ajout futur de groupe, pas seulement
+  Affichage).
+
+**Correctif (consolidation UI)** : le groupe « Affichage » de
+`Navbar.tsx` (toggle Tableau/Carte + sélecteur « cartes par ligne »,
+jusqu'ici deux contrôles séparés dans `.navbar-group`, §6.27 point D
+ci-dessus) est remplacé par un **unique bouton déroulant**
+`.navbar-dropdown-toggle` (libellé dynamique, ex. « Affichage (Tableau)
+▾ » / « Affichage (Carte, 3/ligne) ▾ »). Au clic, un panneau
+`.navbar-dropdown-panel` contenant les deux contrôles inchangés
+(`.view-mode-switch` + `<select className="cards-per-row-select">`)
+s'affiche. Fermeture au clic extérieur (listener `mousedown` document,
+deux `ref` — bouton + panneau) ou au changement de page (`useEffect` sur
+`page`).
+
+**Point d'implémentation notable** : le panneau est rendu via **portail
+React** (`createPortal` vers `document.body`), PAS en `position: absolute`
+classique dans le flux de `.navbar` — testé et rejeté : `.navbar` portant
+désormais `overflow-x: auto` (correctif ci-dessus), un enfant `position:
+absolute` qui déborde verticalement (le panneau dépasse la hauteur de 50px
+de la navbar) se faisait clipper par cet overflow et restait invisible
+malgré un état React `displayMenuOpen === true` (reproduit, corrigé en
+passant à `position: fixed` + portail, position calculée en JS via
+`getBoundingClientRect()` du bouton au moment du clic, injectée en style
+inline `top`/`right`).
+
+**Vérification réelle effectuée** (pas une relecture de code) :
+reproduction Playwright avant/après sur la stack docker-compose déjà up
+(`testuser`/Keycloak, mêmes identifiants que `tests/e2e/global-setup.ts`),
+aux largeurs 1920×1080/1440×900/1366×768/1280×800 : capture d'écran du
+panneau ouvert (visible, bien positionné sous le bouton), sélection d'une
+classe (`demo_gemologie` → `famille_pierre`) puis bascule Tableau→Carte
+via le nouveau bouton (6 cartes rendues, `table` masqué), confirmation que
+`.auth-box`/le groupe Affichage restent atteignables par scroll horizontal
+manuel (`el.scrollLeft`) même quand ils débordent encore légèrement du
+viewport. Suite `tests/e2e/*.spec.ts` existante rejouée après correctif
+(conteneur Playwright officiel) : `navigation.spec.ts`/`dashboard.spec.ts`/
+`diagramme.spec.ts` au vert, `configuration.spec.ts` en échec mais **non
+lié** à ce correctif (assertion sur un libellé « Configuration des
+définitions » absent de `ConfigurationPage.tsx` y compris avant ce
+correctif, cf. `git stash` de contrôle — régression pré-existante,
+hors périmètre de cette action).
+
+**Fichiers** : `frontend/src/components/Navbar.tsx` (menu déroulant,
+`createPortal`, refs/état de positionnement), `frontend/src/styles.css`
+(`.navbar` overflow, `.navbar-dropdown-toggle`/`.navbar-dropdown-panel`/
+`.navbar-dropdown-row`/`.navbar-dropdown-label`, remplace l'ancien
+`.view-mode-switch`/`.cards-per-row-select` affichés en continu — ces deux
+dernières classes restent utilisées, désormais uniquement à l'intérieur du
+panneau déroulant). `App.tsx`/`NavigationPage.tsx` **non modifiés** (le
+contrat de props `viewMode`/`onViewModeChange`/`cardsPerRow`/
+`onCardsPerRowChange` entre `App.tsx` et `Navbar.tsx` est inchangé, seul le
+rendu interne de `Navbar.tsx` change).
+
+### Itération 5 (`plan-mark12.md` action 7, 2026-12-09) : le bug persistait réellement à 1280/1366px — clamp, thème déplacé, libellés raccourcis, clavier, resize/scroll
+
+**Problème (régression confirmée par une analyse croisée après l'itération
+4)** : reproduction Playwright réelle (Chromium ET Firefox), à 1280px
+(largeur par défaut `devices['Desktop Chrome']`, `playwright.config.ts`) :
+
+- Le panneau `.navbar-dropdown-panel` n'était jamais clampé dans le
+  viewport : `handleToggleDisplayMenu` calculait `right: window.innerWidth
+  - rect.right` sans aucune borne — mesuré `rect.right = 1368.3` ->
+  `right = -88.3px`, panneau (et le `<select>` cartes par ligne qu'il
+  contient) partiellement hors écran, cliquable de façon aléatoire selon le
+  rendu réel du navigateur.
+- `overflow-x: auto` sur `.navbar` (seul filet de l'itération 4) n'offrait
+  aucune affordance découvrable en usage réel (pas de scrollbar visible, la
+  molette verticale ne scrolle pas horizontalement dans ce layout) : le
+  bouton Déconnexion restait en pratique inatteignable au clic direct à
+  1280/1366px, malgré la consolidation du groupe Affichage en menu
+  déroulant.
+
+**Correctifs** :
+
+- **Clamp de position** (`Navbar.tsx`, `computeClampedDisplayMenuPos`) :
+  calcule `right`/`top` bornés par `window.innerWidth`/`window.innerHeight`
+  (marge `DISPLAY_MENU_MARGIN = 8px`), avec bascule d'ouverture vers le haut
+  (`anchor.top - panelHeight - 6`) si le panneau déborderait en bas d'écran.
+  Double passe : une estimation immédiate à l'ouverture (avant que le
+  panneau ne soit monté, taille supposée 190×140px) puis une correction via
+  `useLayoutEffect` une fois le panneau réellement mesurable
+  (`getBoundingClientRect()`), sans flash visuel (avant le prochain paint).
+- **Thème déplacé dans le menu Affichage** : `<select className="theme-
+  select">`, jusqu'ici un élément séparé en continu dans la Navbar (entre
+  `.navbar-spacer` et le groupe RO/RW), est désormais la première ligne du
+  panneau `.navbar-dropdown-panel` (ligne « Thème »). Le bouton toggle
+  « Affichage ▾ » reste **toujours cliquable** quelle que soit la page
+  (plus de gating par `page === 'navigation'` sur le groupe entier) — seules
+  les lignes Vue/Cartes par ligne du panneau sont grisées (classe CSS
+  `.navbar-dropdown-row-disabled`) hors page Navigation : la ligne Thème,
+  réglage global, reste toujours active. Avant ce correctif, le thème
+  aurait été rendu inaccessible sur toute page autre que Navigation si on
+  l'avait simplement inséré dans un groupe encore gaté entièrement —
+  régression évitée explicitement.
+- **Libellés raccourcis** : le bouton toggle affiche désormais `Affichage
+  ▾` fixe (le mode courant, avant affiché en clair entre parenthèses, est
+  reporté en `title` — tooltip — et reste de toute façon visible une fois
+  le panneau ouvert) ; le bouton `.auth-box` est renommé `Quitter` (ex-
+  `Déconnexion`, `title="Déconnexion"` conservé). Le déplacement du thème
+  seul ne suffisait pas (reproduction Playwright : `scrollWidth` 1356px >
+  `clientWidth` 1280px après ce seul changement) — complété par un `gap`
+  de `.navbar` réduit de 16px à 12px. Après ces 3 changements combinés :
+  `scrollWidth === clientWidth` à 1280px ET 1366px (plus aucun débordement
+  mesuré), confirmé Chromium et Firefox.
+- **Accessibilité clavier** : le bouton toggle porte désormais
+  `aria-haspopup="true"`/`aria-expanded={displayMenuOpen}` ; la touche
+  `Escape` ferme le menu (listener `keydown` sur `document`, actif
+  seulement quand le menu est ouvert) — cohérent avec le pattern Escape
+  déjà systématique ailleurs dans le projet (`NavigationPage.tsx` : saisie
+  suggérée, cascade jointure 1-1, édition inline de cellule).
+- **Fermeture sur resize/scroll** (pas de recalcul continu de position,
+  fermeture simple) : listeners `resize`/`scroll` sur `window`, actifs
+  seulement quand le menu est ouvert. Point d'implémentation notable (bug
+  trouvé puis corrigé en cours de vérification réelle, pas en relecture) :
+  un listener `scroll` en **phase de capture** (`{ capture: true }`)
+  semblait nécessaire pour capter le scroll interne de `.navbar` (les
+  scrolls de conteneurs internes ne remontent pas en bubbling jusqu'à
+  `window`) — mais ouvrir le menu donne le focus au bouton toggle, et si ce
+  dernier n'est pas entièrement visible dans `.navbar` (viewport étroit,
+  cas où le filet `overflow-x: auto` reste nécessaire), le navigateur
+  scrolle automatiquement `.navbar` pour le ramener dans le viewport juste
+  après le clic d'ouverture — un listener en capture refermait alors le
+  menu **immédiatement après son ouverture**, self-infligé (reproduit :
+  `panelCount === 0` juste après un clic d'ouverture à 900px de large).
+  Un listener en phase de bulles (défaut, sans `capture: true`) ne reçoit
+  que le scroll réel de `window`/`document`, pas celui des conteneurs
+  internes — élimine le problème, tout en remplissant l'objectif du point
+  (fermer sur un vrai scroll de page).
+- **Spécificité CSS robuste** : `.navbar > .navbar-spacer { flex-shrink: 1;
+  }` (`styles.css`) remplace la dépendance implicite à l'ordre d'apparition
+  des règles (`.navbar > * { flex-shrink: 0; }` déclaré avant
+  `.navbar-spacer { flex: 1; }` dans le fichier — même spécificité, l'ordre
+  tranchait ; un sélecteur plus spécifique ne dépend plus de cet ordre).
+
+**Vérification réelle effectuée** (Playwright, Chromium ET Firefox,
+conteneur officiel, stack docker-compose déjà up) : à 1280×720 et
+1366×768, panneau `.navbar-dropdown-panel` entièrement dans les bornes du
+viewport (`boundingBox()` vérifiée dans les deux moteurs), bouton `Quitter`
+atteignable au clic direct sans scroll, sélection de `famille_pierre`
+(`demo_gemologie`) puis bascule Tableau -> Carte via le panneau (table
+masquée, `.card-view-grid`/`.card-view-card` rendus). Suite `tests/e2e/`
+rejouée au complet (`navigation`/`dashboard`/`diagramme`/le nouveau fichier
+ci-dessous) : 5/5 au vert.
+
+**Nouveau test de non-régression** :
+`frontend/tests/e2e/navbar-affichage.spec.ts` (2 tests, 1280x720 et
+1366x768) — vérifie les bornes du panneau via `getBoundingClientRect()`
+(`boundingBox()` Playwright), la fermeture `Escape`, puis la bascule
+Tableau -> Carte réelle (masquage de `<table>`, apparition de
+`.card-view-grid`/`.card-view-card`) et l'atteignabilité du bouton
+`Quitter`. **Dépendance connue** : suppose les données de démo gémologie
+déjà chargées dans l'environnement (`demo_gemologie`/`famille_pierre`, même
+classe que l'itération 4 ci-dessus) — si cette démo n'est pas seedée,
+l'assertion de rendu des cartes échouerait (l'objet sélectionné resterait
+« Aucun objet trouvé », sans que ce soit un signe de régression du menu
+Affichage lui-même).
+
+**Fichiers** : `frontend/src/components/Navbar.tsx` (clamp de position,
+thème déplacé dans le panneau, libellés raccourcis, `aria-*`, Escape,
+resize/scroll), `frontend/src/styles.css` (`.navbar` gap réduit,
+`.navbar > .navbar-spacer`, `.navbar-dropdown-row-disabled`),
+`frontend/tests/e2e/navbar-affichage.spec.ts` (nouveau).

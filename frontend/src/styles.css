@@ -49,18 +49,58 @@ body {
 }
 
 /* Navbar */
+/* overflow-x: auto + flex-shrink: 0 sur les enfants (plan-mark12.md action
+   7, correctif bug) : sans ça, la somme des groupes (pages, RO/RW, tenant
+   de travail, Affichage, Déconnexion) dépasse la largeur disponible dès
+   ~1440px de large (confirmé par reproduction Playwright : scrollWidth
+   1482px > clientWidth 1440/1366/1280px) et les derniers éléments (groupe
+   Affichage et/ou bouton Déconnexion) sortent du viewport sans scrollbar -
+   totalement inaccessibles au clic, pas juste visuellement grisés. Filet de
+   sécurité pérenne (vaut pour tout ajout futur de groupe), plus une simple
+   roue de secours désormais (itération 5) : le sélecteur de thème
+   (`.theme-select`) a été déplacé DANS le menu déroulant Affichage
+   (styles.css `.navbar-dropdown-panel`, Navbar.tsx), le libellé du bouton
+   Affichage a été raccourci (plus de mode courant en clair, reporté en
+   `title`) et le bouton Déconnexion renommé "Quitter" (Navbar.tsx) pour
+   réduire la largeur réellement occupée en continu - insuffisant à eux
+   seuls (reproduction Playwright : 1294px > 1280px restant après ces 3
+   changements) : `gap` réduit de 16px à 12px ci-dessous apporte la marge
+   manquante. À 1280px et 1366px (reproduction Playwright après ce dernier
+   ajustement : scrollWidth === clientWidth dans les deux cas, plus aucun
+   débordement mesuré), tous les contrôles (dont Quitter) sont désormais
+   atteignables au clic direct, sans dépendre de ce scroll horizontal peu
+   découvrable en usage réel. */
 .navbar {
   display: flex;
   align-items: center;
   height: var(--navbar-height);
   background: var(--color-primary);
   padding: 0 16px;
-  gap: 16px;
+  gap: 12px;
   position: fixed;
   top: 0;
   left: 0;
   right: 0;
   z-index: 100;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+.navbar > * {
+  flex-shrink: 0;
+}
+
+/* Sélecteur à deux classes (0-2-0) : plus spécifique que `.navbar > *`
+   ci-dessus (0-1-0, l'universel ne compte pas) ET que `.navbar-spacer {
+   flex: 1 }` plus bas dans ce fichier (0-1-0 aussi, seul une classe) - ces
+   deux dernières règles ont la MÊME spécificité, c'est leur ORDRE
+   D'APPARITION dans le fichier qui tranchait jusqu'ici (`.navbar-spacer`
+   déclaré après `.navbar > *` l'emportait, par chance). Fragile : toute
+   réorganisation future du CSS aurait pu casser ce layout silencieusement.
+   Cette règle (0-2-0) l'emporte désormais sans dépendre de l'ordre
+   (plan-mark12.md action 7, itération 5, point 5). */
+.navbar > .navbar-spacer {
+  flex-shrink: 1;
 }
 
 .navbar h1 {
@@ -270,6 +310,72 @@ body {
 }
 
 .navbar-group.disabled {
+  opacity: 0.4;
+  pointer-events: none;
+}
+
+/* Menu déroulant "Affichage" (plan-mark12.md action 7, consolidation) :
+   remplace les contrôles séparés (switch Tableau/Carte + select cartes par
+   ligne) affichés côte à côte en permanence par un seul bouton, réduisant
+   la largeur occupée en continu dans la Navbar (contexte historique :
+   "finished plan/plan-mark11.md" ancienne action 4, débordement déjà
+   signalé). Panneau rendu via portail React (`createPortal` vers
+   `document.body`, Navbar.tsx) en `position: fixed` (top/right calculés en
+   JS au clic sur le bouton, injectés en style inline) plutôt qu'en
+   `position: absolute` dans le flux de `.navbar` : `.navbar` porte
+   `overflow-x: auto` (correctif du bug de débordement ci-dessus) et un
+   enfant absolute y serait clippé verticalement par cet overflow -
+   confirmé en reproduction réelle (panneau invisible malgré l'état React
+   "ouvert" avant ce correctif, cf. Navbar.tsx). */
+.navbar-dropdown-toggle {
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--color-text);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 4px;
+  padding: 6px 10px;
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.navbar-dropdown-toggle:hover {
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.navbar-dropdown-panel {
+  position: fixed;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 190px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+  z-index: 110;
+}
+
+.navbar-dropdown-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.navbar-dropdown-label {
+  font-size: 12px;
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+
+/* Lignes Vue/Cartes par ligne du panneau Affichage, grisées (jamais
+   masquées) hors page Navigation (plan-mark12.md action 7, itération 5) -
+   la ligne Thème, elle, reste toujours active : c'est un réglage global,
+   pas spécifique à Navigation, contrairement au bouton lui-même qui n'était
+   plus cliquable du tout hors Navigation avant ce correctif (régression :
+   le thème devenait inaccessible sur les autres pages). */
+.navbar-dropdown-row-disabled {
   opacity: 0.4;
   pointer-events: none;
 }
