@@ -1,6 +1,6 @@
 # Miami Vice
 
-Un modélisateur de données générique : un schéma de meta-classes/classes/attributs défini en JSON, stocké dans PostgreSQL, exposé par une API Flask et manipulé via une interface React (vue tableau, formulaire de configuration, et diagramme interactif ECharts).
+Un modélisateur de données générique : un schéma de modules/classes/attributs défini en JSON, stocké dans PostgreSQL, exposé par une API Flask et manipulé via une interface React (vue tableau, formulaire de configuration, et diagramme interactif ECharts).
 
 ## 📋 Table des matières
 
@@ -16,7 +16,7 @@ Un modélisateur de données générique : un schéma de meta-classes/classes/at
 ## ✨ Caractéristiques
 
 ### Backend (Flask)
-- **API REST minimaliste** (`flask` + `psycopg2`, sans ORM) pour lire/écrire des meta-classes, classes, objets et attributs
+- **API REST minimaliste** (`flask` + `psycopg2`, sans ORM) pour lire/écrire des modules, classes, objets et attributs
 - **Schéma piloté par JSON** - les classes et leurs attributs sont définis dans des fichiers `model/*.json` (validés par `model/schema.json`) puis chargés en base via `/api/init`
 - **Modèle objet générique** - table `object` (instances), `attribute` (attributs posés sur un objet) et `attribute_value` (valeurs typées : entier, flottant, chaîne, ou jointure vers un autre objet)
 - **Jointures 1-1 / 1-N** entre objets, portées par le type d'attribut (`joint-1-1`, `joint-1-n`)
@@ -26,9 +26,9 @@ Un modélisateur de données générique : un schéma de meta-classes/classes/at
 - **React 18 + TypeScript**, bundlé avec **Vite**
 - **4 vues** pilotées par une barre de navigation et une sidebar commune :
   - **Navigation** - tableau des objets, édition inline des attributs (y compris jointures), bascule lecture seule / lecture-écriture
-  - **Configuration** - éditeur de meta-classes/classes/attributs (CRUD du schéma)
+  - **Configuration** - éditeur de modules/classes/attributs (CRUD du schéma)
   - **Diagramme** - graphe interactif des objets et de leurs jointures avec **ECharts** (layouts force / circulaire / organigramme)
-  - **Dashboard** - dashboards/tabs configurables pointant chacun vers une meta-classe/classe, avec filtre optionnel (`plan-mark3.md` actions 10a-10d)
+  - **Dashboard** - dashboards/tabs configurables pointant chacun vers un module/classe, avec filtre optionnel (`plan-mark3.md` actions 10a-10d)
 - **Thèmes** dark / midnight / light
 - Pas de framework de routage : navigation par état React (`App.tsx`)
 
@@ -66,14 +66,14 @@ miami-vice/
 ├── frontend/                   # React + TypeScript (Vite)
 │   ├── src/
 │   │   ├── api.ts              # Client API (fetch) vers /api/*
-│   │   ├── types.ts            # Types du modèle (meta-classe, classe, attribut, objet)
+│   │   ├── types.ts            # Types du modèle (module, classe, attribut, objet)
 │   │   ├── App.tsx             # Layout + état global (page, thème, sélection)
 │   │   ├── components/
 │   │   │   ├── Navbar.tsx      # Navigation entre pages + switch thème/RO-RW
-│   │   │   └── Sidebar.tsx     # Arborescence meta-classe → classe + chips layers (action 14)
+│   │   │   └── Sidebar.tsx     # Arborescence module → classe + chips layers (action 14)
 │   │   ├── pages/
 │   │   │   ├── NavigationPage.tsx     # Tableau des objets, édition inline
-│   │   │   ├── ConfigurationPage.tsx  # Éditeur du schéma (meta-classes/classes)
+│   │   │   ├── ConfigurationPage.tsx  # Éditeur du schéma (modules/classes)
 │   │   │   ├── DiagramPage.tsx        # Graphe ECharts des objets/jointures
 │   │   │   └── DashboardPage.tsx      # Dashboards/tabs configurables (plan-mark3.md actions 10a-10d)
 │   │   ├── styles.css
@@ -83,11 +83,11 @@ miami-vice/
 │
 ├── model/                      # Définitions de schéma chargées en base
 │   ├── schema.json             # JSON Schema validant les fichiers de définition
-│   ├── personnes.json          # Exemple de meta-classe "personne"
-│   └── reseau.json             # Exemple de meta-classe "réseau"
+│   ├── personnes.json          # Exemple de module "personne"
+│   └── reseau.json             # Exemple de module "réseau"
 │
 ├── sql/
-│   └── init.sql                # Tables : object, attribute, attribute_value, definition
+│   └── init.sql                # Tables : object, attribute, attribute_value, module, class
 │
 ├── ldap/
 │   └── init.ldif                # Données d'amorçage LDAP (service désactivé)
@@ -106,15 +106,15 @@ miami-vice/
 ### Pattern URL de l'API
 
 ```
-GET  /api/read/meta_class                 # Liste des meta-classes
-GET  /api/read/class                      # Liste de toutes les classes (toutes meta-classes)
+GET  /api/read/module                     # Liste des modules
+GET  /api/read/class                      # Liste de toutes les classes (tous modules)
 GET  /api/read/class/<id>                 # Une classe par id global
-GET  /api/read/<meta_class>                # Classes d'une meta-classe donnée
+GET  /api/read/<module>                    # Classes d'un module donné
 GET  /api/read/objects                    # Liste des objets (sans attributs)
 GET  /api/read/object/<id>                 # Un objet avec attributs/valeurs
 
-POST /api/write/metaclass                 # Crée/remplace une meta-classe entière
-POST /api/write/class                     # Ajoute/remplace une classe dans une meta-classe
+POST /api/write/module                    # Crée/remplace un module entier
+POST /api/write/class                     # Ajoute/remplace une classe dans un module
 POST /api/write/object                    # Crée/met à jour un objet et ses attributs
 PUT  /api/write/attribute/<cls>/<id>/<attribute>/<value>  # Écrit la valeur d'un attribut
 
@@ -125,11 +125,11 @@ POST /api/init                            # Charge les fichiers model/*.json en 
 
 ### Schéma de définition (`model/*.json`)
 
-Chaque fichier décrit une **meta-classe** regroupant plusieurs **classes**, chacune avec ses **attributs** :
+Chaque fichier décrit un **module** regroupant plusieurs **classes**, chacune avec ses **attributs** :
 
 ```json
 {
-  "meta_class": "personne",
+  "module": "personne",
   "classes": [
     {
       "class": "personne_physique",
@@ -150,8 +150,8 @@ Chaque fichier décrit une **meta-classe** regroupant plusieurs **classes**, cha
 
 ### Tables PostgreSQL (`sql/init.sql`)
 
-- `definition(id, meta_class, data JSONB)` - stocke le JSON de définition tel quel
-- `object(id, meta_class, class)` - une instance
+- `module(id, name, data JSONB)` - stocke le JSON de définition tel quel
+- `object(id, module, class)` - une instance
 - `attribute(id, object_id, domain, name)` - un attribut posé sur un objet
 - `attribute_value(id, attribute_id, value_integer | value_float | value_string | joint_id)` - valeur typée (une seule colonne renseignée, contrainte CHECK), `joint_id` référence un autre `object`
 
@@ -222,7 +222,7 @@ Au premier démarrage (ou après modification des fichiers `model/*.json`) :
 curl -X POST http://localhost:8000/api/init
 ```
 
-Cela lit tous les `model/*.json` (hors `schema.json`) et les insère/remplace dans la table `definition`.
+Cela lit tous les `model/*.json` (hors `schema.json`) et les insère/remplace dans la table `module`.
 
 ### Réinitialiser complètement
 
@@ -291,10 +291,10 @@ npm run build
 
 | Page | Rôle |
 |------|------|
-| **Navigation** | Tableau des objets filtrable par meta-classe/classe/layer, édition inline des valeurs (y compris jointures via modale), bascule lecture seule |
-| **Configuration** | CRUD du schéma : création/édition de meta-classes, classes et attributs (11 types gérés, `plan-mark3.md` action 13) |
+| **Navigation** | Tableau des objets filtrable par module/classe/layer, édition inline des valeurs (y compris jointures via modale), bascule lecture seule |
+| **Configuration** | CRUD du schéma : création/édition de modules, classes et attributs (11 types gérés, `plan-mark3.md` action 13) |
 | **Diagramme** | Visualisation graphe (ECharts) des objets et de leurs jointures, avec 3 layouts (force, circulaire, organigramme) |
-| **Dashboard** | Lecture/édition d'un dashboard configurable (tabs pointant vers une meta-classe/classe, filtre optionnel) — `plan-mark3.md` actions 10a-10d, voir specifications/05-frontend.md §6.11 |
+| **Dashboard** | Lecture/édition d'un dashboard configurable (tabs pointant vers un module/classe, filtre optionnel) — `plan-mark3.md` actions 10a-10d, voir specifications/05-frontend.md §6.11 |
 
 Note : au moins 11 types d'attribut existent désormais côté modèle/backend
 (`string`/`integer`/`float`/`joint-1-1`/`joint-1-n`/`file`/`image`/`csv`/
@@ -316,7 +316,7 @@ await apiWriteAttribute('personne_physique', 42, 'nom', 'Dupont');
 
 ## 👨‍💻 Développement
 
-### Ajouter une nouvelle meta-classe
+### Ajouter un nouveau module
 
 1. Créer un fichier `model/<nom>.json` respectant `model/schema.json`
 2. Recharger via `POST /api/init` (ou passer par la page Configuration)
@@ -329,7 +329,7 @@ Soit via la page **Configuration**, soit directement :
 curl -X POST http://localhost:8000/api/write/class \
   -H "Content-Type: application/json" \
   -d '{
-    "meta_class": "personne",
+    "module": "personne",
     "class": {
       "class": "personne_physique",
       "attributes": [
@@ -348,7 +348,7 @@ curl -X POST http://localhost:8000/api/write/class \
 curl -X POST http://localhost:8000/api/write/object \
   -H "Content-Type: application/json" \
   -d '{
-    "meta_class": "personne",
+    "module": "personne",
     "class": "personne_physique",
     "attributes": { "nom": "Doe", "prenom": "John" }
   }'

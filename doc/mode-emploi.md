@@ -47,7 +47,7 @@ Chaque exemple suit le même déroulé :
 ## Exemple 1 : bouteille de vin
 
 Modèle de démonstration grand public, pensé pour être compréhensible sans
-connaissance préalable du produit : meta-classe `demo_vin` (fichier
+connaissance préalable du produit : module `demo_vin` (fichier
 [`model/demo_vin.json`](../model/demo_vin.json)), 4 classes :
 
 - `bouteille` : la classe principale.
@@ -150,7 +150,7 @@ suivants) pilote Chrome headless via le **Chrome DevTools Protocol**
    via `Runtime.evaluate`, puis recharge la page pour démarrer
    authentifié.
 3. Il simule ensuite les clics nécessaires (onglet Configuration/
-   Navigation/Diagramme, sélection de la meta-classe dans la Sidebar,
+   Navigation/Diagramme, sélection du module dans la Sidebar,
    `scrollIntoView` jusqu'à la classe visée quand plusieurs classes sont
    chargées) toujours via `Runtime.evaluate` (recherche d'éléments par
    texte, `.click()`).
@@ -160,17 +160,17 @@ suivants) pilote Chrome headless via le **Chrome DevTools Protocol**
 5. La capture finale est prise avec `Page.captureScreenshot`, décodée
    depuis sa réponse base64 et écrite en PNG.
 
-Ce script est générique (paramètres `--page`, `--meta-class`, `--class`,
+Ce script est générique (paramètres `--page`, `--module`, `--class`,
 `--out`) et sera réutilisé tel quel pour les exemples 3b (architecture
 applicative / bus Kafka) et 3c (organigramme).
 
 ## Exemple 2 : architecture applicative / bus Kafka
 
 Modèle de démonstration technique/professionnel, plus riche que l'exemple
-grand public de la section précédente : meta-classe `demo_kafka` (fichier
+grand public de la section précédente : module `demo_kafka` (fichier
 [`model/demo_kafka.json`](../model/demo_kafka.json)), 5 classes modélisant
 une architecture applicative simple autour d'un bus Kafka central, **plus
-la classe `application` de la meta-classe `cmdb`** (fichier
+la classe `application` du module `cmdb`** (fichier
 [`model/itil_cmdb.json`](../model/itil_cmdb.json), déjà existante pour la
 CMDB métier - voir note de révision ci-dessous) - encore une fois, les
 relations entre composants (application → VM, application → base de
@@ -180,14 +180,14 @@ pour la même raison qu'en Exemple 1 : seules les jointures produisent des
 arêtes exploitables dans le **Diagramme**.
 
 > **Révision post-revue croisée (2026-11-26)** : la version initiale de cet
-> exemple déclarait sa propre classe `application` sous la meta-classe
+> exemple déclarait sa propre classe `application` sous le module
 > `demo_kafka`, qui entrait en collision de nom avec la classe `application`
-> déjà existante dans `model/itil_cmdb.json` (meta-classe `cmdb`) - deux
+> déjà existante dans `model/itil_cmdb.json` (module `cmdb`) - deux
 > classes distinctes portant le même nom, chacune référencée uniquement par
-> son nom (pas de qualification par meta-classe) dans les jointures de tout
+> son nom (pas de qualification par module) dans les jointures de tout
 > le modèle. `POST /api/init` ne détectait pas ce doublon (gap pré-existant,
 > hors scope de ce correctif) et le frontend (`Sidebar.tsx`) comparait la
-> sélection active par nom de classe seul, pas meta-classe + classe : en
+> sélection active par nom de classe seul, pas module + classe : en
 > pratique, sélectionner `demo_kafka > application` surlignait aussi
 > `cmdb > application` par erreur. Décision utilisateur après présentation
 > du compromis : plutôt que de renommer la classe de démo, **réutiliser la
@@ -201,7 +201,7 @@ arêtes exploitables dans le **Diagramme**.
 
 ### Les classes modélisées
 
-| Classe | Meta-classe | Rôle |
+| Classe | Module | Rôle |
 |---|---|---|
 | `vm` | `demo_kafka` | Machine virtuelle d'hébergement (attributs `nom`, `ip`) - classe de référence, cible de jointure depuis la plupart des autres classes. |
 | `type_donnee` | `demo_kafka` | Type de donnée échangé sur le bus (attribut `nom`, ex. `commande`, `paiement`) - classe de référence. |
@@ -285,7 +285,7 @@ derniers) - preuve visuelle qu'il n'y a plus qu'une seule classe
 
 Le **Diagramme**, filtré sur les 6 classes de cette démo (`vm`,
 `type_donnee`, `base_donnees`, `bus_kafka`, `application`, `reverse_proxy`,
-réparties sur 2 meta-classes `demo_kafka`/`cmdb`), matérialise les 19
+réparties sur 2 modules `demo_kafka`/`cmdb`), matérialise les 19
 jointures entre les 17 objets de démo : les applications reliées à leur VM,
 leur base de données et le bus, le bus relié à ses 2 types de données, et
 le reverse proxy relié à ses 2 cibles redondantes. La barre de filtres en
@@ -302,15 +302,15 @@ Captures produites avec le même outil CDP headless que l'Exemple 1: voir
 la [note technique de l'Exemple
 1](#note-technique--captures-authentifiées-en-headless) ci-dessus, pas de
 duplication ici. Les classes de cette démo étant réparties sur 2
-meta-classes (`demo_kafka` et `cmdb`) depuis la révision post-revue
+modules (`demo_kafka` et `cmdb`) depuis la révision post-revue
 ci-dessus, `tools/screenshot_demo.py` a reçu deux options supplémentaires
-pour ce cas (un simple `--meta-class` ne suffit plus à regrouper les 6
+pour ce cas (un simple `--module` ne suffit plus à regrouper les 6
 classes dans une même capture) : `--only-classes` (page Diagramme,
 clique "Rien" puis ré-active uniquement les chips listées) et `--layer`
 (alternative additive par le filtre Layers, documentée dans l'outil avec
 sa limite : n'isole pas une classe sans layer). Capture Configuration via
-`--meta-class cmdb --class application --attr demo_vm` ; capture Navigation
-via `--meta-class cmdb --class application` ; capture Diagramme via
+`--module cmdb --class application --attr demo_vm` ; capture Navigation
+via `--module cmdb --class application` ; capture Diagramme via
 `--only-classes vm,type_donnee,base_donnees,bus_kafka,application,reverse_proxy`.
 
 ## Exemple 3 : organigramme d'une holding
@@ -318,7 +318,7 @@ via `--meta-class cmdb --class application` ; capture Diagramme via
 Modèle organisationnel (hiérarchie de sociétés et de personnes), cette fois
 sans aucun nouveau fichier de modèle : les classes nécessaires existaient
 déjà intégralement dans [`model/organisation.json`](../model/organisation.json)
-(meta-classe `organisation`, livré Mark 3 action 17) - `societe`,
+(module `organisation`, livré Mark 3 action 17) - `societe`,
 `departement`, `service_organisation`, `poste`, `personne_physique`, plus
 `role`/`groupe`/`contact` (non utilisées pour cette démo). Pas de collision
 de nom trouvée avec un autre modèle (vérifié par `grep` sur tous les
@@ -351,7 +351,7 @@ et son attribut `holding` en `joint-1-1` (auto-référence, classe cible
 
 ### Les instances créées
 
-71 objets réels créés via `POST /api/write/object` (meta-classe
+71 objets réels créés via `POST /api/write/object` (module
 `organisation`, modèle déjà chargé - aucun appel à `/api/init` nécessaire
 puisqu'aucune classe n'a été ajoutée ou modifiée) :
 
@@ -380,7 +380,7 @@ puisqu'aucune classe n'a été ajoutée ou modifiée) :
   l'attribut `service`.
 
 Transparence assumée (même précédent qu'en Exemple 2 avec `cmdb.application`) :
-la meta-classe `organisation` contenait déjà, avant cette démo, 1 `societe`
+le module `organisation` contenait déjà, avant cette démo, 1 `societe`
 (« FER-GE »), 1 `personne_physique` et 2 `contact` réels préexistants (données
 de test Mark 3 action 17) - ils apparaissent au côté des objets de démo dans
 les captures Navigation/Diagramme ci-dessous (compteurs `societe (4)` et
@@ -394,7 +394,7 @@ la hiérarchie de reporting s'y lit directement, ligne par ligne :
 
 ### Le graphe des relations (Diagramme)
 
-Le **Diagramme**, filtré sur la meta-classe `organisation` (disposition
+Le **Diagramme**, filtré sur le module `organisation` (disposition
 « Force », comme en Exemples 1 et 2), matérialise les 102 liens entre les 75
 objets (holding → filiales, départements → sociétés, hiérarchie de services
 via `service_parent`, hiérarchie de postes via `poste_parent`, postes/services
@@ -425,11 +425,11 @@ seulement si le chevron affiche encore `▼`). Tous les groupes sont repliés
 par défaut au chargement de `NavigationPage.tsx` (conception volontaire,
 cf. plan-mark5.md action 8) - `--expand-class` est donc l'usage normal pour
 rendre visible le contenu du groupe à montrer, en particulier sur une
-meta-classe à beaucoup d'objets/classes (`organisation`, 75 objets sur 8
+module à beaucoup d'objets/classes (`organisation`, 75 objets sur 8
 classes, contre 4-17 objets pour les Exemples 1/2). Capture Configuration via
-`--meta-class organisation --class societe` ; capture Navigation via
-`--meta-class organisation --class poste --expand-class poste` ; capture
-Diagramme via `--meta-class organisation` (disposition Force par défaut).
+`--module organisation --class societe` ; capture Navigation via
+`--module organisation --class poste --expand-class poste` ; capture
+Diagramme via `--module organisation` (disposition Force par défaut).
 
 ## Conclusion
 

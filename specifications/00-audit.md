@@ -3,13 +3,13 @@
 > Fait partie de [`specifications/`](README.md) — voir l'index pour le mapping des sections.
 
 Le fichier `backend/app.py` contient actuellement une **erreur de syntaxe
-Python** (`IndentationError`) dans la fonction `get_classes_by_meta_class`
-(route `GET /api/read/<meta_class>`, ligne 97) :
+Python** (`IndentationError`) dans la fonction `get_classes_by_module`
+(route `GET /api/read/<module>`, ligne 97) :
 
 ```python
 cur.execute(
-        "SELECT id, meta_class, data FROM definition WHERE meta_class = %s",
-        (meta_class,)
+        "SELECT id, name, data FROM module WHERE name = %s",
+        (module,)
     )
     row = cur.fetchone()      # <-- indentation invalide (12 espaces au lieu de 8)
 ```

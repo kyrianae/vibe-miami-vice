@@ -19,8 +19,8 @@
   `Page` final : `'configuration' | 'navigation' | 'diagramme' |
   'dashboard' | 'overview'`) :
   page courante, repli de la sidebar, bascule lecture seule
-  (`readOnly`), thème (`'dark' | 'midnight' | 'light'`), meta-classe/
-  classe sélectionnées (partagées entre Sidebar et la page affichée), et
+  (`readOnly`), thème (`'dark' | 'midnight' | 'light'`), module/
+  classe sélectionnés (partagés entre Sidebar et la page affichée), et
   depuis l'action 14 `selectedLayers: Set<string>` (§6.12, seul état
   persisté — en `localStorage` — le reste ne l'est toujours pas). Depuis
   l'action 9 de `plan-mark5.md` (correctif post-revue), `hiddenClasses:
@@ -82,9 +82,9 @@
   seule fois, indépendant de `page` — le volume ne dépend pas de la page
   affichée, §4.15 de [04-api-backend.md](04-api-backend.md)). **Ordre de
   haut en bas, révisé par l'action 9 de `plan-mark5.md`** :
-  0. switch à deux positions « Par meta-class » / « Par layer »
-     (`treeMode: 'meta' | 'layer'`, état local non persisté, défaut
-     `'meta'`), tout en haut, au-dessus de la section `layers` — bascule
+  0. switch à deux positions « Par module » / « Par layer »
+     (`treeMode: 'module' | 'layer'`, état local non persisté, défaut
+     `'module'`), tout en haut, au-dessus de la section `layers` — bascule
      laquelle des deux arbres (point 3 ou point 4 ci-dessous) est rendue :
      **un seul arbre affiché à la fois**, jamais les deux empilés. Le
      narrow par `selectedLayers` (chips, point 1) continue de s'appliquer
@@ -104,13 +104,13 @@
      (somme des `count` des classes qui portent ce layer, doublons
      acceptés comme pour l'arbre « par layer » ci-dessous) ;
   2. champ texte filtre (sous-chaîne, insensible casse, sur classe et/ou
-     meta-classe, inchangé — action 15, §6.13), repositionné juste après
+     module, inchangé — action 15, §6.13), repositionné juste après
      la section layers ;
-  3. arbre « par meta-classe » — **entrée « Tous » retirée** (action 9),
-     chaque meta-classe et chaque classe affiche son nombre d'objets
+  3. arbre « par module » — **entrée « Tous » retirée** (action 9),
+     chaque module et chaque classe affiche son nombre d'objets
      (comptage agrégé sur l'ensemble complet des classes connues, pas sur
      le sous-ensemble filtré par le texte) — rendu uniquement si
-     `treeMode === 'meta'` (point 0) ;
+     `treeMode === 'module'` (point 0) ;
   4. arbre « par layer » (logique inchangée depuis l'action 15 : une
      classe apparaît sous chaque layer de `c.layers`, doublons acceptés,
      classes sans layer absentes de cette section), comptages ajoutés par
@@ -121,7 +121,7 @@
   `plan-mark10.md` action 1 itération 2, 2026-12-07, §6.27, point C) :
   `workingTenant !== null` (« Défaut » ou un tenant précis) filtre en plus
   les classes des points 3/4 ci-dessus (`scopedTreeClasses`,
-  `getClassCount(meta_class, class) > 0`) et les chips de layer du point 1
+  `getClassCount(module, class) > 0`) et les chips de layer du point 1
   (`visibleLayers`, `layerCountMap[layer] > 0`) — les comptages eux-mêmes
   étaient déjà tenant-scopés (`apiCountObjects`, §4.15, centralisé via
   `fetchJsonTenantScoped` dès le passage 1), seule l'absence de narrow sur
@@ -132,14 +132,14 @@
   **Masquage par classe** (`hiddenClasses`, correctif post-revue de
   l'action 9, puis restriction à Diagramme en correctif de cohérence UX
   dans le même cycle) : chaque ligne de classe, dans l'arbre « par
-  meta-classe » **et** dans l'arbre « par layer » (quel que soit celui
+  module » **et** dans l'arbre « par layer » (quel que soit celui
   affiché), porte un petit toggle cliquable (`👁`/`🚫`,
   `e.stopPropagation()` pour ne pas déclencher la sélection de la ligne)
   qui ajoute/retire le nom de classe de `hiddenClasses`. Rendu d'une
   classe masquée : opacité réduite (0.5) sur la ligne, texte barré sur le
   badge classe — équivalent visuel de l'ancien `.diagram-chip.hidden` de
   `DiagramPage.tsx` (retiré avec la barre de filtre, §6.4), porté ici.
-  Mécanisme **orthogonal** à `selectedMetaClass`/`selectedClass`/
+  Mécanisme **orthogonal** à `selectedModule`/`selectedClass`/
   `selectedLayers` — un masquage de classe coexiste avec n'importe quelle
   autre sélection/narrow actif (permet p.ex. « tout un layer sauf une
   classe bruyante »). Seule `DiagramPage.tsx` consomme `hiddenClasses`
@@ -163,12 +163,12 @@
   doit avoir le même effet visuel sur l'arbre partout.
 
   Le choix dans les arbres/chips alimente les pages via les props
-  `selectedMetaClass`/`selectedClass`/`selectedLayers` de `App.tsx` ; sur
+  `selectedModule`/`selectedClass`/`selectedLayers` de `App.tsx` ; sur
   les pages Dashboard et Overview (depuis `plan-mark5.md` action 7, §6.23),
   `<Sidebar>` n'est plus montée du tout (retrait conditionnel,
   `page !== 'dashboard' && page !== 'overview'`, plus un simple affichage
   non filtrant) — Overview est une page de lecture seule sans notion de
-  meta_class/class/layers sélectionnée. La page Recherche (`plan-mark3.md`
+  module/class/layers sélectionnée. La page Recherche (`plan-mark3.md`
   action 21, §6.14) avait le même traitement d'exclusion tant qu'elle
   existait — **supprimée** par `plan-mark6.md` action 9, §6.24 (absorbée
   par Navigation, qui garde donc son `<Sidebar>` normal). **Affichage**
@@ -176,13 +176,13 @@
   action 1) avait son propre panneau de filtre à facettes intégré
   (`DynamicSidebar.tsx`) — page et composant **supprimés** par
   `plan-mark6.md` action 8 : Navigation (§6.2) reste l'unique mécanisme de
-  sélection d'objets de toute l'application, cet arbre meta-classe/layer
+  sélection d'objets de toute l'application, cet arbre module/layer
   est désormais partagé sans exception par Navigation/Configuration/
   Diagramme.
 
 ## 6.2 Page Navigation (`pages/NavigationPage.tsx`)
 
-Vue tableau des objets, groupés par (meta-classe, classe), avec panneaux
+Vue tableau des objets, groupés par (module, classe), avec panneaux
 dépliables par groupe.
 - Au montage : charge `apiReadObjects()` (liste légère) et
   `apiReadClasses()` (définitions, pour connaître colonnes/types/`displayname`).
@@ -207,8 +207,8 @@ dépliables par groupe.
     `apiReadObject(res.id)` qui suit pour peupler le cache de détail échoue,
     déclenchant un toast « Erreur création » qui est un **faux négatif** :
     l'objet existe bel et bien en base malgré le message d'erreur affiché.
-- Filtres par classe (boutons à bascule) quand une meta-classe est
-  sélectionnée dans la sidebar ; depuis l'action 14, filtre supplémentaire
+- Filtres par classe (boutons à bascule) quand un module est
+  sélectionné dans la sidebar ; depuis l'action 14, filtre supplémentaire
   orthogonal par `layers` (`isClassVisibleForLayers`, §6.12), mémoïsé via
   `useMemo`. Depuis l'action 15 (§6.13) : un champ texte filtre
   supplémentaire par card de classe (groupe), purement d'affichage (ne
@@ -224,7 +224,7 @@ dépliables par groupe.
   `displayname` configuré (ex. `"{{prenom}} {{nom}}"` de
   `personne_physique`) ; le fallback (concaténation du domaine `details`)
   ne joue que pour les classes sans `displayname` défini.
-- Création/édition d'objet via une modale : sélection meta-classe/classe
+- Création/édition d'objet via une modale : sélection module/classe
   (ou préremplie depuis la sidebar), un champ par attribut scalaire, un
   `<select>` pour les jointures `joint-1-1`, une interface « disponibles /
   sélectionnés » à deux colonnes pour les jointures `joint-1-n`, avec
@@ -259,11 +259,11 @@ dépliables par groupe.
   double-clic d'édition et le clic sur cellule.
   ⚠️ Ce prop `readOnly` n'est **toujours pas** transmis à
   `<ConfigurationPage>` dans `frontend/src/App.tsx` (`authInfo`,
-  `selectedMetaClass` et, depuis `plan-mark5.md` action 13,
-  `onSelectMetaClass`/`onSelectClass` le sont) : basculer en lecture seule
+  `selectedModule` et, depuis `plan-mark5.md` action 13,
+  `onSelectModule`/`onSelectClass` le sont) : basculer en lecture seule
   ne restreint
   jamais rien sur la page Configuration — un utilisateur en mode RO peut y
-  créer/modifier/supprimer librement meta-classes, classes et attributs,
+  créer/modifier/supprimer librement modules, classes et attributs,
   sans aucun signal visuel ni restriction côté UI, contrairement à la page
   Navigation où le toggle désactive au moins les contrôles correspondants.
   **Mise à jour (2026-11-23)** : `<DiagramPage>` (prop déjà présente dans
@@ -356,9 +356,9 @@ dépliables par groupe.
 - **Retrait de la sidebar à facettes (`plan-mark6.md` action 8)** : l'ex-page
   Affichage (`plan-mark5.md` actions 1/3) alimentait son tableau/sa carte
   via un panneau de filtre multi-dimension séparé
-  (`components/DynamicSidebar.tsx`, layer/domaine/meta-classe, combinaison
+  (`components/DynamicSidebar.tsx`, layer/domaine/module, combinaison
   ET entre dimensions/OU au sein d'une même dimension) — **page et
-  composant supprimés**, Navigation garde son arbre meta-classe/layer
+  composant supprimés**, Navigation garde son arbre module/layer
   existant (§6.1), désormais seul mécanisme de sélection d'objets dans
   toute l'application. Types `AffichageDimension`/`AffichageCriterion`
   retirés de `types.ts`.
@@ -370,14 +370,14 @@ dépliables par groupe.
   boutons à bascule — Recherche, dernière étape d'affinage). Filtre
   **substring insensible à la casse, 100% client**, sur les objets déjà
   présents dans `filtered` (donc déjà scopés par la sélection
-  meta-classe/classe/layers courante) — **pas** de nouvel appel réseau, pas
+  module/classe/layers courante) — **pas** de nouvel appel réseau, pas
   de mode cross-classe de secours quand rien n'est sélectionné. Réutilise
   `rowMatchesFilter` existant (même fonction que le filtre par groupe
   « Filtrer les lignes… », §6.13), appliqué en ET avec ce dernier (les deux
   coexistent, chacun sur son propre champ) : en vue tableau, combiné par
   groupe de classe ; en vue carte, appliqué en amont sur la liste d'objets
   de la classe sélectionnée avant résolution du détail. Réinitialisé
-  (comme `groupFilters`) à chaque changement de sélection meta-classe/
+  (comme `groupFilters`) à chaque changement de sélection module/
   classe dans la sidebar. Pas d'options fuzzy/historique (propres à la
   recherche cross-classe abandonnée, §6.24) — un filtre texte simple
   suffit, portée déjà réduite à la sélection courante.
@@ -410,7 +410,7 @@ la page :
   backend à chaque appel, recomposée côté IHM). Seul endroit de l'app où un
   tenant se crée (pas de création inline sur le formulaire objet de
   `NavigationPage.tsx`, cf. §6.2bis).
-- **Modèle** : éditeur de schéma (meta-classe/classes/attributs/
+- **Modèle** : éditeur de schéma (module/classes/attributs/
   Sauvegarder) — visible à tous les rôles.
 - **Rôle** : section « Règles de permission » (§6.18).
 - **Token** : section « Tokens de service » (§6.19).
@@ -434,28 +434,28 @@ l'identique pour Démo. Général/Modèle/Ingestion sont toujours présents (le
 bloc purge/layers de l'onglet Général reste, lui, individuellement gardé
 par `authInfo.isGlobalAdmin`).
 
-Éditeur du schéma (CRUD des meta-classes/classes/attributs) :
-- Si une meta-classe est sélectionnée dans la sidebar : charge sa
-  définition via `apiReadMetaClass(nom)` (`GET /api/read/<meta_class>`) et
-  préremplit le formulaire ; sinon formulaire vierge (création d'une
-  nouvelle meta-classe).
+Éditeur du schéma (CRUD des modules/classes/attributs) :
+- Si un module est sélectionné dans la sidebar : charge sa
+  définition via `apiReadModule(nom)` (`GET /api/read/<module>`) et
+  préremplit le formulaire ; sinon formulaire vierge (création d'un
+  nouveau module).
   **Correctif 2026-12-01 (`plan-mark5.md` action 13)** : l'action 9 avait
-  retiré l'entrée « Tous » de l'arbre meta-classe de `Sidebar.tsx`, seul
-  moyen jusque-là de revenir à un formulaire vierge une fois une
-  meta-classe sélectionnée — `ConfigurationPage` ne recevait d'ailleurs
-  même pas `onSelectMetaClass`/`onSelectClass` en props depuis `App.tsx`.
-  Ces deux props sont désormais transmises, et un bouton **« + Nouvelle
-  meta-classe »** apparaît à côté du champ texte « Meta-classe » : il
-  appelle `onSelectMetaClass(null)`/`onSelectClass(null)` (vide la
+  retiré l'entrée « Tous » de l'arbre module de `Sidebar.tsx`, seul
+  moyen jusque-là de revenir à un formulaire vierge une fois un
+  module sélectionné — `ConfigurationPage` ne recevait d'ailleurs
+  même pas `onSelectModule`/`onSelectClass` en props depuis `App.tsx`.
+  Ces deux props sont désormais transmises, et un bouton **« + Nouveau
+  module »** apparaît à côté du champ texte « Module » : il
+  appelle `onSelectModule(null)`/`onSelectClass(null)` (vide la
   sélection partagée avec la Sidebar) et réinitialise directement l'état
-  local du formulaire (`metaClassName`, `classDefs`, `expandedClasses`),
-  seul chemin restant pour créer une nouvelle meta-classe depuis une
+  local du formulaire (`moduleName`, `classDefs`, `expandedClasses`),
+  seul chemin restant pour créer un nouveau module depuis une
   sélection existante.
-  `GET /api/read/<meta_class>` renvoie bien `displayname` (§4.1,
+  `GET /api/read/<module>` renvoie bien `displayname` (§4.1,
   `backend/routes/routes_read.py:111`) : le champ « Displayname » est
   correctement prérempli au rechargement d'une classe existante si un
   `displayname` a été précédemment enregistré (l'écriture, elle, conserve
-  bien `displayname` tel quel dans `definition.data`).
+  bien `displayname` tel quel dans `module.data`).
 - Édition multi-classes : chaque classe est une carte dépliable, avec nom,
   `displayname`, et un tableau d'attributs (domaine, nom, type, options).
   Pour un attribut de type `joint-1-1`/`joint-1-n`/`datasource`, les
@@ -482,21 +482,21 @@ par `authInfo.isGlobalAdmin`).
   complet : §6.12 (action 14).
 - Bouton « Charger depuis model/ » → `apiInit()` (`POST /api/init`).
 - Bouton « Sauvegarder » → nettoie les classes/attributs vides puis envoie
-  `apiWriteMetaClass` (`POST /api/write/metaclass`) avec **la totalité**
+  `apiWriteModule` (`POST /api/write/module`) avec **la totalité**
   des classes actuellement affichées dans le formulaire (remplacement
-  complet de la meta-classe côté backend, cf. §4.4).
+  complet du module côté backend, cf. §4.4).
 - Validations bloquantes avant envoi (`handleSave`, toast + `return`, pas de
   requête envoyée si violées) : classes cibles/valeurs requises pour
   `joint-1-1`/`joint-1-n`/`datasource`/`select` (action 7/9) ; nom de classe
-  non vide dupliqué dans une AUTRE meta-classe déjà en base (action 22,
+  non vide dupliqué dans un AUTRE module déjà en base (action 22,
   §10.19) ; nom d'attribut dupliqué au sein d'une même classe, et nom de
   classe dupliqué dans ce même formulaire (action 21bis, §10.19bis) — ces
   deux derniers n'étaient des gardes **que** backend (`409`) jusqu'ici.
   Contrôle réel de tous ces cas côté backend dans tous les cas
   (`routes_write.py`), ces validations frontend ne sont qu'une garde UX.
 - Section « Ingestion » (ajout 2026-11-30, `plan-mark4.md` action 7),
-  indépendante de l'éditeur de schéma ci-dessus (pas liée à la meta-classe
-  sélectionnée) : liste des bindings + formulaire création/édition + bouton
+  indépendante de l'éditeur de schéma ci-dessus (pas liée au module
+  sélectionné) : liste des bindings + formulaire création/édition + bouton
   d'exécution par binding — détail complet : §6.17.
 
 ## 6.4 Page Diagramme (`pages/DiagramPage.tsx`)
@@ -517,7 +517,7 @@ Graphe interactif (bibliothèque **ECharts**, composant `series: graph` ou
   cette page depuis l'action 9 de `plan-mark5.md`** — l'ancienne barre de
   filtre propre à `DiagramPage.tsx` (chips par classe avec compteur calculé
   côté client, boutons « Tout »/« Rien », état local `hiddenClasses`/
-  `toggleClass`) a été retirée ; `selectedMetaClass`/`selectedClass`
+  `toggleClass`) a été retirée ; `selectedModule`/`selectedClass`
   (mono-sélection, arbre Sidebar), `selectedLayers` (multi-sélection,
   chips Sidebar partagées avec Navigation/Configuration, §6.12) et
   `hiddenClasses` (voir ci-dessous) filtrent `filteredObjects`, dans le
@@ -530,7 +530,7 @@ Graphe interactif (bibliothèque **ECharts**, composant `series: graph` ou
   par une barre de filtre propre à cette page. État détenu dans `App.tsx`,
   passé en prop à `DiagramPage` et appliqué dans `filteredObjects`
   (`if (hiddenClasses.has(o.class)) return false`), orthogonal à
-  `selectedMetaClass`/`selectedClass`/`selectedLayers`.
+  `selectedModule`/`selectedClass`/`selectedLayers`.
 - Infobulle au survol d'un nœud (nom résolu + classe + id) ; redimensionnement
   automatique du graphe via `ResizeObserver` et l'événement `resize` de la
   fenêtre ; nettoyage (`dispose()`) de l'instance ECharts au démontage.
@@ -602,7 +602,7 @@ Graphe interactif (bibliothèque **ECharts**, composant `series: graph` ou
     nœud synthétique.
   - **Réinitialisation sur changement de filtre et bouton de sortie**
     (correction post-revue cycle action 10) — `expandedAggregateParents` est
-    remis à `new Set()` par un `useEffect` dédié dès que `selectedMetaClass`,
+    remis à `new Set()` par un `useEffect` dédié dès que `selectedModule`,
     `selectedClass`, `selectedLayers` ou `hiddenClasses` change (ces props
     pilotent `filteredObjects`) : un parent resté « déplié » ne doit pas
     pouvoir recréer un dépassement de `MAX_NODES_AFTER_AGGREGATION` sur une
@@ -614,8 +614,8 @@ Graphe interactif (bibliothèque **ECharts**, composant `series: graph` ou
     passer par la Sidebar.
   - **Message bloquant** : si, après agrégation, le nombre total de nœuds
     dépasse encore `MAX_NODES_AFTER_AGGREGATION` (= 150, choix arbitraire
-    faute de jeu de test réel — ordre de grandeur de référence : une
-    meta-classe comme organisation/cmdb pèse déjà ~75 objets à elle seule
+    faute de jeu de test réel — ordre de grandeur de référence : un
+    module comme organisation/cmdb pèse déjà ~75 objets à elle seule
     dans les jeux de démo de ce dépôt), `graphData` ne renvoie pas de
     données exploitables par ECharts (`nodes`/`links` vides) mais un flag
     `tooMany: true` + le compte de nœuds obtenu (`nodeCount`). Le JSX
@@ -640,15 +640,15 @@ Wrapper `fetch` minimal (`fetchJson`), pas d'Axios, erreurs levées comme
 
 | Fonction | Méthode + URL |
 |---|---|
-| `apiReadMetaClasses()` | `GET /api/read/meta_class` |
+| `apiReadModules()` | `GET /api/read/module` |
 | `apiReadClasses()` | `GET /api/read/class` |
 | `apiReadClassById(id)` | `GET /api/read/class/:id` |
-| `apiReadMetaClass(metaClass)` | `GET /api/read/:metaClass` |
+| `apiReadModule(module)` | `GET /api/read/:module` |
 | `apiReadObjects()` | `GET /api/read/objects` |
 | `apiReadObject(id)` | `GET /api/read/object/:id` |
 | `apiReadObjectRelated(id)` | `GET /api/read/object/:id/related` (relations directes, 1 niveau, les deux sens, sans résolution du détail — `plan-mark5.md` action 4, §6.21) |
-| `apiWriteMetaClass(data)` | `POST /api/write/metaclass` |
-| `apiWriteClass(metaClass, cls)` | `POST /api/write/class` |
+| `apiWriteModule(data)` | `POST /api/write/module` |
+| `apiWriteClass(module, cls)` | `POST /api/write/class` |
 | `apiWriteObject(data)` | `POST /api/write/object` |
 | `apiWriteAttribute(cls, id, attribute, value)` | `PUT /api/write/attribute/:cls/:id/:attribute/:value` — appelée par `saveInlineEdit` (`NavigationPage.tsx`, édition inline de cellule non-`joint-1-1`) ; note historique « jamais appelée » obsolète, voir §6.2 |
 | `apiDeleteObject(id)` | `DELETE /api/delete/object/:id` (suppression logique, `plan-mark2.md` action 6.1 ; consommée notamment par `DashboardPage.tsx`, suppression de tab, ajout Mark 3 action 10c) |
@@ -658,7 +658,7 @@ Wrapper `fetch` minimal (`fetchJson`), pas d'Axios, erreurs levées comme
 | `apiReadObjectFileBlob(objectId, attribute, version?)` | `GET /api/read/object/:id/file/:attribute[?version=N]` (ajout Mark 3 action 3) |
 | `apiSetObjectFileReference(...)` | `POST /api/write/object/:id/file/:attribute/reference` (ajout Mark 3 action 4) |
 | `apiListLogos()` | `GET /api/logos` (ajout Mark 3 action 4) |
-| `apiReadClassIconBlob(metaClass, cls)` | `GET /api/class_icon/:meta_class/:class` en `fetch` authentifié → `Blob` (ajout Mark 3 action 4, remplace l'ancienne `apiClassIconUrl` en URL brute lors du correctif plan-mark8.md action 1 — route protégée par Bearer depuis, une URL brute ne porte pas l'en-tête) |
+| `apiReadClassIconBlob(module, cls)` | `GET /api/class_icon/:module/:class` en `fetch` authentifié → `Blob` (ajout Mark 3 action 4, remplace l'ancienne `apiClassIconUrl` en URL brute lors du correctif plan-mark8.md action 1 — route protégée par Bearer depuis, une URL brute ne porte pas l'en-tête) |
 
 ## 6.7 Récapitulatif des anomalies frontend
 
@@ -740,7 +740,7 @@ explicite pour le `symbol` d'un nœud :
 2. **Icône de classe choisie manuellement** (`classDef.icon`,
    `findClassIcon` + `classIconDataUri`, `frontend/src/classIcons.tsx`).
 3. **Icône de secours générée par le backend**
-   (`GET /api/class_icon/<meta_class>/<class>`, résolue par fetch
+   (`GET /api/class_icon/<module>/<class>`, résolue par fetch
    authentifié `apiReadClassIconBlob` → object URL mise en cache par classe
    `classIconBlobCache`/`resolvedClassIcons`, même raison que le logo
    ci-dessus — correctif plan-mark8.md action 1, remplace l'ancienne
@@ -802,7 +802,7 @@ dédiée — voir ci-dessous.
 partagé `AutosuggestInput` (`pages/NavigationPage.tsx`) : champ texte + dropdown
 de suggestions, fetch débouncé (300ms, `setTimeout`/`clearTimeout`, même
 esprit que le `setTimeout` déjà utilisé pour l'auto-dismiss des toasts) sur
-`apiSuggest(metaClass, cls, attribute, q)` (`src/api.ts`) à chaque frappe.
+`apiSuggest(module, cls, attribute, q)` (`src/api.ts`) à chaque frappe.
 Branché aux **deux** endroits attendus, comme `select`/`boolean`
 ci-dessus/ci-dessous (rappel explicite respecté, 3e fois après les actions
 7/19) : le formulaire modal de création/édition (`attr.type === 'string' &&
@@ -1011,13 +1011,13 @@ sur le `<select>` plat déjà existant, pas de crash). `CascadeJointSelect`
 Navbar (« Dashboard », sans gating RBAC particulier, cohérent avec
 « Diagramme »). Pas de nouvelle route backend : entièrement bâtie sur les
 routes génériques d'objets (`apiReadObjects`/`apiReadObject`/
-`apiWriteObject`/`apiDeleteObject`/`apiReadMetaClass`), consommant la
-meta-classe `dashboard` (`model/dashboard.json`, §3.2ter de
+`apiWriteObject`/`apiDeleteObject`/`apiReadModule`), consommant le
+module `dashboard` (`model/dashboard.json`, §3.2ter de
 [03-modele-donnees.md](03-modele-donnees.md)).
 
-- **Modèle de données (10a)** : aucun code backend requis — la meta-classe
-  `dashboard` est chargée comme toute autre meta-classe par `POST
-  /api/init` (pas de whitelist/blacklist de meta-classe côté backend).
+- **Modèle de données (10a)** : aucun code backend requis — le module
+  `dashboard` est chargé comme tout autre module par `POST
+  /api/init` (pas de whitelist/blacklist de module côté backend).
 - **Lecture (10b)** : au montage, charge tous les objets `dashboard`/`tab`
   via `apiReadObjects()` + `apiReadObject()` par objet
   (`Promise.allSettled`, objets en échec individuellement ignorés plutôt
@@ -1034,7 +1034,7 @@ meta-classe `dashboard` (`model/dashboard.json`, §3.2ter de
   que `NavigationPage`/`DiagramPage`) — toutes les sections de mutation
   masquées (pas juste désactivées) sous `{!readOnly && (...)}`. Création
   de dashboard (`name`) et création/édition/suppression de tab (`name`/
-  `target_meta_class`/`target_class`/`filter_attribute`/`filter_value`,
+  `target_module`/`target_class`/`filter_attribute`/`filter_value`,
   `dashboard` en `{joint_id:...}`) via `apiWriteObject`/`apiDeleteObject` ;
   champs texte vides omis du payload (convention déjà en place dans
   `NavigationPage.tsx` : un attribut omis ferme la valeur active côté
@@ -1051,9 +1051,9 @@ meta-classe `dashboard` (`model/dashboard.json`, §3.2ter de
   supplémentaires optionnels sur `tab`, `filter_attribute`/`filter_value`
   (§3.2ter), exposés comme 2 champs de formulaire optionnels en plus de
   10c. Un `useEffect` lazy déclenché par le changement de tab actif charge
-  les colonnes (`apiReadMetaClass(target_meta_class)`, attributs déclarés
+  les colonnes (`apiReadModule(target_module)`, attributs déclarés
   sur `target_class`) et les objets candidats
-  (`apiReadObjects()` filtré client `meta_class`/`class`, puis
+  (`apiReadObjects()` filtré client `module`/`class`, puis
   `apiReadObject` par candidat, `Promise.allSettled`) — **scopé au tab
   ACTIF uniquement**, jamais tous les tabs (pas d'aggravation de la
   limite de 10b/10c). Rendu en tableau HTML lecture seule (colonnes =
@@ -1082,7 +1082,7 @@ meta-classe `dashboard` (`model/dashboard.json`, §3.2ter de
 
 Nouveau mécanisme de filtrage 100% frontend (pas de RBAC, pas de
 changement backend hormis un passthrough de lecture, voir ci-dessous),
-orthogonal au filtre `meta_class`/`class` existant (mono-sélection) :
+orthogonal au filtre `module`/`class` existant (mono-sélection) :
 
 - **État** — `App.tsx` : `selectedLayers: Set<string>` (multi-sélection),
   remonté et partagé entre `Sidebar`/`NavigationPage`/`DiagramPage`.
@@ -1093,7 +1093,7 @@ orthogonal au filtre `meta_class`/`class` existant (mono-sélection) :
   défaut).
 - **Registre des layers** — `frontend/src/types.ts` :
   `ClassDefinition`/`ClassInfo` étendus avec `layers?: string[]` (même
-  pattern que `tenants`). Pas de meta-classe dédiée : la liste des layers
+  pattern que `tenants`). Pas de module dédié : la liste des layers
   connus est une union dédupliquée (et triée côté `Sidebar.tsx`) des
   `layers` de toutes les classes chargées, calculée indépendamment à deux
   endroits (`ConfigurationPage.tsx` et `Sidebar.tsx`, aucune
@@ -1101,12 +1101,12 @@ orthogonal au filtre `meta_class`/`class` existant (mono-sélection) :
 - **`pages/ConfigurationPage.tsx`** : input texte comma-separated pour
   `layers` sur une classe (même pattern que `tenants`) ; carte « Layers
   connus » en lecture seule au-dessus du formulaire (union dédupliquée non
-  scopée à la meta-classe actuellement affichée) — sert de référentiel
+  scopée au module actuellement affiché) — sert de référentiel
   visuel pour éviter de retaper/fauter un nom de layer déjà existant.
 - **`components/Sidebar.tsx`** : nouvelle section « Layers » sous l'arbre
-  meta-classe existant — chips togglables, liste déduite dynamiquement de
+  module existant — chips togglables, liste déduite dynamiquement de
   `apiReadClasses()`. Clic = ajoute/retire le layer de `selectedLayers`,
-  sans toucher à `selectedMetaClass`/`selectedClass`. ⚠️ Doublement obsolète
+  sans toucher à `selectedModule`/`selectedClass`. ⚠️ Doublement obsolète
   aujourd'hui, voir §6.1/§6.13 pour l'état courant : l'action 15 a d'abord
   réservé ces chips à Navigation/Configuration (combo-list dédiée sur
   Diagramme) ; l'action 9 de `plan-mark5.md` est ensuite revenue sur ce
@@ -1117,7 +1117,7 @@ orthogonal au filtre `meta_class`/`class` existant (mono-sélection) :
   `isClassVisibleForLayers(def, selectedLayers)` — classe visible si
   `selectedLayers` est vide, ou si `def.layers` est vide/absent, ou si
   l'intersection avec `selectedLayers` est non vide — appliqué dans le
-  filtre d'objets déjà existant (`meta_class`/`class`). ⚠️ Depuis l'action 9
+  filtre d'objets déjà existant (`module`/`class`). ⚠️ Depuis l'action 9
   de `plan-mark5.md` : la mention `hiddenClasses` ci-dessus pour
   `DiagramPage` est obsolète — cet état et son filtre chips propres à la
   page ont été retirés, `Sidebar.tsx` étant devenue la seule source de
@@ -1128,7 +1128,7 @@ orthogonal au filtre `meta_class`/`class` existant (mono-sélection) :
   Fonction dupliquée verbatim dans les deux fichiers
   (pas de module partagé, aucune convention établie dans le projet pour ce
   cas). Dans `NavigationPage.tsx`, le filtre est enveloppé dans un
-  `useMemo` (deps `objects`/`selectedMetaClass`/`selectedClass`/
+  `useMemo` (deps `objects`/`selectedModule`/`selectedClass`/
   `visibleClasses`/`classes`/`selectedLayers`) — ajouté en itération 2
   suite à une régression de performance trouvée en revue croisée
   (`classes.find()` par objet dans le filtre, recalculé à chaque rendu
@@ -1136,7 +1136,7 @@ orthogonal au filtre `meta_class`/`class` existant (mono-sélection) :
 - **Fix backend imprévu** (non prévu par la conception initiale, qui
   annonçait « aucun changement backend ») : `backend/routes/
   routes_read.py` — les 3 routes de lecture de schéma (`list_classes`,
-  `get_class_by_id`, `get_classes_by_meta_class`) ne projetaient pas la
+  `get_class_by_id`, `get_classes_by_module`) ne projetaient pas la
   clé `layers` du JSONB stocké en base (persistée en écriture mais
   invisible en lecture). Fix = simple passthrough `cls.get("layers")`,
   même statut que `icon` (§3.2bis), zéro impact RBAC.
@@ -1169,7 +1169,7 @@ orthogonal au filtre `meta_class`/`class` existant (mono-sélection) :
   - Points d'appel : `NavigationPage.tsx` (juste avant
     `isClassVisibleForLayers` dans le filtre d'objets) et
     `DiagramPage.tsx` (même emplacement, dans le `useMemo` de
-    `graphData`/`filteredObjects`) — la Sidebar (arbre meta_class/layer)
+    `graphData`/`filteredObjects`) — la Sidebar (arbre module/layer)
     n'est **pas** concernée : elle liste des classes, pas des objets, un
     layer dynamique par objet n'a pas de sens à ce niveau.
 
@@ -1187,9 +1187,9 @@ orthogonal au filtre `meta_class`/`class` existant (mono-sélection) :
   initiale de §6.11).
 - **`components/Sidebar.tsx`** :
   - Champ texte filtre (`filterText`, un seul input, en haut du composant) :
-    sous-chaîne insensible casse sur `class`/`meta_class`, appliqué aux
+    sous-chaîne insensible casse sur `class`/`module`, appliqué aux
     deux arbres ci-dessous (`textFiltered`, recalculé à chaque frappe).
-  - Arbre « par meta-classe » (existant) et arbre « par layer » (nouveau) :
+  - Arbre « par module » (existant) et arbre « par layer » (nouveau) :
     coexistent, les deux pilotés par `treeClasses` (= `textFiltered`,
     narrow en plus par `selectedLayers` sur la page Diagramme, voir
     ci-dessous). L'arbre par layer groupe par `c.layers` — une classe
@@ -1198,13 +1198,13 @@ orthogonal au filtre `meta_class`/`class` existant (mono-sélection) :
     `isClassVisibleForLayers`, §6.12, où l'absence de layer = toujours
     visible : ici c'est un regroupement d'affichage par layer, une classe
     sans layer n'a simplement aucun groupe où apparaître). Clic sur une
-    classe de l'arbre layer = mêmes callbacks `onSelectMetaClass`/
-    `onSelectClass` que l'arbre meta-classe.
-  - Repli/dépli : deux `Set<string>` locaux (`expandedMeta`,
+    classe de l'arbre layer = mêmes callbacks `onSelectModule`/
+    `onSelectClass` que l'arbre module.
+  - Repli/dépli : deux `Set<string>` locaux (`expandedModule`,
     `expandedLayerGroups`), un par arbre, **repliés par défaut** (Set
-    vide) — remplace le pilotage par `selectedMetaClass === mc` de
+    vide) — remplace le pilotage par `selectedModule === mc` de
     l'ouverture (comportement précédent) ; la sélection
-    (`selectedMetaClass`/`selectedClass`) reste indépendante de l'état de
+    (`selectedModule`/`selectedClass`) reste indépendante de l'état de
     repli (un groupe peut être sélectionné sans être déplié, et inversement).
   - ⚠️ **Obsolète depuis l'action 9 de `plan-mark5.md`** : ce bullet
     décrivait une combo-list (`<select multiple>`) réservée à Diagramme et
@@ -1228,9 +1228,9 @@ orthogonal au filtre `meta_class`/`class` existant (mono-sélection) :
   §6.12). ⚠️ Changé depuis par l'action 9 de `plan-mark5.md` : retrait de
   la barre de filtre propre à la page (§6.4).
 - `pages/ConfigurationPage.tsx` : aucun changement — réutilise le même
-  filtre texte Sidebar (`selectedMetaClass` uniquement, pas de liste
+  filtre texte Sidebar (`selectedModule` uniquement, pas de liste
   dédiée ; Sidebar y liste déjà toutes les classes sans filtre
-  meta-classe).
+  module).
 
 ## 6.14 Page Recherche : supprimée, fusionnée dans Navigation (`plan-mark6.md` action 9, 2026-12-04)
 
@@ -1413,24 +1413,24 @@ Nouvelle section « Ingestion » dans `ConfigurationPage.tsx` (pas une page
 Navigation séparée : les bindings ne sont pas des objets métier, cf. §3.2nonies
 de [03-modele-donnees.md](03-modele-donnees.md)), indépendante de l'éditeur
 de schéma de la même page (§6.3) — chargée une seule fois au montage, pas
-liée à `selectedMetaClass`. Depuis la restructuration en onglets (ajout
+liée à `selectedModule`. Depuis la restructuration en onglets (ajout
 2026-12-01, `plan-mark5.md` action 6, §6.3), cette section vit sous
 l'onglet « Ingestion » dédié — aucun changement de contenu fonctionnel,
 seulement son emplacement dans la page.
 
 - **Types** (`types.ts`) : `FieldMapping` `{source_field, target_attribute}`
-  et `IngestionBinding` `{id, name, target_meta_class, target_class,
+  et `IngestionBinding` `{id, name, target_module, target_class,
   mapping: FieldMapping[], created_at}`.
 - **Client API** (`api.ts`) : `apiListIngestionBindings`/
   `apiCreateIngestionBinding`/`apiUpdateIngestionBinding`/
   `apiDeleteIngestionBinding` (JSON, `fetchJsonAuth`, même pattern que
-  `apiWriteMetaClass`) et `apiRunIngestionBinding(id, file)` (multipart,
+  `apiWriteModule`) et `apiRunIngestionBinding(id, file)` (multipart,
   champ `file`, même pattern bas niveau `fetch` + `FormData` que
   `apiWriteObjectFile`/`apiWriteObjectCreateMultipart` — pas de wrapper
   `fetchJson` générique, qui ne sait pas poser un `Content-Type`
   `multipart/form-data` avec boundary).
-- **Liste des bindings existants** : nom, badges meta-classe/classe cible
-  (mêmes classes CSS `badge-meta`/`badge-class` que le reste de l'IHM) et
+- **Liste des bindings existants** : nom, badges module/classe cible
+  (mêmes classes CSS `badge-module`/`badge-class` que le reste de l'IHM) et
   résumé textuel du mapping (`source → cible`, une ligne par paire) —
   inchangée.
 - **Formulaire création/édition via fenêtre modale** (`plan-mark5.md`
@@ -1449,10 +1449,10 @@ seulement son emplacement dans la page.
   réinitialisent `bindingForm` (`emptyBindingForm()`) et ferment la
   modale.
 - **Champs du formulaire** : nom (texte libre), sélecteur
-  meta-classe/classe cible — **même pattern à deux `<select>` en cascade**
-  (meta-classe puis classe, la seconde liste filtrée sur la première) que
+  module/classe cible — **même pattern à deux `<select>` en cascade**
+  (module puis classe, la seconde liste filtrée sur la première) que
   la modale de création d'objet de `NavigationPage.tsx`
-  (`newMetaClass`/`newClass`), réutilisé tel quel plutôt qu'un nouveau
+  (`newModule`/`newClass`), réutilisé tel quel plutôt qu'un nouveau
   composant dédié ; source de la liste : `allClasses` (`apiReadClasses()`,
   déjà chargé par la page pour l'éditeur de schéma, §6.3).
 - **Éditeur de paires source ↔ attribut** : tableau de lignes (deux champs
@@ -1479,7 +1479,7 @@ seulement son emplacement dans la page.
   page (`addToast`).
 - **Pas de validation de forme du mapping contre le modèle réel** côté
   frontend à la sauvegarde (symétrique du choix backend, §4.12) : le
-  sélecteur meta-classe/classe garantit une cible existante au moment de la
+  sélecteur module/classe garantit une cible existante au moment de la
   saisie, mais `target_attribute` reste un champ texte libre, jamais
   vérifié contre les attributs réels de la classe cible (pas de dropdown
   d'attributs) — un nom d'attribut invalide n'échoue qu'à l'exécution,
@@ -1634,7 +1634,7 @@ dans la page.
 
 La page Navbar « Affichage » (`pages/AffichagePage.tsx`) et son panneau de
 filtre à facettes (`components/DynamicSidebar.tsx`, layer/domaine/
-meta-classe, combinaison ET entre dimensions/OU au sein d'une même
+module, combinaison ET entre dimensions/OU au sein d'une même
 dimension, types `AffichageDimension`/`AffichageCriterion`), livrés par
 `plan-mark5.md` actions 1+3, ont été **supprimés** par `plan-mark6.md`
 action 8 : Affichage et Navigation faisaient un travail quasi identique
@@ -1642,7 +1642,7 @@ action 8 : Affichage et Navigation faisaient un travail quasi identique
 différents, double complexité jugée redondante par l'utilisateur. Ce qui
 était utile (bascule vue tableau/carte, `card_visible_domains`) est
 **fusionné dans Navigation**, documenté désormais en fin de §6.2 — Navigation
-garde son arbre meta-classe/layer existant, seul mécanisme de sélection
+garde son arbre module/layer existant, seul mécanisme de sélection
 restant dans toute l'application. Le garde-fou de volume de l'ex-page
 Affichage a été **repris partiellement**, en deux temps distincts
 (correctif après arbitrage) :
@@ -1661,7 +1661,7 @@ Affichage a été **repris partiellement**, en deux temps distincts
 - **`distributeFairly` (répartition équitable entre classes) : non repris**,
   pour une raison différente de la précédente, pas par simple oubli :
   cette fonction résolvait un problème propre à l'ancienne sélection
-  multi-meta-classe d'Affichage (répartir un quota commun entre plusieurs
+  multi-module d'Affichage (répartir un quota commun entre plusieurs
   classes représentées simultanément). Navigation reste **mono-classe** en
   vue carte (une seule classe affichée à la fois, §6.2 ci-dessus) : il n'y
   a qu'une seule classe à plafonner, donc aucune répartition entre classes
@@ -1675,7 +1675,7 @@ inchangée) — un nœud de départ, étendu manuellement nœud par nœud, jamai
 un chargement global.
 
 - **Sélection de l'objet de départ** : nouvel état `selectedObjectId:
-  number | null` levé dans `App.tsx` (groupé avec `selectedMetaClass`/
+  number | null` levé dans `App.tsx` (groupé avec `selectedModule`/
   `selectedClass`), alimenté par un **clic simple** (nouveau) sur une ligne
   du corps de tableau de `NavigationPage.tsx` (§6.2) — actif **même en
   `readOnly`** (sélectionner un objet pour le graphe est une action de
@@ -1818,7 +1818,7 @@ vue tableau, jamais le formulaire de création/édition.
 - **Fix backend imprévu** (correctif post-arbitrage, même défaut que celui
   déjà documenté pour `layers` §6.4) : `backend/routes/routes_read.py` — les
   3 routes de lecture de schéma (`list_classes`, `get_class_by_id`,
-  `get_classes_by_meta_class`) ne projetaient pas `card_visible_domains` du
+  `get_classes_by_module`) ne projetaient pas `card_visible_domains` du
   JSONB stocké en base (déjà persisté en écriture par `routes_write.py`,
   simple passthrough, mais invisible en lecture malgré sa présence en
   base). Fix = `cls.get("card_visible_domains")` ajouté aux 3 dicts
@@ -1873,15 +1873,15 @@ en pratique pour cette valeur, même convention que `'dashboard'`).
      chart ECharts (séries `avg`/`p95` par `endpoint`), rechargé au
      changement de `service`.
 - **Stats objets** : bloc comptages instantanés (3 tableaux triés par
-  volume décroissant - meta-classe/layer/domaine), **réutilise**
+  volume décroissant - module/layer/domaine), **réutilise**
   `apiReadClasses()`/`apiCountObjects()` déjà existants (aucun nouvel
   appel backend) avec la même logique d'agrégation que `Sidebar.tsx`
-  (`countByClass` Map, `metaCountMap`/`layerCountMap`) pour meta_class/
+  (`countByClass` Map, `moduleCountMap`/`layerCountMap`) pour module/
   layer, et union des `domain` de tous les attributs d'une classe pour
   domain (dédupliqués par classe via `Set` avant agrégation - pas de
   double comptage). Bloc tendance historique
   (`apiOverviewObjectCountsTrend(dimension, hours)`), sélecteurs dimension
-  (meta_class/layer/domain) et fenêtre (24h/7j/30j), line chart ECharts
+  (module/layer/domain) et fenêtre (24h/7j/30j), line chart ECharts
   (une série par valeur de `key`, axe X temporel) — message explicite si
   aucun point (le job `backend/scheduler.py` n'a pas encore tourné).
   **Réservé global-admin strict** (correction post-arbitrage) : gaté sur
@@ -1932,7 +1932,7 @@ trois surfaces de filtrage différentes pour des besoins proches.
   Navigation (détail §6.2), positionné après la sélection de classe (ordre
   du panneau de filtre : Layer → Classe → Recherche). Filtre substring
   insensible à la casse, 100% client, sur `filtered` (objets déjà chargés
-  pour la sélection meta-classe/classe/layers courante) — aucun nouvel
+  pour la sélection module/classe/layers courante) — aucun nouvel
   appel réseau, `apiSearch`/`GET /api/search` non réutilisé par Navigation.
 - **Non repris, portée réduite de manière assumée (pas une régression)** :
   la recherche plein texte **cross-classe** (chercher partout sans savoir
@@ -1951,7 +1951,7 @@ trois surfaces de filtrage différentes pour des besoins proches.
   pas supprimés** — route et client API hors du périmètre de cette action,
   simplement plus appelés par aucune page frontend depuis ce retrait.
 - **Sidebar élargie** (`frontend/src/styles.css`, `--sidebar-width` :
-  260px → 320px) : largeur insuffisante pour l'arbre meta-classe/layer de
+  260px → 320px) : largeur insuffisante pour l'arbre module/layer de
   `components/Sidebar.tsx` (§6.1) une fois le panneau de filtre de
   Navigation lui-même élargi par le champ Recherche et le switch
   table/carte (action 8) juste à côté.
@@ -2055,16 +2055,16 @@ Onglet « Démo » de `ConfigurationPage` (§6.3), filtré par
 « Données de démonstration » avec **un bouton par modèle de démo
 existant** (`demo_vin`, `demo_kafka`, `demo_gemologie` — ajout
 2026-12-07, `plan-mark11.md` action 1 — pas un bouton générique « tout
-seeder »), chacun appelant `apiSeedDemo(metaClass)` (`POST /api/admin/
-seed_demo/<meta_class>`, §4.17 de [04-api-backend.md](04-api-backend.md)).
+seeder »), chacun appelant `apiSeedDemo(module)` (`POST /api/admin/
+seed_demo/<module>`, §4.17 de [04-api-backend.md](04-api-backend.md)).
 
 Ne déclenche jamais le chargement du schéma (`apiInit`/`POST /api/init`) :
-suppose que le meta_class de démo visé est déjà chargé en base (onglet
+suppose que le module de démo visé est déjà chargé en base (onglet
 Modèle) — sinon le résumé affiché liste une erreur par objet concerné,
 sans faire planter l'appel.
 
 État `seedDemoResults` (`Record<string, SeedDemoResponse | 'loading'>`,
-une entrée par `metaClass`) : le bouton affiche « Seed en cours... » et se
+une entrée par `module`) : le bouton affiche « Seed en cours... » et se
 désactive pendant l'appel ; une fois la réponse reçue, un résumé texte
 (`crees`/`deja_presents`/`erreurs.length`) s'affiche sous le bouton, avec
 le détail de chaque erreur (`objet`/`message`) en liste si `erreurs` n'est
@@ -2079,7 +2079,7 @@ ConfigurationPage.tsx` (onglet « Démo », état `seedDemoResults`, handler
 `handleSeedDemo`), `backend/routes/routes_admin.py` (`seed_demo`, §4.17),
 `model/demo_vin.objects.json`/`model/demo_kafka.objects.json`/
 `model/demo_gemologie.objects.json` (jeux de données de démo — séparés
-du schéma `model/<meta_class>.json`, jamais chargés par `/api/init`).
+du schéma `model/<module>.json`, jamais chargés par `/api/init`).
 
 ## 6.27 Sélecteur de tenant de travail (`components/Navbar.tsx`/`App.tsx`/`api.ts`, ajout 2026-12-07, `plan-mark10.md` action 1)
 
@@ -2193,13 +2193,13 @@ d'écriture qui échouerait côté backend
 Vérifié empiriquement avant implémentation : `apiCountObjects()` (§4.15)
 passait déjà par `fetchJsonTenantScoped` depuis le passage 1, donc les
 COMPTES affichés sur chaque chip/nœud se mettaient déjà à jour tout seuls
-— mais les meta-classes/classes/layers à 0 objet dans le périmètre
+— mais les modules/classes/layers à 0 objet dans le périmètre
 restaient visibles dans l'arbre (comptage à jour, catalogue non filtré).
 Correctif : `workingTenant !== null` (« Défaut » ou un tenant précis,
 jamais « Tous ») restreint désormais :
 - `scopedTreeClasses` (classes effectivement rendues dans les arbres « par
-  meta-class »/« par layer ») : narrowing additionnel après le filtre
-  texte et le narrow par layer déjà existants — `getClassCount(meta_class,
+  module »/« par layer ») : narrowing additionnel après le filtre
+  texte et le narrow par layer déjà existants — `getClassCount(module,
   class) > 0` ;
 - `visibleLayers` (chips de layer affichées en mode « Par layer », et leur
   cible pour le bouton « Tous » du filtre layer) : `layerCountMap[layer] >

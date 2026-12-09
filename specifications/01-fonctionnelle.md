@@ -3,7 +3,7 @@
 > Fait partie de [`specifications/`](README.md) — voir l'index pour le mapping des sections.
 
 Miami Vice est un **modélisateur de données générique** : il permet de définir
-un schéma de données (meta-classes → classes → attributs typés, avec
+un schéma de données (modules → classes → attributs typés, avec
 jointures 1-1 et 1-N entre objets) sous forme de JSON, de le charger dans
 PostgreSQL, puis de créer/lire/modifier des instances (« objets ») conformes
 à ce schéma via une API REST Flask et une interface React.
@@ -126,7 +126,7 @@ les serveurs/clusters applicatifs qui le couvrent. Détail technique :
 ### 1.1.9 Layers — calques d'affichage statiques et dynamiques
 
 Un tag `layers` posé sur une classe (filtre d'affichage pur, pas du RBAC)
-permet de regrouper des classes transverses à plusieurs meta-classes
+permet de regrouper des classes transverses à plusieurs modules
 (`infra`/`applicatif`/`organisationnel`/`fonctionnel`/`metier`...) et de les
 filtrer ensemble dans la Sidebar/Diagramme. Un complément (« layer
 dynamique ») permet en plus à un attribut `select` de faire varier le layer
@@ -185,7 +185,7 @@ déjà saisis ailleurs. Détail technique :
 > frontend.
 
 Un onglet Recherche interrogeait en un seul appel tous les objets/attributs
-texte, toutes classes/meta-classes confondues, avec des facettes
+texte, toutes classes/modules confondues, avec des facettes
 (layers/classes/attributs) permettant d'affiner la liste affichée, et deux
 options (`fuzzy`, recherche approchante ; `history`, inclut les valeurs
 historisées) — permettait de retrouver un objet sans connaître d'avance sa
@@ -197,17 +197,17 @@ onglet (Navigation) ne filtre que ce qui est déjà sélectionné dans l'arbre
 
 ### 1.1.14 Validation à la création de classe
 
-La meta-classe d'une nouvelle classe peut être déduite automatiquement de
+Le module d'une nouvelle classe peut être déduit automatiquement de
 son nom (cas non ambigu, une seule classe dans le formulaire) plutôt que de
 bloquer la sauvegarde ; le nom de classe est garanti unique tous
-meta-classes confondues, vérifié côté frontend ET backend. Évite une saisie
+modules confondus, vérifié côté frontend ET backend. Évite une saisie
 inutile et une collision silencieuse de nom de classe entre deux
-meta-classes. Détail technique : [04-api-backend.md](04-api-backend.md) §4.4.
+modules. Détail technique : [04-api-backend.md](04-api-backend.md) §4.4.
 
 ### 1.1.15 Durcissement sécurité : unicité attribut/classe et résolution deny-priority
 
 Toute déclaration dupliquée d'un nom d'attribut au sein d'une classe, ou
-d'un nom de classe au sein d'une même meta-classe, est bloquée à l'écriture
+d'un nom de classe au sein d'un même module, est bloquée à l'écriture
 (`409`). Pour des données de schéma déjà existantes avant ce durcissement,
 toute ambiguïté restante est résolue en priorité « deny » : une déclaration
 `secret` l'emporte toujours sur une déclaration non-secrète du même nom, sur
@@ -218,7 +218,7 @@ en clair découverte en revue croisée. Détail technique :
 
 ### 1.1.16 Outil d'ingestion avec binding
 
-Permet de définir un *binding* (nom, meta-classe/classe cible, mapping de
+Permet de définir un *binding* (nom, module/classe cible, mapping de
 colonnes CSV vers des attributs) et de l'exécuter manuellement, à la
 demande, sur un fichier CSV uploadé : une ligne de données = une tentative
 de création d'un objet de la classe cible, via la même fonction de création
@@ -286,7 +286,7 @@ depuis Configuration pour contrôler ce qui apparaît dans la carte
 (`card_visible_domains`) — vue carte en lecture seule, sans édition
 possible. **Historique** : initialement livré (`plan-mark5.md` actions 1-3)
 sur une page Navbar « Affichage » séparée, alimentée par un panneau de
-filtre à facettes propre (dimension Layer/Domaine/Meta-classe) distinct de
+filtre à facettes propre (dimension Layer/Domaine/Module) distinct de
 la sidebar mono-sélection de Navigation/Configuration/Diagramme — jugée
 redondante par l'utilisateur (duplication du mécanisme de parcours
 d'objets) et **fusionnée dans Navigation** par `plan-mark6.md` action 8 :
@@ -313,12 +313,12 @@ object/<id>/related` non documentée dans
 identifié, non traité dans cette action, portée au-delà d'une simple
 correction de catalogue).
 
-### 1.1.23 Comptages d'objets par classe/layer/meta-classe
+### 1.1.23 Comptages d'objets par classe/layer/module
 
-Un endpoint dédié renvoie le nombre d'objets par `(meta_class, class)`,
+Un endpoint dédié renvoie le nombre d'objets par `(module, class)`,
 scopé tenant comme les autres routes de lecture, agrégé côté frontend par
-layer/meta-classe et affiché directement dans la sidebar (classes, layers,
-meta-classes) — évite de charger tous les objets d'une classe juste pour en
+layer/module et affiché directement dans la sidebar (classes, layers,
+modules) — évite de charger tous les objets d'une classe juste pour en
 connaître le volume. Détail technique :
 [04-api-backend.md](04-api-backend.md) §4.15.
 

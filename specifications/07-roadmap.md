@@ -50,9 +50,9 @@ Détail technique (suppression logique, cascade, purge différée,
 ## 10.5 Partitionnement PostgreSQL par type d'objet (évalué, non implémenté — `plan-mark2.md` action 9)
 
 Idée : partitionner la table `object` (et éventuellement
-`attribute`/`attribute_value`) par `class`/`meta_class` pour la
+`attribute`/`attribute_value`) par `class`/`module` pour la
 performance. Réserve de l'équipe : le modèle est entièrement dynamique
-(classes définies en JSON dans `definition.data`, créées/renommées à chaud
+(classes définies en JSON dans `module.data`, créées/renommées à chaud
 sans aucun DDL), alors que le partitionnement déclaratif PostgreSQL exige
 de connaître les valeurs de partition à l'avance et un DDL (`ATTACH
 PARTITION`) par nouvelle classe — tension de fond avec le principe même
@@ -64,7 +64,7 @@ stade**, coût (DDL dynamique jamais fait ailleurs dans ce projet, risque
 sur les contraintes FK existantes) supérieur au bénéfice mesurable.
 Conditions de réouverture : données réelles de prod montrant la table
 `object` tendre vers plusieurs millions de lignes, ou symptôme de
-performance mesuré sur des requêtes filtrées `class`/`meta_class`.
+performance mesuré sur des requêtes filtrées `class`/`module`.
 
 ## 10.6 Liens transitifs du graphe au filtrage (fait — `plan-mark2.md` action 10)
 
@@ -166,7 +166,7 @@ Catalogue fonctionnel : §1.1.13 de [01-fonctionnelle.md](01-fonctionnelle.md).
 Détail technique : §4.10 de [04-api-backend.md](04-api-backend.md) (route API,
 inchangée), §6.14/§6.24 de [05-frontend.md](05-frontend.md).
 
-## 10.19 Validation création de classe : meta_class auto, nom de classe unique (implémenté — `plan-mark3.md` action 22)
+## 10.19 Validation création de classe : module auto, nom de classe unique (implémenté — `plan-mark3.md` action 22)
 
 Catalogue fonctionnel : §1.1.14 de [01-fonctionnelle.md](01-fonctionnelle.md).
 Détail technique : §4.4 de [04-api-backend.md](04-api-backend.md).
@@ -213,7 +213,7 @@ Détail technique : §6.21 de [05-frontend.md](05-frontend.md) (⚠️ route
 `GET /api/read/object/<id>/related` non documentée dans
 [04-api-backend.md](04-api-backend.md), cf. §1.1.22).
 
-## 10.26 Comptages d'objets par classe/layer/meta-classe (fait — `plan-mark5.md` action 9)
+## 10.26 Comptages d'objets par classe/layer/module (fait — `plan-mark5.md` action 9)
 
 Catalogue fonctionnel : §1.1.23 de [01-fonctionnelle.md](01-fonctionnelle.md).
 Détail technique : §4.15 de [04-api-backend.md](04-api-backend.md).

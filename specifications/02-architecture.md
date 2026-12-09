@@ -67,7 +67,7 @@ Python (déplacement mécanique, aucun changement de comportement) :
   contenu `image`/`csv` et écriture sûre `save_file_or_400`), `class_icon.py`
   (action 4, génération de l'icône de secours SVG par classe).
 - `backend/routes/` : `routes_read.py` (Blueprint `read_bp`, tous les
-  `GET /api/read/...`, dont `GET /api/class_icon/<meta_class>/<class>`
+  `GET /api/read/...`, dont `GET /api/class_icon/<module>/<class>`
   action 4, et depuis l'action 8 `GET /api/read/object/<id>/secret/
   <attribute>`), `routes_write.py` (Blueprint `write_bp`, `POST/PUT
   /api/write/...`, `DELETE /api/delete/object/<id>`, dont la détection
@@ -83,7 +83,7 @@ Python (déplacement mécanique, aucun changement de comportement) :
   `file`/`image`/`csv` et des références de logo, détail complet : §4.6 de
   [04-api-backend.md](04-api-backend.md)), `routes_search.py` (Blueprint
   `search_bp`, ajouté `plan-mark3.md` action 21, `GET /api/search` —
-  recherche globale toutes classes/meta-classes confondues, détail
+  recherche globale toutes classes/modules confondues, détail
   complet : §4.10 de [04-api-backend.md](04-api-backend.md)),
   `routes_ingestion.py` (Blueprint `ingestion_bp`, ajouté `plan-mark4.md`
   action 7, CRUD `/api/ingestion/bindings` + exécution `.../run` — outil
@@ -149,14 +149,14 @@ dossier et `CMD gunicorn app:app` reste valide). Détail complet
      port 3000), avec un volume anonyme sur `/app/node_modules` pour ne
      pas écraser les dépendances installées en conteneur par le montage
      du code source hôte.
-2. À ce stade, la base est vide : aucune meta-classe/classe/objet n'existe.
+2. À ce stade, la base est vide : aucun module/classe/objet n'existe.
    Les endpoints de lecture renverraient des listes vides.
 3. Il faut **explicitement** déclencher le chargement des définitions :
    soit `curl -X POST http://localhost:8000/api/init`, soit le bouton
    « Charger depuis model/ » de la page Configuration (`apiInit()`). Ce
    n'est jamais fait automatiquement par docker-compose ou par le backend
    au démarrage.
-4. Une fois les meta-classes chargées, les objets peuvent être créés via
+4. Une fois les modules chargés, les objets peuvent être créés via
    la page Navigation (ou directement en `POST /api/write/object`).
 5. Le proxy Vite (`frontend/vite.config.ts`) redirige toute requête
    `/api/*` faite par le navigateur (sur le port 3000) vers
@@ -480,7 +480,7 @@ la bascule générale vers `api@1.10.x`/`3.x`, validé par une installation
 > **« Overview »**, non francisé ; **6e** depuis le retrait de la page
 > Affichage par `plan-mark6.md` action 8). `components/Sidebar.tsx` n'est
 > jamais monté pour cette page (même traitement que Dashboard/Recherche,
-> page de lecture seule sans notion de meta_class/class/layers
+> page de lecture seule sans notion de module/class/layers
 > sélectionnée). Correction post-arbitrage : `OverviewPage` reçoit
 > désormais `authInfo` en prop depuis `App.tsx` (même circuit que
 > `ConfigurationPage`) — la sous-section « Tendance historique » du
@@ -497,9 +497,9 @@ la bascule générale vers `api@1.10.x`/`3.x`, validé par une installation
   clic -> détail des spans (`GET /api/overview/traces` +
   `GET /api/overview/traces/<trace_id>`), latence par endpoint
   (`GET /api/overview/latency`, bar chart ECharts avg/p95).
-- **Stats objets** : comptages instantanés par meta-classe/layer/domaine
+- **Stats objets** : comptages instantanés par module/layer/domaine
   (réutilise `apiCountObjects()`/`apiReadClasses()` déjà existants, même
-  logique d'agrégation que `Sidebar.tsx` pour meta_class/layer, union des
+  logique d'agrégation que `Sidebar.tsx` pour module/layer, union des
   `domain` d'attributs pour domain — **aucun nouvel appel backend** pour
   cette partie, visible à tous) + tendance historique (nouveau, range
   query Prometheus sur le gauge `miami_vice_object_count`, line chart
@@ -567,7 +567,7 @@ Choix de requêtes documentés en commentaire dans `routes_overview.py` :
   partir de `durationMs` (traces racine Tempo) groupées par
   `rootTraceName`.
 - Tendance historique (Stats objets) : PromQL range query sur
-  `miami_vice_object_count{dimension="<meta_class|layer|domain>", tenant=
+  `miami_vice_object_count{dimension="<module|layer|domain>", tenant=
   "<...>"}`, une série par valeur du label `key`. Depuis `plan-mark10.md`
   action 1 (2026-12-07) : si un tenant de travail précis est demandé et
   validé (`?tenant=<nom>`, §4.18 de [04-api-backend.md](04-api-backend.md)),
@@ -583,7 +583,7 @@ Choix de requêtes documentés en commentaire dans `routes_overview.py` :
   part (voir ci-dessous), sans ce chevauchement.
 
 **Nouvelle métrique OTel, gauge `miami_vice_object_count`** (labels
-`dimension` ∈ `meta_class|layer|domain`, `key` = valeur, **`tenant`**
+`dimension` ∈ `module|layer|domain`, `key` = valeur, **`tenant`**
 ajouté par `plan-mark10.md` action 1 — nom du tenant, la valeur dédiée
 `_global_` pour un objet non-tenanté, ou la valeur dédiée `_all_` ajoutée
 par le correctif post-revue ci-dessus pour l'agrégat UNION « Tous » sans
@@ -601,10 +601,10 @@ cadencement d'export OTel (indépendant, ~60s) du cadencement de calcul.
 `apscheduler` ajouté à `backend/requirements.txt`) : toutes les heures
 (`IntervalTrigger(hours=1)`, premier calcul déclenché immédiatement au
 démarrage, pas de backfill historique), recalcule les comptages d'objets
-par meta-classe/layer/domaine (même requête SQL de base que
+par module/layer/domaine (même requête SQL de base que
 `count_objects()`, `routes_read.py` §4, étendue au layer/domaine via le
 schéma JSON de `definition`, et désormais **ventilée par tenant**
-— `GROUP BY meta_class, class, tenants` plutôt que `meta_class, class` —
+— `GROUP BY module, class, tenants` plutôt que `module, class` —
 suite à `plan-mark10.md` action 1, qui **revient** sur le choix
 volontairement cross-tenant d'origine ci-dessous, à la demande explicite
 de l'utilisateur, informé avant de trancher). Un objet tagué pour
@@ -615,7 +615,7 @@ compte sous `_global_`. **Correctif post-revue (même date)** : en plus de
 cette ventilation par-tenant (volontairement en chevauchement), chaque
 (dimension, key) est **aussi** comptabilisé sous le label dédié `_all_`,
 une seule fois par objet quel que soit son nombre de tenants — chaque
-ligne SQL (`GROUP BY meta_class, class, tenants`, déjà une partition exacte
+ligne SQL (`GROUP BY module, class, tenants`, déjà une partition exacte
 des objets par leur valeur de `tenants`) contribue une seule fois à
 `_all_`. C'est ce label que consomme désormais la branche « Tous » de
 `GET /api/overview/object_counts/trend` (ci-dessus), à la place d'un
@@ -755,7 +755,7 @@ fait nativement sans spanmetrics ; hors scope de cette action (pas listée
 dans les 3 sous-onglets au sens strict du plan, limitation acceptée).
 
 **Row Stats objets** : 3 panels `bargauge` (comptage courant, un par
-dimension `meta_class`/`layer`/`domain`) + 3 panels `timeseries`
+dimension `module`/`layer`/`domain`) + 3 panels `timeseries`
 (tendance, requête de plage pilotée par le sélecteur de dashboard —
 équivalent Grafana de `GET /api/overview/object_counts/trend`). Mêmes
 labels exacts que la métrique déjà émise par `backend/telemetry.py`/

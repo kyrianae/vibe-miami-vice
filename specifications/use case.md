@@ -18,7 +18,7 @@ développement supplémentaire (juste de la configuration/modélisation
 via `ConfigurationPage.tsx`).
 
 - **CMDB** (avec ou sans supervision intégrée) — `model/itil_cmdb.json`
-  (meta-classe `cmdb` : `datacenter`, `baie_serveur`, `serveur`, `os`,
+  (module `cmdb` : `datacenter`, `baie_serveur`, `serveur`, `os`,
   `base_de_donnees`, `application`, `module`, `container`,
   `namespace_kubernetes`, `interface`, `flux_donnee`,
   `application_versionnee`, `module_versionne`, `materiel`,
@@ -52,7 +52,7 @@ via `ConfigurationPage.tsx`).
 
 - **Infrastructure de virtualisation et conteneurs** (clusters
   Kubernetes, hyperviseurs, haute disponibilité applicative) —
-  `model/cluster.json` (meta-classe `cluster`, dépend de `cmdb` et
+  `model/cluster.json` (module `cluster`, dépend de `cmdb` et
   `element_avec_ip`) : `kube` (nom/version/namespace par défaut),
   `hyperviseur` (nom/type ex. vmware-proxmox/capacité CPU/capacité
   RAM), `cluster_applicatif` (regroupe plusieurs `serveur` derrière une
@@ -78,7 +78,7 @@ via `ConfigurationPage.tsx`).
     (autosuggest) et reste le rattachement physique de `baie_serveur`
     (→1-1, + `position_rack`) et de `serveur` (→1-1) — niveau "quel
     site".
-  - `model/localisation.json` (meta-classe `localisation`) détaille un
+  - `model/localisation.json` (module `localisation`) détaille un
     niveau plus fin pour le patrimoine immobilier : un `batiment`
     (adresse complète : numéro/type de voie/nom de voie/pays/code
     postal/ville) regroupe des `etage` (`etage.batiment` →1-1→
@@ -117,7 +117,7 @@ via `ConfigurationPage.tsx`).
   classe.
 
 - **Gestion des besoins métier reliés à l'infrastructure** —
-  `model/besoin.json` (meta-classe `besoin`, dépend de `cmdb` et
+  `model/besoin.json` (module `besoin`, dépend de `cmdb` et
   `cluster`) : classe unique `besoin` (`nom`, `description`) avec deux
   jointures `joint-1-n` symétriques vers un large éventail de CI
   techniques (`serveur`, `application`, `cluster_applicatif`, `kube`,
@@ -140,7 +140,7 @@ via `ConfigurationPage.tsx`).
   `secret` livré (action 8), chiffrement Fernet, masquage strict en
   lecture générique, route reveal réservée global-admin.
 
-- **Cartographie réseau et DNS** — `model/reseau.json` (meta-classe
+- **Cartographie réseau et DNS** — `model/reseau.json` (module
   `element_avec_ip`) : `addresse_ip` →1-1→ `vlan` (et `vlan` →1-n→
   `membres` en retour, navigation dans les deux sens), `entree_dns`
   (type select A/CNAME/MX/TXT/NS, cible, zone DNS). Parcours concret :
@@ -159,13 +159,13 @@ via `ConfigurationPage.tsx`).
   nécessiterait d'ajouter ces jointures, non construites à ce jour.
 
 - **Recherche globale transverse** (un champ, toutes classes/
-  meta-classes confondues) — route backend `GET /api/search?q=...
+  modules confondus) — route backend `GET /api/search?q=...
   &fuzzy=...&history=...` (action 21), **toujours disponible côté API**
   mais **plus exposée en IHM** : sa page dédiée (`frontend/src/pages/
   RecherchePage.tsx`) a été supprimée par `plan-mark6.md` action 9,
   remplacée par un champ Recherche simple dans Navigation (filtre
-  substring client-side, limité à la classe/meta-classe déjà
-  sélectionnée dans l'arbre — plus de recherche transverse toutes
+  substring client-side, limité à la classe/module déjà
+  sélectionnés dans l'arbre — plus de recherche transverse toutes
   classes confondues sans présélection, capacité perdue assumée).
   Comportement de la route (inchangé, simplement plus consommée par le
   frontend) : attributs actifs seulement par défaut (`history=false`),

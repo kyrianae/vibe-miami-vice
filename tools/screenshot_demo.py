@@ -11,7 +11,7 @@ frontend/src/api.ts:AUTH_TOKEN_STORAGE_KEY). Il faut donc : naviguer une
 première fois sur l'origine (pour que `localStorage.setItem` s'applique à
 la bonne origine), poser le token, recharger pour démarrer authentifié,
 puis simuler les clics de navigation (onglet Configuration/Navigation,
-sélection de la meta-classe/classe dans la Sidebar) avant de capturer.
+sélection du module/classe dans la Sidebar) avant de capturer.
 
 Prérequis :
   - Chrome headless lancé séparément avec le CDP exposé en HTTP, ex. :
@@ -27,15 +27,15 @@ Prérequis :
 Usage :
   python3 tools/screenshot_demo.py \\
     --token-file /chemin/vers/token.txt \\
-    --page configuration --meta-class demo_vin \\
+    --page configuration --module demo_vin \\
     --out doc/demo-vin/configuration.png
 
   python3 tools/screenshot_demo.py \\
     --token-file /chemin/vers/token.txt \\
-    --page navigation --meta-class demo_vin --class bouteille \\
+    --page navigation --module demo_vin --class bouteille \\
     --out doc/demo-vin/navigation.png
 
-  # --layer (sans --meta-class) : narrow par le filtre Layers de la Sidebar
+  # --layer (sans --module) : narrow par le filtre Layers de la Sidebar
   # (chips sur Configuration/Navigation, combo multi-select sur Diagramme).
   # Attention : purement additif (comportement IHM existant, non modifié
   # ici) - une classe SANS layer reste toujours visible quel que soit le
@@ -50,9 +50,9 @@ Usage :
   # --only-classes (page diagramme uniquement) : clique "Rien" (masque
   # toutes les classes) puis ré-active uniquement les chips listées -
   # utile quand les classes d'une même démo sont réparties sur plusieurs
-  # meta-classes (ex. demo_kafka + cmdb, correctif post-revue action 3b,
-  # plan-mark4.md) et qu'un simple --meta-class exclurait à tort les
-  # classes situées dans l'autre meta-classe (filtre selectedMetaClass dur,
+  # modules (ex. demo_kafka + cmdb, correctif post-revue action 3b,
+  # plan-mark4.md) et qu'un simple --module exclurait à tort les
+  # classes situées dans l'autre module (filtre selectedModule dur,
   # contrairement à --layer qui est additif, cf. ci-dessus).
   python3 tools/screenshot_demo.py \\
     --token-file /chemin/vers/token.txt \\
@@ -70,7 +70,7 @@ Usage :
   # combiner avec --class dans tous les cas, comme en 3a/3b).
   python3 tools/screenshot_demo.py \\
     --token-file /chemin/vers/token.txt \\
-    --page navigation --meta-class organisation --class poste --expand-class poste \\
+    --page navigation --module organisation --class poste --expand-class poste \\
     --out doc/demo-organigramme/navigation.png
 """
 import argparse
@@ -152,23 +152,23 @@ def main():
     p.add_argument("--frontend-url", default="http://localhost:3000")
     p.add_argument("--token-file", required=True, help="Fichier texte contenant un access_token Keycloak brut")
     p.add_argument("--page", choices=["configuration", "navigation", "diagramme"], required=True)
-    p.add_argument("--meta-class", default=None, help="meta_class à sélectionner dans la Sidebar (badge-meta). Omis si --layer est utilisé à la place.")
+    p.add_argument("--module", default=None, help="module à sélectionner dans la Sidebar (badge-module). Omis si --layer est utilisé à la place.")
     p.add_argument("--class", dest="cls", default=None,
                    help="Nom de classe à sélectionner en plus (page navigation uniquement, narrow la liste)")
     p.add_argument("--layer", default=None,
-                   help="Layer à sélectionner dans le filtre Layers de la Sidebar (alternative à --meta-class quand les classes d'une démo sont réparties sur plusieurs meta-classes)")
+                   help="Layer à sélectionner dans le filtre Layers de la Sidebar (alternative à --module quand les classes d'une démo sont réparties sur plusieurs modules)")
     p.add_argument("--attr", default=None,
                    help="Page configuration uniquement : nom d'attribut sur lequel scroller en complément de --class (classe trop riche pour tenir dans le viewport, l'attribut visé n'est pas forcément dans les premières lignes)")
     p.add_argument("--only-classes", default=None,
-                   help="Page diagramme uniquement : liste de classes séparées par des virgules à montrer exclusivement (clique 'Rien' puis ré-active ces chips), alternative à --meta-class quand les classes d'une démo sont réparties sur plusieurs meta-classes")
+                   help="Page diagramme uniquement : liste de classes séparées par des virgules à montrer exclusivement (clique 'Rien' puis ré-active ces chips), alternative à --module quand les classes d'une démo sont réparties sur plusieurs modules")
     p.add_argument("--expand-class", default=None,
                    help="Page navigation uniquement : force l'expansion du groupe de cette classe (clic idempotent sur l'en-tête si le chevron affiche encore ▼) - tous les groupes sont repliés par défaut dans NavigationPage.tsx, c'est l'usage normal pour rendre visible le contenu d'un groupe avant capture")
     p.add_argument("--out", required=True, help="Chemin du PNG de sortie")
     p.add_argument("--width", type=int, default=1280)
     p.add_argument("--height", type=int, default=900)
     args = p.parse_args()
-    if not args.meta_class and not args.layer and not args.only_classes:
-        p.error("--meta-class, --layer ou --only-classes requis")
+    if not args.module and not args.layer and not args.only_classes:
+        p.error("--module, --layer ou --only-classes requis")
 
     with open(args.token_file) as f:
         token = f.read().strip()
@@ -210,17 +210,17 @@ def main():
         raise RuntimeError(result)
     time.sleep(1.0)
 
-    if args.meta_class:
+    if args.module:
         result = evaluate(cdp, f"""
         (function() {{
-          const badges = [...document.querySelectorAll('.sidebar .badge-meta')];
-          const b = badges.find(x => x.textContent.trim() === {json.dumps(args.meta_class)});
-          if (!b) return 'NOT_FOUND meta, available=' + badges.map(x=>x.textContent).join(',');
+          const badges = [...document.querySelectorAll('.sidebar .badge-module')];
+          const b = badges.find(x => x.textContent.trim() === {json.dumps(args.module)});
+          if (!b) return 'NOT_FOUND module, available=' + badges.map(x=>x.textContent).join(',');
           b.parentElement.click();
-          return 'clicked meta ' + {json.dumps(args.meta_class)};
+          return 'clicked module ' + {json.dumps(args.module)};
         }})()
         """)
-        print("click meta:", result)
+        print("click module:", result)
         if isinstance(result, str) and result.startswith("NOT_FOUND"):
             raise RuntimeError(result)
         time.sleep(1.2)
@@ -254,7 +254,7 @@ def main():
         time.sleep(1.2)
 
     if args.page == "configuration":
-        # ConfigurationPage auto-expand la/les classe(s) de la meta-classe
+        # ConfigurationPage auto-expand la/les classe(s) du module
         # sélectionnée (setExpandedClasses) : NE PAS cliquer sur l'en-tête
         # de la carte, ça la REPLIERAIT (comportement toggle observé).
         # Quand plusieurs classes sont chargées (ex. demo_vin = cepage +
@@ -291,7 +291,7 @@ def main():
                 time.sleep(0.8)
     elif args.cls:
         # Page navigation : pas besoin de narrower via la Sidebar (son arbre
-        # meta_class est replié par défaut, le badge-class n'y est donc pas
+        # module est replié par défaut, le badge-class n'y est donc pas
         # rendu) - un simple scroll jusqu'au groupe de la classe visée dans
         # la liste déjà affichée (non narrowée) suffit et est plus robuste.
         result = evaluate(cdp, f"""

@@ -16,7 +16,7 @@
 # 9. Récapitulatif des anomalies constatées (par gravité)
 
 1. **Bloquant** — `backend/app.py` ne compile pas (`IndentationError` ligne
-   97, dans `get_classes_by_meta_class`) : l'application Flask ne démarre
+   97, dans `get_classes_by_module`) : l'application Flask ne démarre
    pas du tout dans l'état actuel du dépôt.
 2. **Bloquant fonctionnel** (une fois le point 1 corrigé) —
    `GET /api/read/object/<id>` ne retourne jamais les attributs d'un objet
@@ -25,7 +25,7 @@
    base et 404 pour tout objet absent.
 3. **Fonctionnel** — `displayname` n'est jamais renvoyé par les 3 endpoints
    de lecture de classes (`/api/read/class`, `/api/read/class/<id>`,
-   `/api/read/<meta_class>`), rendant inopérant le gabarit d'affichage
+   `/api/read/<module>`), rendant inopérant le gabarit d'affichage
    pourtant bien stocké en base et bien restitué à l'écriture.
 4. **Fonctionnel** — l'édition inline (cellule scalaire ou jointure 1-1)
    de la page Navigation n'effectue aucune écriture réelle
@@ -37,10 +37,10 @@
    (`model/schema.json`) n'est appliquée nulle part (ni à l'écriture des
    définitions, ni au chargement `/api/init`) ; aucune validation de
    `constraint`/`sql_constraint` n'est appliquée à l'écriture des objets ;
-   aucune vérification que la `meta_class`/`class` d'un objet écrit via
+   aucune vérification que la `module`/`class` d'un objet écrit via
    `POST /api/write/object` corresponde à une définition existante.
 6. **Absence de fonctionnalité** — aucune route de suppression (objet,
-   classe ou meta-classe) n'existe, bien que le schéma SQL soit prévu pour
+   classe ou module) n'existe, bien que le schéma SQL soit prévu pour
    (`ON DELETE CASCADE`).
 7. **Absence de sécurité** — aucune authentification/autorisation sur
    l'API ; le toggle lecture seule du frontend est un simple artifice

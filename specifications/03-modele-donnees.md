@@ -6,9 +6,9 @@
 
 | Concept | Rôle | Porté par |
 |---|---|---|
-| **Meta-classe** | Regroupement logique de classes (ex. `personne`, `element_avec_ip`) | table `definition` (une ligne par meta-classe) |
-| **Classe** | Type d'objet concret (ex. `personne_physique`, `vlan`) avec sa liste d'attributs | élément du tableau `classes` dans `definition.data` (JSONB) |
-| **Attribut (définition)** | Nom + domaine + type (+ contraintes) déclaré sur une classe | élément du tableau `attributes` d'une classe, dans `definition.data` |
+| **Module** | Regroupement logique de classes (ex. `personne`, `element_avec_ip`) | table `module` (une ligne par module) |
+| **Classe** | Type d'objet concret (ex. `personne_physique`, `vlan`) avec sa liste d'attributs | élément du tableau `classes` dans `module.data` (JSONB) |
+| **Attribut (définition)** | Nom + domaine + type (+ contraintes) déclaré sur une classe | élément du tableau `attributes` d'une classe, dans `module.data` |
 | **Objet** | Instance d'une classe | ligne de la table `object` |
 | **Attribut (instance)** | Attribut effectivement posé sur un objet donné | ligne de la table `attribute` |
 | **Valeur** | Valeur(s) typée(s) d'un attribut d'instance ; une liste de valeurs permet de modéliser des jointures 1-N | ligne(s) de la table `attribute_value` |
@@ -27,7 +27,7 @@ Structure attendue (draft-07) :
 
 ```jsonc
 {
-  "meta_class": "string",       // requis
+  "module": "string",       // requis
   "classes": [                  // requis
     {
       "class": "string",        // requis
@@ -55,11 +55,11 @@ Trois ajouts à `model/schema.json`, livrés par `plan-mark3.md` actions 3-5
 (absents de la structure §3.2 ci-dessus, qui documente l'état pré-Mark 3) :
 
 - **Champ top-level `"version"`** (entier, `minimum: 1`, optionnel) sur un
-  document modèle, à côté de `meta_class`/`depends_on`/`classes`. Absent =
+  document modèle, à côté de `module`/`depends_on`/`classes`. Absent =
   version 1 par défaut. Purement informatif pour l'instant — aucune
   logique de migration ne le consomme encore (action 5, préparation
   future) ; propagé tel quel par `backend/routes/routes_init.py` (`/api/init`) et
-  `backend/routes/routes_write.py` (`write_metaclass`), voir §4.4/§4.5 de
+  `backend/routes/routes_write.py` (`write_module`), voir §4.4/§4.5 de
   [04-api-backend.md](04-api-backend.md).
 - **`attributes[].type`** étendu à `"file"`, `"image"`, `"csv"` (aux côtés
   de `string|integer|float|joint-1-1|joint-1-n`) — ces trois types
@@ -89,7 +89,7 @@ Trois ajouts à `model/schema.json`, livrés par `plan-mark3.md` actions 3-5
   plutôt que d'uploader de nouveaux octets (voir §4.6 de
   [04-api-backend.md](04-api-backend.md)).
 
-## 3.2ter Extensions Mark 3 (suite) : types `select`/`secret`/`datasource`, champ `layers`, meta-classes `datasource`/`dashboard` (ajout 2026-11-23, actions 7-9/14)
+## 3.2ter Extensions Mark 3 (suite) : types `select`/`secret`/`datasource`, champ `layers`, modules `datasource`/`dashboard` (ajout 2026-11-23, actions 7-9/14)
 
 Quatre ajouts supplémentaires à `model/schema.json` (`attributes[].type` et
 une classe), livrés par `plan-mark3.md` actions 7-9 et 14, postérieurs à
@@ -117,7 +117,7 @@ une classe), livrés par `plan-mark3.md` actions 7-9 et 14, postérieurs à
   complet (masquage en lecture, route reveal, garde-fou d'écriture par
   URL) : §4.7 de [04-api-backend.md](04-api-backend.md).
 - **`attributes[].type` étendu à `"datasource"`** (action 9) — pointeur
-  vers un objet d'une meta-classe `datasource_*` dédiée (ex.
+  vers un objet d'un module `datasource_*` dédié (ex.
   `datasource_prometheus`), réutilisant le modèle objet dynamique
   existant plutôt qu'un blob JSON opaque. Le champ `"classes"` — déjà
   requis pour `joint-1-1`/`joint-1-n` — est **réutilisé tel quel** pour
@@ -141,14 +141,14 @@ une classe), livrés par `plan-mark3.md` actions 7-9 et 14, postérieurs à
   [04-api-backend.md](04-api-backend.md).
 - **Champ `"layers"`** (array de string, optionnel) sur une classe (action
   14) — même emplacement/pattern que `"tenants"` : tag texte libre,
-  **pas** une nouvelle meta-classe dédiée. Absent/vide = classe toujours
+  **pas** un nouveau module dédié. Absent/vide = classe toujours
   visible quel que soit le filtre actif. Purement un filtre d'affichage
   100% frontend (localStorage, §6.9 de [05-frontend.md](05-frontend.md)),
   **pas** un mécanisme RBAC comme `tenants`.
 
-Deux nouveaux fichiers de modèle (meta-classes applicatives, pas des
+Deux nouveaux fichiers de modèle (modules applicatifs, pas des
 extensions de `schema.json`) :
-- **`model/datasource.json`** (action 9) — meta-classe `datasource`, deux
+- **`model/datasource.json`** (action 9) — module `datasource`, deux
   classes : `datasource_prometheus` (`url` string) et `query` (`name`,
   `expression` string + `datasource` en `joint-1-1` vers
   `datasource_prometheus`) — une datasource (connexion) et une requête
@@ -156,16 +156,16 @@ extensions de `schema.json`) :
   Aucun champ credential/secret sur `datasource_prometheus` à ce jour (le
   jour où ce besoin apparaît, il devra utiliser le type `secret`
   ci-dessus, jamais un champ texte en clair).
-- **`model/dashboard.json`** (action 10a/10d) — meta-classe `dashboard`,
+- **`model/dashboard.json`** (action 10a/10d) — module `dashboard`,
   deux classes : `dashboard` (`name` string) et `tab` (`name` string,
-  `dashboard` en `joint-1-1` vers `dashboard`, `target_meta_class`/
-  `target_class` string libres désignant la meta-classe/classe précise à
-  afficher dans l'onglet — deux champs séparés, pas un seul, car une
-  meta-classe peut porter plusieurs classes — et `filter_attribute`/
+  `dashboard` en `joint-1-1` vers `dashboard`, `target_module`/
+  `target_class` string libres désignant le module/classe précis à
+  afficher dans l'onglet — deux champs séparés, pas un seul, car un
+  module peut porter plusieurs classes — et `filter_attribute`/
   `filter_value` string optionnels, action 10d, filtre d'égalité stricte
   sur les objets candidats). Aucune table applicative dédiée : stockage
   entièrement porté par le modèle dynamique existant (`object`/
-  `attribute`/`attribute_value`), comme toute autre meta-classe. Détail
+  `attribute`/`attribute_value`), comme tout autre module. Détail
   complet (rendu, CRUD, filtre) : §6.10 de
   [05-frontend.md](05-frontend.md).
 
@@ -402,8 +402,8 @@ chaque binding a son propre cycle de vie CRUD (`GET`/`POST`/`PUT`/`DELETE
 /api/ingestion/bindings`, détail complet §4.12 de
 [04-api-backend.md](04-api-backend.md)).
 
-- `id` SERIAL PK, `name` TEXT NOT NULL, `target_meta_class` TEXT NOT NULL,
-  `target_class` TEXT NOT NULL (meta-classe/classe cible de l'objet créé à
+- `id` SERIAL PK, `name` TEXT NOT NULL, `target_module` TEXT NOT NULL,
+  `target_class` TEXT NOT NULL (module/classe cible de l'objet créé à
   chaque ligne de CSV importée), `mapping` JSONB NOT NULL, `created_at`
   TIMESTAMPTZ NOT NULL DEFAULT now().
 - `mapping` : liste d'objets `{"source_field": str, "target_attribute": str}`
@@ -419,10 +419,10 @@ chaque binding a son propre cycle de vie CRUD (`GET`/`POST`/`PUT`/`DELETE
   type impossible...) est capturée et reportée, le reste de l'import
   continue — jamais d'abandon du lot entier pour une ligne fautive (même
   esprit que `Promise.allSettled`, déjà en place dans `DashboardPage.tsx`).
-- Aucune contrainte FK vers `definition`/`object` : `target_meta_class`/
+- Aucune contrainte FK vers `module`/`object` : `target_module`/
   `target_class` ne sont jamais vérifiées à la sauvegarde du binding, la
   cohérence au modèle n'est vérifiée qu'à l'exécution (même philosophie que
-  `definition.data`, non contraint par FK non plus, §3.4).
+  `module.data`, non contraint par FK non plus, §3.4).
 
 ## 3.2decies Extensions Mark 5 : champ `card_visible_domains` — domaines visibles dans les cartes (ajout 2026-12-03, action 2)
 
@@ -492,7 +492,7 @@ coexistent librement sur un même attribut.
   pointeur interne par ce chemin (un pointeur interne ne prouve une
   écriture réelle que s'il vient de `routes_files.py`).
 - **Portée** : attribut de classe comme n'importe quel autre (défini une
-  fois dans `model/<meta_class>.json`, valeurs par objet) — pas de liste
+  fois dans `model/<module>.json`, valeurs par objet) — pas de liste
   partagée hors objet.
 - **Affichage (`frontend/src/pages/NavigationPage.tsx`)** : galerie dans la
   modale fiche objet (création/édition), hors attribut `logo`, quelle que
@@ -511,7 +511,7 @@ coexistent librement sur un même attribut.
 
 ## 3.3 Fichiers de modèle fournis
 
-**`model/organisation.json`** — meta-classe `organisation` (action 17,
+**`model/organisation.json`** — module `organisation` (action 17,
 remplace les anciens `model/organigramme.json`/`model/personnes.json`,
 supprimés) :
 - `personne_physique` : attributs `nom`, `prenom` (domaine `details`, string). `displayname`: `"{{prenom}} {{nom}}"`.
@@ -520,7 +520,7 @@ supprimés) :
 - `service_organisation`, `poste` : organigramme (hiérarchie service/poste, repris à l'identique de l'ancien `organigramme.json`).
 - `societe` (+`holding` auto-référence), `departement`, `contact` (`type` tel/mail, `cible` multi-classe) : nouvelles classes action 17.
 
-**`model/reseau.json`** — meta-classe `element_avec_ip` :
+**`model/reseau.json`** — module `element_avec_ip` :
 - `addresse_ip` : `adresse_ip` (string, `constraint` = regex IPv4, `sql_constraint: "UNIQUE VALUE"` — non appliquée par le code, voir §8), `vlan` (`joint-1-1` → `vlan`, action 17).
 - `vlan` : `nom` (string), `definition` (string, regex CIDR), `membres` (`joint-1-n` → `addresse_ip`).
 - `zone_reseau` (`nom`, `niveau_securite`, layers `infra`/`reseau`/`securite`),
@@ -532,7 +532,7 @@ supprimés) :
   `vlan` **est** le subnet dans ce modèle (point vérifié explicitement en
   conception, pour éviter un doublon).
 
-**`model/itil_cmdb.json`** — meta-classe `cmdb` (extension action 17 des
+**`model/itil_cmdb.json`** — module `cmdb` (extension action 17 des
 classes `datacenter`/`serveur`/`application`/`service_metier`/
 `fournisseur`/`contrat_support` déjà fournies avant cette action) :
 - `datacenter` : `nom`, `localisation` (string, `autosuggest`). Layers
@@ -609,7 +609,7 @@ classes `datacenter`/`serveur`/`application`/`service_metier`/
 - `service_metier`, `fournisseur`, `contrat_support` : classes
   préexistantes, inchangées par l'action 17.
 
-**`model/cluster.json`** 🆕 (action 17) — meta-classe `cluster` :
+**`model/cluster.json`** 🆕 (action 17) — module `cluster` :
 - `kube` : `nom`, `version`, `namespace_defaut`. Layers `infra`.
 - `hyperviseur` : `nom`, `type` (string libre, ex. vmware/proxmox),
   `capacite_cpu`/`capacite_ram` (integer). Layers `infra`.
@@ -621,7 +621,7 @@ classes `datacenter`/`serveur`/`application`/`service_metier`/
   des VMs à un hyperviseur et des déploiements à un cluster Kubernetes
   sans confondre les deux modèles de rattachement.
 
-**`model/localisation.json`** 🆕 (action 17) — meta-classe `localisation` :
+**`model/localisation.json`** 🆕 (action 17) — module `localisation` :
 - `batiment` : adresse structurée en 7 champs string (`numero`,
   `type_voie`, `nom_voie`, `pays`, `code_postal`, `ville`,
   `suffixe_ville`) plutôt qu'un champ libre unique.
@@ -629,14 +629,14 @@ classes `datacenter`/`serveur`/`application`/`service_metier`/
 - `salle` : `nom`, `etage` (joint-1-1).
 - Layers `infra` pour les trois classes.
 
-**`model/besoin.json`** 🆕 (action 17) — meta-classe `besoin`, une seule
+**`model/besoin.json`** 🆕 (action 17) — module `besoin`, une seule
 classe `besoin` : `nom`, `description`, `emerge_par`/`couvert_par`
 (domaine `requirement`, joint-1-n, ciblant exactement `["serveur",
 "application", "cluster_applicatif", "kube", "hyperviseur", "materiel",
 "interface", "module"]` — les CI techniques, pas la totalité des classes
 du modèle). Layers `fonctionnel`/`metier`.
 
-**Retouches action 17 sur des meta-classes existantes** :
+**Retouches action 17 sur des modules existants** :
 - `model/ticketing.json` (`ticket.ci_concerne.classes`) étendu à
   `["serveur", "application", "service_metier", "baie_serveur", "os",
   "module", "container", "namespace_kubernetes", "interface",
@@ -650,19 +650,19 @@ du modèle). Layers `fonctionnel`/`metier`.
 
 Dette assumée, non traitée par l'action 17 : `POST /api/init`
 (`backend/routes/routes_init.py`) ne supprime jamais une ligne
-`definition` dont le fichier modèle source a disparu — une base déjà
+`module` dont le fichier modèle source a disparu — une base déjà
 initialisée avec les anciens `organigramme.json`/`personnes.json` et
 réinitialisée avec `organisation.json` sans ménage manuel garde en base
-les anciennes lignes `meta_class = 'organigramme'`/`'personne'` en
+les anciennes lignes `module.name = 'organigramme'`/`'personne'` en
 doublon des classes désormais dans `organisation` (observé sur la DB dev
 de ce projet, résolu par un nettoyage SQL manuel ponctuel, pas par un
 mécanisme générique — aucune route de suppression/renommage de
-meta-classe n'existe pour ce cas).
+module n'existe pour ce cas).
 
 ## 3.4 Tables PostgreSQL (`sql/init.sql`)
 
 ```sql
-object(id SERIAL PK, meta_class TEXT NOT NULL, class TEXT NOT NULL)
+object(id SERIAL PK, module TEXT NOT NULL, class TEXT NOT NULL)
 
 attribute(id SERIAL PK, object_id INT NOT NULL REFERENCES object(id) ON DELETE CASCADE,
           domain TEXT NOT NULL, name TEXT NOT NULL)
@@ -672,12 +672,12 @@ attribute_value(id SERIAL PK, attribute_id INT NOT NULL REFERENCES attribute(id)
                  joint_id INT REFERENCES object(id) ON DELETE SET NULL,
                  CHECK (exactement une des 4 colonnes de valeur est non-NULL))
 
-definition(id SERIAL PK, meta_class TEXT NOT NULL UNIQUE, data JSONB NOT NULL)
+module(id SERIAL PK, name TEXT NOT NULL UNIQUE, data JSONB NOT NULL)
 
-class(id SERIAL PK, definition_id INT NOT NULL REFERENCES definition(id),
-      name TEXT NOT NULL, UNIQUE(definition_id, name))
+class(id SERIAL PK, module_id INT NOT NULL REFERENCES module(id),
+      name TEXT NOT NULL, UNIQUE(module_id, name))
 
-ingestion_binding(id SERIAL PK, name TEXT NOT NULL, target_meta_class TEXT NOT NULL,
+ingestion_binding(id SERIAL PK, name TEXT NOT NULL, target_module TEXT NOT NULL,
                    target_class TEXT NOT NULL, mapping JSONB NOT NULL,
                    created_at TIMESTAMPTZ NOT NULL DEFAULT now())
 ```
@@ -701,19 +701,19 @@ Points clés :
   now()` (suppression logique) et ferme (`valid_to = now()`) les
   `attribute_value` associées, donc le `ON DELETE CASCADE` ci-dessus n'est
   jamais déclenché par ce chemin applicatif. Pas de route de suppression
-  pour les classes/meta-classes (`definition`) à ce jour.
-- `definition.data` stocke **le JSON de définition tel quel**
-  (`{"meta_class": ..., "classes": [...]}`), c'est la seule table qui
+  pour les classes/modules (`module`) à ce jour.
+- `module.data` stocke **le JSON de définition tel quel**
+  (`{"module": ..., "classes": [...]}`), c'est la seule table qui
   porte le schéma ; `object`/`attribute`/`attribute_value` ne référencent
-  jamais `definition` par clé étrangère — la cohérence entre schéma déclaré
+  jamais `module` par clé étrangère — la cohérence entre schéma déclaré
   et objets stockés n'est pas imposée par la base.
 - `class` (plan-mark11.md action 8, ajout 2026-12-09) : table d'IDENTITÉ
-  pure, un **id stable par classe**, indépendant de `definition.data`
+  pure, un **id stable par classe**, indépendant de `module.data`
   — elle ne duplique PAS le contenu de la classe (attributs, layers, icon,
-  etc. restent exclusivement dans `definition.data`). Synchronisée à
+  etc. restent exclusivement dans `module.data`). Synchronisée à
   chaque (re)chargement d'un `model/*.json` par `POST /api/init` (seul
-  point d'écriture) : `INSERT INTO class (definition_id, name) VALUES (%s,
-  %s) ON CONFLICT (definition_id, name) DO NOTHING` pour chaque classe du
+  point d'écriture) : `INSERT INTO class (module_id, name) VALUES (%s,
+  %s) ON CONFLICT (module_id, name) DO NOTHING` pour chaque classe du
   fichier rechargé — jamais de `DO UPDATE` (`name` fait partie de la clé,
   renommer une classe dans le JSON crée une **nouvelle** ligne `class`,
   id différent). Une classe présente en base mais absente du fichier
@@ -721,13 +721,13 @@ Points clés :
   physiquement — ligne orpheline conservée, cohérent avec l'historisation
   déjà pratiquée pour `attribute_value` (jamais de suppression physique).
   Exposée en lecture sous le nom `class_db_id` par `GET /api/read/class`
-  et `GET /api/read/<meta_class>` (`backend/routes/routes_read.py`) —
+  et `GET /api/read/<module>` (`backend/routes/routes_read.py`) —
   distinct du champ `"id"` (index global 1-based parmi toutes les
   classes) déjà exposé par `GET /api/read/class/<int:class_id>`, un
   concept préexistant et différent.
   Limite connue : la synchronisation de `class` ne se déclenche QUE lors
-  du passage par `POST /api/init`. `write_class`/`write_metaclass`
-  (`backend/routes/routes_write.py`) écrivent aussi `definition`
+  du passage par `POST /api/init`. `write_class`/`write_module`
+  (`backend/routes/routes_write.py`) écrivent aussi `module`
   directement (`UPDATE`) sans jamais upserter `class` — pas un bug,
   actuellement sans impact réel car aucun appelant frontend n'utilise ces
   deux routes aujourd'hui (`apiWriteClass` n'a aucun call site dans

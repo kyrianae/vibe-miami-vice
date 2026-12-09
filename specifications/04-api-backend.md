@@ -26,72 +26,72 @@ par défaut.
 
 ## 4.1 Lecture des définitions
 
-**`GET /api/read/meta_class`**
-Liste toutes les meta-classes.
-Réponse `200` : `[{"id": int, "meta_class": str}, ...]` (triées par nom).
+**`GET /api/read/module`**
+Liste tous les modules.
+Réponse `200` : `[{"id": int, "module": str}, ...]` (triées par nom).
 
 **`GET /api/read/class`**
-Liste toutes les classes de toutes les meta-classes (à plat).
-Réponse `200` : `[{"meta_class": str, "class": str, "class_db_id": int|None,
+Liste toutes les classes de tous les modules (à plat).
+Réponse `200` : `[{"module": str, "class": str, "class_db_id": int|None,
 "displayname": str|None, "tenants": ..., "layers": ..., "icon": ...,
 "attributes": [...]}, ...]`.
-Le champ `displayname` défini dans `definition.data` **est bien renvoyé**
+Le champ `displayname` défini dans `module.data` **est bien renvoyé**
 par cet endpoint (`cls.get("displayname")` recopié dans l'objet JSON de
 sortie, `backend/routes/routes_read.py:39`), et le frontend (`ClassInfo`,
 `types.ts`) le lit effectivement ici pour résoudre l'affichage des objets
 (voir §6.7).
 `class_db_id` (plan-mark11.md action 8, ajout 2026-12-09) : id stable de la
-table `class` (`definition_id`, `name`), résolu par une requête groupée sur
-toutes les `definition_id` en jeu (évite le N+1). `None` si la classe n'a
+table `class` (`module_id`, `name`), résolu par une requête groupée sur
+tous les `module_id` en jeu (évite le N+1). `None` si la classe n'a
 jamais été synchronisée par `POST /api/init`. **Distinct** du champ `"id"`
 (index global 1-based) renvoyé par `GET /api/read/class/<int:class_id>`
 ci-dessous — deux concepts différents, ne pas confondre.
 
 **`GET /api/read/class/<int:class_id>`**
 Récupère une classe par un **index global** 1-based calculé en parcourant
-toutes les classes de toutes les meta-classes (ordre : meta-classes triées
+toutes les classes de tous les modules (ordre : modules triés
 par nom, puis ordre d'apparition dans le tableau `classes` de chaque
 définition) — ce n'est pas un identifiant stable en base, il change si une
 classe est ajoutée/supprimée avant elle dans cet ordre.
-Réponse `200` : `{"id": int, "meta_class": str, "class": str, "displayname":
+Réponse `200` : `{"id": int, "module": str, "class": str, "displayname":
 str|None, "tenants": ..., "layers": ..., "icon": ..., "attributes": [...]}`
 (`displayname` inclus, même comportement que ci-dessus,
 `backend/routes/routes_read.py:82`).
 Réponse `404` si l'index dépasse le nombre total de classes (`"Classe non trouvée"`).
 
-**`GET /api/read/<string:meta_class>`**
-Récupère toutes les classes d'une meta-classe donnée (correspondance exacte
-et sensible à la casse sur la colonne `meta_class`).
-Réponse `200` : `{"meta_class": str, "classes": [{"class": str, "class_db_id":
+**`GET /api/read/<string:module>`**
+Récupère toutes les classes d'un module donné (correspondance exacte
+et sensible à la casse sur la colonne `module.name`).
+Réponse `200` : `{"module": str, "classes": [{"class": str, "class_db_id":
 int|None, "displayname": str|None, "tenants": ..., "layers": ..., "icon": ...,
 "attributes": [...]}, ...]}` (`displayname` inclus, `backend/routes/
 routes_read.py:111`). `class_db_id` : même id stable de la table `class` que
 `GET /api/read/class` ci-dessus (résolu par une seule requête groupée sur
-`definition_id` = celui de cette meta-classe), même sémantique `None`/
+`module_id` = celui de ce module), même sémantique `None`/
 distinction vis-à-vis du champ `"id"`-index de `/api/read/class/<id>`.
-Réponse `404` si la meta-classe n'existe pas (`"Meta-classe '<x>' non trouvée"`).
+Réponse `404` si le module n'existe pas (`"Module '<x>' non trouvé"`).
 ⚠️ **C'est dans le corps de cette fonction que se trouve l'erreur de syntaxe
 décrite en §0** — dans l'état actuel du dépôt, non seulement cette route est
 inatteignable, mais **aucune route du backend ne l'est**, le fichier entier
 étant syntaxiquement invalide.
 Note de routage (comportement normal de Flask/Werkzeug, indépendant du bug
-ci-dessus) : une meta-classe nommée littéralement `class`, `meta_class`,
-`objects` ou `object` ne pourrait jamais être atteinte via cette route
+ci-dessus) : un module nommé littéralement `class`, `module`,
+`objects` ou `object` ne pourrait jamais être atteint via cette route
 générique, car Werkzeug priorise les règles statiques (`/api/read/class`,
-`/api/read/meta_class`, `/api/read/objects`) sur la règle à segment
-variable `/api/read/<meta_class>`.
+`/api/read/module`, `/api/read/objects`) sur la règle à segment
+variable `/api/read/<module>`.
 
 ## 4.2 Lecture des objets
 
 **`GET /api/read/objects`**
 Liste tous les objets **sans leurs attributs**.
-Réponse `200` : `[{"id": int, "meta_class": str, "class": str}, ...]` (triés par `id`).
+Réponse `200` : `[{"id": int, "module": str, "class": str}, ...]` (triés par `id`).
 
 **`GET /api/read/object/<int:object_id>`**
 Censé récupérer un objet avec tous ses attributs et valeurs, sous la forme :
 ```json
 {
-  "id": 1, "meta_class": "personne", "class": "personne_physique",
+  "id": 1, "module": "personne", "class": "personne_physique",
   "attributes": [
     {"domain": "details", "name": "nom", "values": ["Doe"]},
     {"domain": "liens", "name": "employeur", "values": [{"joint_id": 4}]}
@@ -119,7 +119,7 @@ Corps attendu :
 ```json
 {
   "id": 12,                         // optionnel : présent = mise à jour, absent = création
-  "meta_class": "personne",
+  "module": "personne",
   "class": "personne_physique",
   "attributes": {
     "nom": "Doe",
@@ -130,9 +130,9 @@ Corps attendu :
 }
 ```
 Comportement :
-- `400` si `meta_class` ou `class` absents du corps.
+- `400` si `module` ou `class` absents du corps.
 - Si `id` fourni : vérifie que l'objet existe (`404` sinon), **remplace**
-  `meta_class`/`class`, puis **supprime tous les attributs et valeurs
+  `module`/`class`, puis **supprime tous les attributs et valeurs
   existants de l'objet** et les recrée intégralement à partir du corps
   (ce n'est pas un *merge* — tout attribut non repassé dans `attributes`
   disparaît).
@@ -141,8 +141,8 @@ Comportement :
   définition JSON de la classe (si trouvée) ; sinon `domain = "default"`.
   ⚠️ **Aucune validation** n'est faite contre le schéma déclaré : on peut
   écrire un attribut dont le nom n'existe pas dans la classe, ou créer un
-  objet avec une `meta_class`/`class` qui n'a jamais été définie dans
-  `definition` — l'objet est créé quand même (typage/contraintes
+  objet avec un `module`/`class` qui n'a jamais été défini dans
+  `module` — l'objet est créé quand même (typage/contraintes
   `constraint`/`sql_constraint` jamais vérifiés).
 - Typage de la valeur stockée (fonction `_insert_value`) : dict avec clé
   `joint_id` → colonne `joint_id` ; `int` Python → `value_integer` ;
@@ -167,7 +167,7 @@ d'objet, directement via l'URL (pas de corps JSON).
 - `404` si l'objet `object_id` n'existe pas (`"Objet non trouvé"`).
 - `400` si la classe réelle de l'objet ≠ `cls` (`"L'objet <id> n'est pas de classe '<cls>'"`).
 - Si l'attribut `attribute` n'existe pas encore sur l'objet, il est créé
-  (domain recherché dans la définition de la meta-classe de l'objet, sinon
+  (domain recherché dans la définition du module de l'objet, sinon
   `"default"`) ; s'il existe déjà, **toutes ses valeurs existantes sont
   supprimées** puis remplacées par la nouvelle valeur unique.
 - `value` est toujours une chaîne (segment d'URL) : le code tente
@@ -185,50 +185,50 @@ d'objet, directement via l'URL (pas de corps JSON).
 ## 4.4 Écriture des définitions de schéma
 
 **`POST /api/write/class`**
-Corps : `{"meta_class": str, "class": {"class": str, "attributes": [...]}}`.
-- `400` si `meta_class` ou `class` absents, ou si `class` n'a pas lui-même
+Corps : `{"module": str, "class": {"class": str, "attributes": [...]}}`.
+- `400` si `module` ou `class` absents, ou si `class` n'a pas lui-même
   les clés `class`/`attributes`.
-- `404` si la meta-classe `meta_class` n'existe pas encore dans `definition`
-  (message : « ...Créez-la d'abord avec /api/write/metaclass »).
-- `409` si le nom de la classe existe déjà dans une **autre** meta-classe
-  que `meta_class` (`_check_class_name_unique`, plan-mark3.md action 22,
+- `404` si le module `module` n'existe pas encore dans `module`
+  (message : « ...Créez-le d'abord avec /api/write/module »).
+- `409` si le nom de la classe existe déjà dans un **autre** module
+  que `module` (`_check_class_name_unique`, plan-mark3.md action 22,
   §10.19) — vérifié avant le contrôle d'unicité d'attribut ci-dessous ;
-  une classe du même nom déjà présente dans CETTE même meta-classe n'est
+  une classe du même nom déjà présente dans CE même module n'est
   pas un conflit (c'est le remplacement en place décrit plus bas, mise à
   jour légitime).
 - `409` si `class.attributes` contient deux déclarations du même nom
   (`_check_attribute_names_unique`, plan-mark3.md action 21bis — cause
   racine d'une incohérence de chiffrement/masquage si l'une des deux
   déclarations est de type `secret`, voir §4.7).
-- Si une classe du même nom existe déjà dans cette meta-classe, elle est
+- Si une classe du même nom existe déjà dans ce module, elle est
   **intégralement remplacée** (pas de fusion d'attributs — il faut renvoyer
   la liste complète des attributs désirés, y compris ceux déjà existants) ;
   sinon la classe est ajoutée au tableau.
 - Réponse `201` (créée) ou `200` (remplacée) : `{"status":"ok","action":"created"|"updated","class":str}`.
 
-**`POST /api/write/metaclass`**
-Corps : `{"meta_class": str, "classes": [...]}` (même format que les
+**`POST /api/write/module`**
+Corps : `{"module": str, "classes": [...]}` (même format que les
 fichiers `model/*.json`, sans la clé `$schema`).
-- `400` si `meta_class` ou `classes` absents.
+- `400` si `module` ou `classes` absents.
 - Corps accepte un champ optionnel `"version"` (entier >= 1, défaut `1` si
   absent), propagé tel quel dans `data` ; `400` si ce n'est pas un entier
   valide, notamment un float à valeur entière (ex. `2.0`) est rejeté.
 - `409` si `classes` contient deux entrées du même nom de classe DANS CE
   MÊME payload (`_check_no_duplicate_class_names_in_payload`, plan-mark3.md
   action 21bis — distinct de la vérification `_check_class_name_unique`
-  ci-dessous, qui ne compare qu'aux AUTRES meta-classes déjà en base) ; puis
+  ci-dessous, qui ne compare qu'aux AUTRES modules déjà en base) ; puis
   `409` si l'une des classes du payload contient deux attributs du même nom
   (`_check_attribute_names_unique`, même action, même contrôle que
   `POST /api/write/class` ci-dessus) ; puis `409` si le nom d'une classe du
-  payload existe déjà dans une **autre** meta-classe que `meta_class`
+  payload existe déjà dans un **autre** module que `module`
   (`_check_class_name_unique`, plan-mark3.md action 22, §10.19 — même
   contrôle que `POST /api/write/class`, appliqué ici à l'ensemble des noms
   de classes du payload à la fois, vérifié en dernier des trois).
-- Si la meta-classe existe déjà, son `data` est **entièrement remplacé**
-  (toutes les classes précédemment définies pour cette meta-classe sont
+- Si le module existe déjà, son `data` est **entièrement remplacé**
+  (toutes les classes précédemment définies pour ce module sont
   perdues si elles ne sont pas réincluses dans `classes`) ; sinon une
-  nouvelle ligne `definition` est créée.
-- Réponse `201` (créée) ou `200` (remplacée) : `{"status":"ok","action":"created"|"updated","meta_class":str}`.
+  nouvelle ligne `module` est créée.
+- Réponse `201` (créée) ou `200` (remplacée) : `{"status":"ok","action":"created"|"updated","module":str}`.
 
 ## 4.5 Initialisation depuis les fichiers modèles
 
@@ -240,20 +240,20 @@ host, monté dans le conteneur `backend` via `docker-compose.yml`
 `./model/` sur le host est donc automatiquement vu par `/api/init`, sans
 modifier le code ni la config. Pour chaque fichier `*.json` **sauf
 `schema.json`** :
-- charge le JSON ; si les clés `meta_class`/`classes` sont absentes, le
+- charge le JSON ; si les clés `module`/`classes` sont absentes, le
   fichier est **silencieusement ignoré** (pas d'erreur retournée) ;
 - validation JSON Schema appliquée (`jsonschema.validate` contre
   `model/schema.json`, voir §3.2) : fichier invalide au regard du schéma
   → **pas d'erreur HTTP**, l'entrée est ajoutée à `skipped` avec la
   raison, le chargement des autres fichiers continue ;
 - unicité des noms (action 21bis, `plan-mark3.md`, trou identifié après le
-  correctif initial sur `write_class`/`write_metaclass`) : une classe
+  correctif initial sur `write_class`/`write_module`) : une classe
   déclarée deux fois dans le **même fichier** (même `class`), ou un
   attribut déclaré deux fois au sein d'une classe du fichier (`attributes[].name`
   dupliqué, ex. une déclaration `secret` et une non-secrète) → **pas
   d'erreur HTTP**, le fichier entier est ajouté à `skipped` avec la raison
   (`class` renseigné pour le cas attribut dupliqué), **rien n'est persisté**
-  pour la meta-classe de ce fichier lors de ce passage, le chargement des
+  pour le module de ce fichier lors de ce passage, le chargement des
   autres fichiers continue. Détection faite sur le contenu du fichier
   rechargé, **avant** toute fusion avec l'existant en base (branche
   tenant-admin ci-dessous) ;
@@ -268,30 +268,30 @@ modifier le code ni la config. Pour chaque fichier `*.json` **sauf
     le reste (classes nouvelles ou dans son périmètre) est chargé
     normalement.
   - `global-admin` → pas de restriction, les classes du fichier
-    remplacent entièrement celles de la meta-classe en base (upsert
-    `INSERT ... ON CONFLICT (meta_class) DO UPDATE SET data =
+    remplacent entièrement celles du module en base (upsert
+    `INSERT ... ON CONFLICT (name) DO UPDATE SET data =
     EXCLUDED.data`).
 - Champ `"version"` (optionnel, entier, absent = `1`, action 5
   `plan-mark3.md` — préparation migrations futures, aucune logique de
   migration appliquée pour l'instant) : propagé tel quel dans `data`
   lors du chargement, visible dans la réponse via `versions` ci-dessous.
 - Réponse `200` : `{"status":"ok", "loaded": ["personne", "element_avec_ip", ...],
-  "skipped": [{"meta_class":str, "file"?:str, "class"?:str, "reason":str}, ...],
+  "skipped": [{"module":str, "file"?:str, "class"?:str, "reason":str}, ...],
   "versions": {"personne": 1, ...}}` — `loaded` reste une liste de noms
-  de meta-classes (ordre dépendant de `os.listdir`, non garanti
+  de modules (ordre dépendant de `os.listdir`, non garanti
   alphabétique) pour ne pas casser le frontend existant
   (`ConfigurationPage.tsx` fait `res.loaded.join(', ')`) ; `versions` est
-  additif, une entrée par meta-classe effectivement chargée.
+  additif, une entrée par module effectivement chargé.
 - Id stable par classe (plan-mark11.md action 8, ajout 2026-12-09) : après
-  l'upsert `definition` ci-dessus (`RETURNING id`), pour **chaque** classe
-  de `store_data["classes"]` (la liste finale déjà mergée, meta-classe
-  tenant-admin incluse) : `INSERT INTO class (definition_id, name) VALUES
-  (%s, %s) ON CONFLICT (definition_id, name) DO NOTHING` — jamais de `DO
+  l'upsert `module` ci-dessus (`RETURNING id`), pour **chaque** classe
+  de `store_data["classes"]` (la liste finale déjà mergée, module
+  tenant-admin inclus) : `INSERT INTO class (module_id, name) VALUES
+  (%s, %s) ON CONFLICT (module_id, name) DO NOTHING` — jamais de `DO
   UPDATE` (`name` fait partie de la clé, un renommage crée une nouvelle
   ligne). Une classe en base mais absente du fichier rechargé n'est jamais
   supprimée (ligne orpheline conservée). Pas de champ supplémentaire dans
   la réponse JSON de cette route ; l'id est exposé en lecture via
-  `class_db_id` sur `GET /api/read/class`/`GET /api/read/<meta_class>`
+  `class_db_id` sur `GET /api/read/class`/`GET /api/read/<module>`
   (§4.1). Voir aussi `sql/init.sql` et specifications/03-modele-donnees.md
   §3.4 pour le détail de la table `class`.
 
@@ -388,7 +388,7 @@ pointeur `ref:` intermédiaire), avec un `display_name` identifiant l'objet
 porteur (`"<classe> #<id>"`) — alimente le sélecteur frontend de
 réutilisation d'un logo existant (`NavigationPage.tsx`).
 
-**`GET /api/class_icon/<string:meta_class>/<string:cls>`** (Blueprint
+**`GET /api/class_icon/<string:module>/<string:cls>`** (Blueprint
 `routes/routes_read.py`, génération dans `backend/files/class_icon.py`) — sert le SVG de
 secours généré localement (rond coloré + initiales, hash déterministe du
 nom de classe, mis en cache disque sous
@@ -400,7 +400,7 @@ routes de lecture d'objet — car le SVG généré ne dépend que du **nom** de
 la classe, jamais d'une donnée d'objet : aucune fuite possible, cohérent
 avec les autres routes de lecture de schéma déjà non filtrées tenant
 (`GET /api/read/class`, `GET /api/read/class/<id>`,
-`GET /api/read/<meta_class>`). Protégée comme toute route `/api/*` depuis
+`GET /api/read/<module>`). Protégée comme toute route `/api/*` depuis
 plan-mark8.md action 1 (`401` sans Bearer token valide) — régression
 fonctionnelle initialement signalée (une URL brute `image://...` d'ECharts
 ne porte jamais l'en-tête `Authorization`), **résolue côté frontend** (pas
@@ -521,9 +521,9 @@ arbitraire.
   (contrairement aux autres types scalaires, où un attribut omis ferme la
   valeur active).
 - **Résolution deny-priority** (plan-mark3.md action 21bis, durcissement
-  sécurité) : `POST /api/write/class`/`POST /api/write/metaclass` rejettent
+  sécurité) : `POST /api/write/class`/`POST /api/write/module` rejettent
   désormais (`409`) un nom d'attribut déclaré deux fois dans la même classe,
-  et une classe déclarée deux fois dans le même payload `write_metaclass`
+  et une classe déclarée deux fois dans le même payload `write_module`
   (voir §4.4) — cause racine bloquée pour toute NOUVELLE écriture de schéma.
   Pour des données déjà stockées avant ce correctif (aucune migration
   rétroactive requise), tout point de code qui résout un attr_def par nom
@@ -563,7 +563,7 @@ arbitraire.
   `value_string` n'est pas une clé étrangère SQL.
 - Pas de câblage d'exécution de requête (aucune route n'interroge
   Prometheus ou une autre source réelle) : uniquement le type, la
-  référence, et la meta-classe de démo `model/datasource.json` (§3.2ter de
+  référence, et le module de démo `model/datasource.json` (§3.2ter de
   [03-modele-donnees.md](03-modele-donnees.md)).
 
 ## 4.8 Type `boolean` (ajout 2026-11-23, `plan-mark3.md` action 19)
@@ -627,15 +627,15 @@ ci-dessus : aucune route binaire dédiée.
 
 ## 4.9 Autosuggest : suggestions de valeurs apprises (ajout 2026-11-24, plan-mark3.md action 20)
 
-**`GET /api/suggest/<meta_class>/<class>/<attribute>?q=<saisie>`**
+**`GET /api/suggest/<module>/<class>/<attribute>?q=<saisie>`**
 (`suggest_attribute_values`, `backend/routes/routes_read.py`) — seule
 route dédiée à ce mécanisme, aucune écriture associée (l'attribut
 `autosuggest` transite par le JSON classique de `POST
 /api/write/object`/`PUT /api/write/attribute/...` comme n'importe quel
 autre attribut `string`, sans coercition particulière).
 
-- **Résolution de l'attribut** — la route relit `definition.data` pour le
-  triplet (meta_class, class, attribute) : `abort(404)` si la meta-classe,
+- **Résolution de l'attribut** — la route relit `module.data` pour le
+  triplet (module, class, attribute) : `abort(404)` si le module,
   la classe ou l'attribut n'est pas déclaré dans le modèle (même sémantique
   « ne pas distinguer les cas » que les autres routes de lecture ciblées du
   module, ex. `reveal_object_secret`, §4.7). `abort(400)` si l'attribut
@@ -650,7 +650,7 @@ autre attribut `string`, sans coercition particulière).
   `400`, jamais un contournement via une déclaration non-secrète trouvée en
   premier.
 - **Valeurs candidates** — `SELECT DISTINCT av.value_string` jointe
-  `attribute_value`/`attribute`/`object` sur (meta_class, class,
+  `attribute_value`/`attribute`/`object` sur (module, class,
   attribute), `av.valid_to IS NULL` (valeurs **actives seulement** —
   décision utilisateur, une faute de frappe corrigée depuis l'historique
   n'est plus suggérée) et `o.deleted_at IS NULL`. RBAC tenant via
@@ -677,8 +677,8 @@ autre attribut `string`, sans coercition particulière).
 
 **`GET /api/search?q=<texte>&fuzzy=<bool>&history=<bool>`**
 (`search_objects`, nouveau module `backend/routes/routes_search.py`,
-blueprint `search_bp` dédié) — recherche toutes classes/meta-classes
-confondues par contenu d'attribut (`attribute_value.value_string`).
+blueprint `search_bp` dédié) — recherche toutes classes/modules
+confondus par contenu d'attribut (`attribute_value.value_string`).
 
 - **Query params** — `q` (requis, 400 si absent/vide) : texte cherché,
   substring insensible casse (`ILIKE '%...%' ESCAPE '\'`, `q` échappé
@@ -700,12 +700,12 @@ confondues par contenu d'attribut (`attribute_value.value_string`).
   (`object.deleted_at IS NULL`).
 - **Exclusion stricte du type `secret` — ALLOW-LIST, pas deny-list** :
   implémentée en SQL (clause `EXISTS (SELECT 1 FROM unnest(%s::text[],
-  %s::text[], %s::text[]) AS safe(meta_class, class, name) WHERE ...)`),
+  %s::text[], %s::text[]) AS safe(module, class, name) WHERE ...)`),
   construite à partir d'un préchargement unique de tout le modèle chargé
-  (`SELECT meta_class, data FROM definition`) qui aplatit, pour CHAQUE
+  (`SELECT name, data FROM module`) qui aplatit, pour CHAQUE
   classe du modèle courant, l'ensemble des attributs dont le type n'est
   PAS `secret` (`safe_names`). Une ligne n'est incluse QUE SI son triplet
-  (meta_class, class, attribute_name) est positivement présent dans
+  (module, class, attribute_name) est positivement présent dans
   `safe_names` — tout triplet absent du modèle courant (classe supprimée
   du schéma depuis — `routes_admin.py`, `delete_class`, qui ne touche pas
   aux objets déjà créés —, ou attribut renommé/retiré d'une classe
@@ -717,7 +717,7 @@ confondues par contenu d'attribut (`attribute_value.value_string`).
   attribut `secret` dont la classe ou l'attribut avait disparu du schéma
   depuis. Accès défensif (`.get(...)`) sur chaque entrée du modèle lu
   (classe sans `class`, attribut sans `name` ignorés silencieusement) —
-  une ligne `definition.data` malformée ne doit jamais faire échouer toute
+  une ligne `module.data` malformée ne doit jamais faire échouer toute
   la requête de recherche en 500.
 - **Limite de résultats** : `LIMIT` serveur à 500 lignes brutes
   (`_SEARCH_RESULT_LIMIT`, avant dédup objets) — une ligne = un (objet,
@@ -726,7 +726,7 @@ confondues par contenu d'attribut (`attribute_value.value_string`).
 - **Facettes** (`facets.layers`/`facets.classes`/`facets.attributes`,
   compte d'OBJETS DISTINCTS par valeur de facette, pas de lignes) —
   calculées sur l'ENSEMBLE des lignes matchantes via deux requêtes
-  d'agrégation SQL séparées (`GROUP BY o.meta_class, o.class`/`GROUP BY
+  d'agrégation SQL séparées (`GROUP BY o.module, o.class`/`GROUP BY
   a.name`, `COUNT(DISTINCT o.id)`), **sans LIMIT** : `classes`/`attributes`
   directement depuis ces agrégations, `layers` dérivé en Python (somme des
   comptes de `classes` par layer statique de la classe, `classDef.layers`
@@ -742,12 +742,12 @@ confondues par contenu d'attribut (`attribute_value.value_string`).
   ```json
   {
     "results": [
-      {"id": 12, "meta_class": "cmdb", "class": "serveur",
+      {"id": 12, "module": "cmdb", "class": "serveur",
        "attribute": "nom", "value": "web-01", "is_current": true}
     ],
     "facets": {
       "layers": [{"value": "infra", "count": 3}],
-      "classes": [{"meta_class": "cmdb", "class": "serveur", "count": 5}],
+      "classes": [{"module": "cmdb", "class": "serveur", "count": 5}],
       "attributes": [{"name": "nom", "count": 5}]
     },
     "truncated": false,
@@ -772,8 +772,8 @@ confondues par contenu d'attribut (`attribute_value.value_string`).
 Deux suppressions bien distinctes coexistent dans l'API : suppression
 **logique** d'un objet (réversible le temps d'une période de grâce, suivie
 d'une purge physique différée) et suppression **physique** du schéma
-(classe ou meta-classe entière, immédiate, sans effet sur les objets déjà
-créés — aucune FK entre `object` et `definition`, §3.4 de
+(classe ou module entier, immédiate, sans effet sur les objets déjà
+créés — aucune FK entre `object` et `module`, §3.4 de
 [03-modele-donnees.md](03-modele-donnees.md)). Les quatre routes
 mutantes ci-dessous (`/api/delete/...` et `/api/purge`) exigent toutes un
 Bearer JWT valide (`401` sans token/token invalide, `backend/auth/auth.py`,
@@ -816,34 +816,34 @@ routes_write.py`) — suppression logique d'un objet.
   pas prévenu que son logo « survit » ailleurs.
 - Réponse `200` : `{"status":"ok","id":int,"deleted_at":"<iso8601>"}`.
 
-**`DELETE /api/delete/class/<string:meta_class>/<string:cls>`**
+**`DELETE /api/delete/class/<string:module>/<string:cls>`**
 (`backend/routes/routes_admin.py`) — suppression physique d'une classe du
 schéma.
 - RBAC : `403` tenant-readonly ; tenant-admin restreint à ses propres
   classes (`_check_existing_class_tenant_scope`, même garde que le
   remplacement d'une classe existante dans `write_class`, §4.4) ;
   global-admin sans restriction.
-- `404` si la meta-classe ou la classe n'existe pas.
-- Verrou `SELECT ... FOR UPDATE` sur la ligne `definition` dès la lecture,
-  maintenu jusqu'au commit — empêche un `write_metaclass` concurrent
+- `404` si le module ou la classe n'existe pas.
+- Verrou `SELECT ... FOR UPDATE` sur la ligne `module` dès la lecture,
+  maintenu jusqu'au commit — empêche un `write_module` concurrent
   d'ajouter une classe hors périmètre tenant qui échapperait à la garde
   RBAC ci-dessus.
-- Retire la classe du tableau `definition.data.classes` et persiste ; **ne
+- Retire la classe du tableau `module.data.classes` et persiste ; **ne
   touche jamais** aux objets déjà créés sous cette classe (`object`/
   `attribute`/`attribute_value` restent intacts).
 - Réponse `200` : `{"status":"ok","class":str}`.
 
-**`DELETE /api/delete/metaclass/<string:meta_class>`** (`backend/routes/
-routes_admin.py`) — suppression physique d'une meta-classe entière.
+**`DELETE /api/delete/module/<string:module>`** (`backend/routes/
+routes_admin.py`) — suppression physique d'un module entier.
 - RBAC : même garde que `delete_class` ci-dessus, appliquée à **chaque**
-  classe existante de la meta-classe (un tenant-admin ne peut pas
-  supprimer une meta-classe contenant une classe hors de son périmètre —
-  au moins aussi strict qu'un remplacement complet via `write_metaclass`).
-- `404` si la meta-classe n'existe pas.
-- `DELETE FROM definition WHERE meta_class = ...` — suppression SQL réelle
-  de la ligne `definition`, sans effet sur les objets déjà créés (même
+  classe existante du module (un tenant-admin ne peut pas
+  supprimer un module contenant une classe hors de son périmètre —
+  au moins aussi strict qu'un remplacement complet via `write_module`).
+- `404` si le module n'existe pas.
+- `DELETE FROM module WHERE name = ...` — suppression SQL réelle
+  de la ligne `module`, sans effet sur les objets déjà créés (même
   raison que `delete_class`).
-- Réponse `200` : `{"status":"ok","meta_class":str}`.
+- Réponse `200` : `{"status":"ok","module":str}`.
 
 **`POST /api/purge`** (`backend/routes/routes_admin.py`) — purge physique
 différée, réservée **strictement global-admin** : `401` sans Bearer token
@@ -941,15 +941,15 @@ rôle authentifié) : un binding n'est accessible à aucun rôle en lecture
 seule.
 
 **`GET /api/ingestion/bindings`** — liste tous les bindings, triés par
-`id`. Réponse : tableau d'objets `{id, name, target_meta_class,
+`id`. Réponse : tableau d'objets `{id, name, target_module,
 target_class, mapping, created_at}` (`created_at` en ISO 8601).
 
 **`POST /api/ingestion/bindings`** — crée un binding. Corps JSON `{name,
-target_meta_class, target_class, mapping}` ; `400` si un champ manque, si
-`name`/`target_meta_class`/`target_class` n'est pas une chaîne non vide, ou
+target_module, target_class, mapping}` ; `400` si un champ manque, si
+`name`/`target_module`/`target_class` n'est pas une chaîne non vide, ou
 si `mapping` n'est pas une liste non vide d'objets `{source_field,
 target_attribute}` (chaînes non vides) — validation de **forme** uniquement,
-`target_meta_class`/`target_class`/`target_attribute` ne sont **jamais
+`target_module`/`target_class`/`target_attribute` ne sont **jamais
 vérifiées contre le modèle réel** à la sauvegarde (seulement à l'exécution,
 voir `.../run` ci-dessous) : un binding incohérent avec le modèle courant
 reste sauvegardable sans erreur. Réponse `201` : `{"status":"ok","id": int}`.
@@ -975,8 +975,8 @@ décodable UTF-8/latin-1). `404` si le binding n'existe pas.
   `create_or_update_object(ctx, conn, body)` (`backend/routes/
   routes_write.py`) — **la même fonction Python** que celle appelée par
   `POST /api/write/object` pour la création générique d'un objet (§4.3),
-  **sans round-trip HTTP interne** : `body = {"meta_class":
-  target_meta_class, "class": target_class, "attributes": {...}}`, les
+  **sans round-trip HTTP interne** : `body = {"module":
+  target_module, "class": target_class, "attributes": {...}}`, les
   attributs étant construits en résolvant chaque entrée du `mapping` contre
   la colonne `source_field` correspondante de la ligne (colonne absente de
   la ligne, ou valeur vide : attribut simplement omis de `attributes`, pas
@@ -1293,12 +1293,12 @@ création/édition/suppression de règles, réservée global-admin.
 ## 4.15 Comptage d'objets par classe (ajout 2026-12-01, `plan-mark5.md` action 9)
 
 **`GET /api/count/objects`** (`backend/routes/routes_read.py`) — comptage
-groupé par `(meta_class, class)` des objets non supprimés, pour alimenter
+groupé par `(module, class)` des objets non supprimés, pour alimenter
 les volumétries affichées par `Sidebar.tsx` (chips de layers, arbres
-« par meta-class »/« par layer », §6.3 de
+« par module »/« par layer », §6.3 de
 [05-frontend.md](05-frontend.md)).
 
-Réponse `200` : `[{"meta_class": str, "class": str, "count": int}, ...]`
+Réponse `200` : `[{"module": str, "class": str, "count": int}, ...]`
 — une entrée par classe ayant au moins un objet non supprimé visible dans
 le périmètre de l'appelant (pas d'entrée à `count: 0` pour une classe sans
 objet visible).
@@ -1407,10 +1407,10 @@ seul worker synchrone (`backend/Dockerfile`).
   **réservée global-admin strict** (voir en tête de section) : `401` sans
   token, `403` si le token valide n'est pas global-admin. Tendance
   historique Stats objets, range query PromQL sur le gauge
-  `miami_vice_object_count{dimension="<meta_class|layer|domain>", tenant=
+  `miami_vice_object_count{dimension="<module|layer|domain>", tenant=
   "<...>"}` (émis toutes les heures par `backend/scheduler.py`, voir
   `02-architecture.md` §6ter). `dimension` requis (`400` si hors
-  `meta_class|layer|domain`), `hours` défaut 24 plafonné 720 (30 jours).
+  `module|layer|domain`), `hours` défaut 24 plafonné 720 (30 jours).
   `?tenant=` optionnel (narrowing du sélecteur de tenant de travail, §4.18)
   : absent/invalide → sélection directe du label dédié `_all_`
   (`_ALL_TENANT_LABEL`, agrégat UNION correct, un objet multi-tenant compté
@@ -1424,36 +1424,36 @@ seul worker synchrone (`backend/Dockerfile`).
 
 ## 4.17 Seed de données de démonstration (ajout 2026-12-06, `plan-mark9.md` action 1)
 
-**`POST /api/admin/seed_demo/<meta_class>`** (`backend/routes/
+**`POST /api/admin/seed_demo/<module>`** (`backend/routes/
 routes_admin.py`) — crée les objets manquants d'un jeu de données de
-démonstration à partir de `model/<meta_class>.objects.json`, fichier
-**séparé** du schéma (`model/<meta_class>.json`) : jamais une clé ajoutée
+démonstration à partir de `model/<module>.objects.json`, fichier
+**séparé** du schéma (`model/<module>.json`) : jamais une clé ajoutée
 à celui-ci (`model/schema.json` a `additionalProperties: false` à la
 racine, une clé additionnelle y casserait la validation JSON Schema de
 `/api/init`). Trois jeux fournis aujourd'hui : `model/demo_vin.objects.json`
 (classes `cepage`/`region`/`note`/`bouteille`), `model/
 demo_kafka.objects.json` (classes `vm`/`type_donnee`/`base_donnees`/
 `bus_kafka` — `reverse_proxy` volontairement omis, sa cible `cibles`
-référence la classe `application` d'un autre meta_class, `cmdb`, hors
+référence la classe `application` d'un autre module, `cmdb`, hors
 scope de cette action illustrative), et `model/demo_gemologie.objects.json`
 (ajout 2026-12-07, `plan-mark11.md` action 1, classes `famille_pierre`/
 `pierre`, tenant `DemoGemologie`).
 
 - Réservé **strictement global-admin** (même garde que `/api/purge`/
   `/api/admin/sweep_orphan_files`) : `403` sinon.
-- `meta_class` (segment d'URL) validé contre `^[A-Za-z0-9_\-]+$` avant de
+- `module` (segment d'URL) validé contre `^[A-Za-z0-9_\-]+$` avant de
   construire un chemin de fichier (`400` sinon) — jamais de traversée de
   chemin possible via `/`/`..`.
-- `404` si `model/<meta_class>.objects.json` n'existe pas (pas de jeu de
-  données de démo pour ce meta_class).
+- `404` si `model/<module>.objects.json` n'existe pas (pas de jeu de
+  données de démo pour ce module).
 - Ne déclenche **jamais** le chargement du schéma lui-même (`/api/init`
   reste un préalable manuel, onglet Modèle ou `apiInit`). Deux cas
   distingués (correctif itération 2) :
-  - le schéma du `meta_class` lui-même n'est pas chargé en base (aucune
-    ligne `definition`) → court-circuit avant tout traitement d'objet,
+  - le schéma du `module` lui-même n'est pas chargé en base (aucune
+    ligne `module`) → court-circuit avant tout traitement d'objet,
     réponse `200` avec une **unique** erreur globale dans `erreurs`
-    (`"objet": <meta_class>`), jamais une ligne par objet du fichier ;
-  - une classe **référencée** par le `meta_class` (schéma chargé, mais
+    (`"objet": <module>`), jamais une ligne par objet du fichier ;
+  - une classe **référencée** par le `module` (schéma chargé, mais
     une classe précise — ex. cible d'un joint ou classe d'un objet du
     fichier — manque) : erreur claire reportée pour CET objet précis
     dans `erreurs`, pas de court-circuit, les autres objets du fichier
@@ -1466,7 +1466,7 @@ scope de cette action illustrative), et `model/demo_gemologie.objects.json`
     `displayname` du modèle (`"{{nom}}"` → `nom`, `"{{descripteur}}"` →
     `descripteur`) — objet déjà présent (même valeur active sur cet
     attribut) → compté `deja_present`, jamais recréé ni dupliqué
-    (idempotence réelle : un second appel sur le même `meta_class` ne
+    (idempotence réelle : un second appel sur le même `module` ne
     produit plus aucun `crees`) ;
   - sinon, les attributs de type `joint-1-1`/`joint-1-n` sont résolus en
     `object_id` en recherchant, parmi les classes cibles déclarées, un
@@ -1483,11 +1483,11 @@ scope de cette action illustrative), et `model/demo_gemologie.objects.json`
     objet par objet (même pattern que `run_binding`, §4.12) : un objet en
     échec de création est `rollback` puis reporté dans `erreurs`, sans
     annuler les objets déjà créés dans les itérations précédentes.
-- Réponse `200` : `{"meta_class": str, "crees": int, "deja_presents":
+- Réponse `200` : `{"module": str, "crees": int, "deja_presents":
   int, "erreurs": [{"objet": str, "message": str}, ...]}`.
 - **Tenant(s) de démo** (ajout 2026-12-07, `plan-mark10.md` action 1) :
   clé racine optionnelle `"tenants"` du fichier `.objects.json` (ex.
-  `{"meta_class": "demo_vin", "tenants": ["DemoVin"], "objects": [...]}`)
+  `{"module": "demo_vin", "tenants": ["DemoVin"], "objects": [...]}`)
   — un seul tenant par fichier dans les jeux fournis aujourd'hui
   (`demo_vin.objects.json` → `DemoVin`, `demo_kafka.objects.json` →
   `DemoKafka`, `demo_gemologie.objects.json` → `DemoGemologie`), mais une
@@ -1580,7 +1580,7 @@ scope de cette action illustrative), et `model/demo_gemologie.objects.json`
   à plusieurs tenants porte chacun de ses labels), donc les sommer
   double-comptait un objet multi-tenant dans cet agrégat « Tous ». `_all_`
   est calculé séparément dans `scheduler._compute_object_counts()` : chaque
-  ligne SQL (`GROUP BY meta_class, class, tenants`, déjà une partition
+  ligne SQL (`GROUP BY module, class, tenants`, déjà une partition
   exacte des objets par leur valeur de `tenants`) contribue **une seule
   fois** à `_all_`, quel que soit son nombre de tenants — l'explosion en
   labels par-tenant (boucle séparée, pour les séries filtrables par

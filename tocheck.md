@@ -4,7 +4,7 @@ Notes sur 5 (1 = faible, 5 = fort). Intérêt = valeur produit perçue. Difficul
 
 | # | Idée | Intérêt /5 | Difficulté /5 | Commentaire |
 |---|------|:---:|:---:|---|
-| 1 | Type d'attribut "datasource" via définition JSON + meta-class (Prometheus, PostgreSQL) | 4 | 3 | Prérequis des idées ML/ingestion ci-dessous (#2, #6, #7, #8) |
+| 1 | Type d'attribut "datasource" via définition JSON + module (Prometheus, PostgreSQL) | 4 | 3 | Prérequis des idées ML/ingestion ci-dessous (#2, #6, #7, #8) |
 | 2 | Intégration du projet ML voisin comme nouveau type de datasource | 4 | 4 | Dépend de #1 + API du projet externe à spécifier |
 | 3 | Apprentissage multi-dimensionnel (attributs de toutes classes comme dimensions d'entrée) | 3 | 5 | Gros morceau ML générique, risque de scope énorme |
 | 4 | Propagation des valeurs inférées via le graphe de jointures (joint-1-1/joint-1-n) | 3 | 4 | S'appuie sur le moteur deref/depth existant (§10.1) |
