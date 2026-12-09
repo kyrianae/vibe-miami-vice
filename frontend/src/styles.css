@@ -1336,3 +1336,90 @@ tr:hover {
   padding: 6px;
   text-align: center;
 }
+
+/* File field (plan-mark13.md action 9, Groupe 3) */
+.file-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.file-field-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.file-field-help {
+  font-size: 11px;
+  color: var(--color-text-muted);
+}
+
+.file-field-current {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--color-text-muted);
+}
+
+.file-field-current-name {
+  color: var(--color-text);
+  font-weight: 500;
+  word-break: break-all;
+}
+
+.file-field-current-meta {
+  font-size: 11px;
+}
+
+.file-field-download-btn {
+  background: var(--color-primary);
+  border: 1px solid var(--color-border);
+  border-radius: 4px;
+  color: var(--color-text);
+  font-size: 11px;
+  padding: 3px 10px;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.file-field-download-btn:hover:not(:disabled) {
+  background: var(--color-accent);
+  color: #fff;
+}
+
+.file-field-download-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.file-field-upload-row {
+  display: flex;
+  align-items: center;
+}
+
+.file-field-upload-input {
+  font-size: 12px;
+  color: var(--color-text);
+}
+
+.file-field-url-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.file-field-url-label {
+  font-size: 11px;
+  color: var(--color-text-muted);
+}
+
+.file-field-url-input {
+  padding: 5px 8px;
+  background: var(--color-bg);
+  border: 1px solid var(--color-border);
+  border-radius: 4px;
+  color: var(--color-text);
+  font-size: 12px;
+}

@@ -2501,18 +2501,14 @@ Issu de l'audit UX (`doc/audit-ux-2026-12-09.md`, points 9.9/9.15/8.5/
 (décision explicite de l'utilisateur de démarrer par le socle plutôt
 que de le faire naître à l'occasion d'une autre action), livré en 3
 groupes séparés. Cette section documente le **Groupe 1** (Toast + état
-vide/chargement standardisé) et le **Groupe 2** (segmented control +
-liste à cocher avec recherche). Aucune page existante
+vide/chargement standardisé), le **Groupe 2** (segmented control +
+liste à cocher avec recherche) et le **Groupe 3** (modale générique +
+champ fichier unifié). Aucune page existante
 (`NavigationPage.tsx`, `DashboardPage.tsx`, `OverviewPage.tsx`,
 `ConfigurationPage.tsx`, `Sidebar.tsx`, `Navbar.tsx`, `DiagramPage.tsx`)
 ne les importe encore. Adoption prévue par les actions 1/2/6/10 de
 `plan-mark13.md`, qui documenteront alors les points d'usage réels
 (comme déjà fait pour `Tabs.tsx`/`DualListModal.tsx`, §6.2/§6.13).
-
-> `Modal.tsx`, `FileField.tsx` (Groupe 3) existent déjà dans l'arbre
-> (écrits par anticipation lors d'un passage antérieur) mais ne sont
-> pas encore validés ni adoptés : ils seront documentés ici lors de
-> leur cycle dédié, à venir.
 
 - **`Toast.tsx`** (affichage pur, `ToastItem[]`) + **`ToastProvider.tsx`**
   (`ToastProvider`/`useToast()`) : remplace le pattern dupliqué
@@ -2521,7 +2517,16 @@ ne les importe encore. Adoption prévue par les actions 1/2/6/10 de
   ajoutés par rapport à l'existant, classes CSS `.toast-info`/
   `.toast-warning` ajoutées dans `styles.css`). Provider par nature :
   nécessite d'englober l'arbre consommant `useToast()` — non branché
-  dans `App.tsx` à ce stade (hors périmètre de cette action).
+  dans `App.tsx` à ce stade (hors périmètre de cette action). Le
+  contexte lui-même (`ToastContext`) est exporté en plus du hook
+  `useToast()`, pour permettre aux consommateurs non critiques (ex.
+  `FileField.tsx`) de le lire via `useContext` sans dépendance dure au
+  provider (voir ci-dessous). **`<ToastProvider>` n'est monté nulle
+  part dans l'app à ce jour (ni `App.tsx` ni `main.tsx`) : c'est un
+  prérequis explicite avant toute adoption de `FileField`/`Toast` par
+  une page réelle (actions 1/2/6 de `plan-mark13.md`)** — tant que ce
+  montage n'existe pas, `useToast()` lèverait une exception si une page
+  l'appelait directement.
 - **`EmptyState.tsx`** / **`LoadingState.tsx`** : états vide/chargement
   standardisés (point 9.9), classe `.card` existante + un spinner CSS
   neuf (`.loading-spinner`, `styles.css`), à la place des libellés texte
@@ -2566,9 +2571,66 @@ ne les importe encore. Adoption prévue par les actions 1/2/6/10 de
   fond des chips dérivé de `var(--color-accent)` via `color-mix()`
   (theme-aware sur les 3 thèmes, plus de couleur codée en dur).
 
+- **`Modal.tsx`** : modale générique à contrat commun, réutilisant les
+  classes CSS déjà en place (`.modal-overlay`/`.modal`/`.modal-header`/
+  `.modal-close`/`.modal-footer`, `styles.css` §772-836, jusqu'ici
+  utilisées directement par `DualListModal.tsx` sans composant
+  partagé). Props `open`/`title`/`onClose`/`onRequestClose`/`isDirty`/
+  `hideCloseButton`/`footer`. Contrat de fermeture unifié : Escape,
+  clic sur l'overlay et bouton ✕ passent tous par une fonction interne
+  `requestClose(reason)` (`reason: 'escape'|'overlay'|'close-button'`)
+  — jamais de fermeture directe. Si `onRequestClose` est fourni, c'est
+  l'appelant qui décide (ex. afficher sa propre confirmation si
+  `isDirty`, puis appeler `onClose()` lui-même) ; sinon `Modal` ferme
+  directement via `onClose()` sauf si `isDirty` est vrai (fermeture
+  alors simplement ignorée — un `console.warn` est émis en mode dev
+  (`import.meta.env.DEV`) pour signaler à l'intégrateur une tentative
+  de fermeture silencieusement ignorée faute d'`onRequestClose`).
+  Aucune UI de confirmation fournie : 100% générique, pas de logique
+  métier. Focus trap manuel (Tab/Shift+Tab cyclent parmi les éléments
+  focusables de la modale via `querySelectorAll` sur un sélecteur
+  standard), focus restauré sur l'élément déclencheur à la fermeture
+  (`document.activeElement` mémorisé à l'ouverture). ARIA :
+  `role="dialog"`, `aria-modal="true"`, `aria-labelledby` si `title`
+  fourni. Le listener clavier (Tab/Shift+Tab/Escape) n'est
+  (ré)installé qu'à l'ouverture/fermeture (`useEffect` dépendant de
+  `open` uniquement, focus trap stable) ; `isDirty`/`onRequestClose`/
+  `onClose` sont lus via des refs tenues à jour à chaque rendu (second
+  `useEffect` sans dépendance sur `[open]`), pour qu'Escape voie
+  toujours leur valeur courante et non celle capturée à l'ouverture
+  (ex. modale ouverte vide puis contenu saisi ensuite).
+- **`FileField.tsx`** : champ fichier unifié (point 4.2 — 4 idiomes
+  dispersés dans `NavigationPage.tsx`/`ConfigurationPage.tsx` : logo,
+  galerie image, fichier/csv générique, URL externe avec case
+  « Télécharger »). 3 modes combinés dans un seul composant : upload
+  local (`<input type="file">` + `onUpload(file)`), URL externe (champ
+  texte + `onUrlChange`, rendu seulement si la prop est fournie),
+  fichier déjà attaché (`currentFile: { filename, meta? }` + bouton
+  « Télécharger » via `onDownload`). Purement présentation/interaction
+  : aucun appel réseau dans le composant, aucun couplage à un type
+  d'attribut. `uploading: boolean` bascule l'affichage sur
+  `LoadingState` (Groupe 1) à la place de l'input. Choix toast vs
+  callback pur (cf. résumé de livraison de l'action) : `FileField`
+  signale (Groupe 1) uniquement les erreurs qu'il détecte lui-même
+  avant d'informer l'appelant — extension rejetée par `accept`
+  (vérification manuelle, le navigateur ne bloque pas toujours un
+  drop/sélection hors filtre), URL mal formée (regex `^https?://` au
+  blur) — jamais pour le résultat d'un upload/download, dont l'issue
+  réseau n'est connue que de l'appelant (composant sans accès réseau
+  par construction). Consomme `ToastContext` via `useContext` (pas
+  `useToast()`) : si aucun `<ToastProvider>` n'englobe l'arbre, le
+  contexte vaut `null` et l'ajout de toast devient un no-op silencieux
+  — évite de faire planter `FileField` tant que `<ToastProvider>` n'est
+  pas monté à la racine (cf. §6.28 ci-dessus). Accessibilité :
+  `<label htmlFor>` associé à chaque input via `useId()`, bouton de
+  téléchargement natif (`<button>`, donc focusable/activable au
+  clavier sans ajout).
+
 **Fichiers** : `frontend/src/components/Toast.tsx`,
 `ToastProvider.tsx`, `EmptyState.tsx`, `LoadingState.tsx`,
-`SegmentedControl.tsx`, `CheckableFilterList.tsx` (nouveaux) ;
+`SegmentedControl.tsx`, `CheckableFilterList.tsx`, `Modal.tsx`,
+`FileField.tsx` (nouveaux) ;
 `frontend/src/styles.css` (`.toast-info`, `.toast-warning`,
 `.loading-spinner`, `@keyframes spin`, `.segmented-control*`,
-`.checkable-filter-list*`, à la suite des sections existantes).
+`.checkable-filter-list*`, `.file-field*`, à la suite des sections
+existantes ; `.modal*` déjà existantes, réutilisées sans changement).

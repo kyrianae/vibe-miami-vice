@@ -20,7 +20,7 @@ export interface ToastContextValue {
   addToast: (type: ToastType, text: string) => void;
 }
 
-const ToastContext = createContext<ToastContextValue | null>(null);
+export const ToastContext = createContext<ToastContextValue | null>(null);
 
 export interface ToastProviderProps {
   children: React.ReactNode;

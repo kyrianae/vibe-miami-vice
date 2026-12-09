@@ -411,7 +411,7 @@
 - **Fichiers** : nouveau(x) composant(s) dans `frontend/src/components/`,
   puis adoption progressive dans `NavigationPage.tsx`, `DashboardPage.tsx`,
   `OverviewPage.tsx`, `ConfigurationPage.tsx`, `Sidebar.tsx`, `Navbar.tsx`.
-- **Statut** : 🔁 en cours — **démarrée en premier, décision explicite de
+- **Statut** : ✅ fait — **démarrée en premier, décision explicite de
   l'utilisateur (2026-12-09)** : « on va commencer par 9 pour simplifier
   l'implémentation et retomber sur du modulaire avec standard »,
   contrairement à l'approche initialement suggérée (socle construit à
@@ -441,9 +441,20 @@
     fichiers livrés (`SegmentedControl.tsx`,
     `CheckableFilterList.tsx`) + CSS + specs.
   - **Groupe 3** — modale avec contrat commun + champ fichier unifié
-    (`Modal.tsx`, `FileField.tsx`) : 🔲 écrits par anticipation, non
-    validés, cycle dédié à venir (pourra s'appuyer sur Toast/
-    LoadingState du Groupe 1 une fois celui-ci livré).
+    (`Modal.tsx`, `FileField.tsx`) : ✅ fait — 2 cycles de correction
+    (stale closure Escape/isDirty dans `Modal.tsx` corrigée via refs ;
+    `FileField.tsx` découplé du crash `useToast()` sans provider via
+    `useContext` + fallback no-op, `ToastContext` exporté) ; testeur-
+    global vert (build frontend OK, stack docker 12/12 services sains,
+    aucune régression). 2 fichiers livrés (`Modal.tsx`, `FileField.tsx`).
+
+  **Bilan action 9** : 3/3 groupes livrés, socle complet (Toast,
+  EmptyState, LoadingState, SegmentedControl, CheckableFilterList,
+  Modal, FileField). Reste à faire, dans des cycles dédiés futurs :
+  l'adoption réelle par les pages existantes (actions 1/2/6/10 de ce
+  plan). Point ouvert à traiter avant toute adoption : `ToastProvider`
+  doit être monté à la racine de l'app (`App.tsx`) — ce n'est pas
+  encore fait.
 
 ## 10. Contrat d'erreur unifié
 
