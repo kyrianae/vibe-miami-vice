@@ -227,9 +227,9 @@ def test_other_overview_routes_open_to_any_authenticated_role(client, monkeypatc
 # ---------------------------------------------------------------------
 
 class _CountsFakeCursor:
-    def __init__(self, class_counts, definitions):
+    def __init__(self, class_counts, modules):
         self._class_counts = class_counts
-        self._definitions = definitions
+        self._modules = modules
         self._result = []
 
     def __enter__(self):
@@ -243,7 +243,7 @@ class _CountsFakeCursor:
         if "FROM object" in sql_norm:
             self._result = self._class_counts
         elif "FROM module" in sql_norm:
-            self._result = self._definitions
+            self._result = self._modules
         else:
             self._result = []
 
@@ -252,12 +252,12 @@ class _CountsFakeCursor:
 
 
 class _CountsFakeConn:
-    def __init__(self, class_counts, definitions):
+    def __init__(self, class_counts, modules):
         self._class_counts = class_counts
-        self._definitions = definitions
+        self._modules = modules
 
     def cursor(self, cursor_factory=None):
-        return _CountsFakeCursor(self._class_counts, self._definitions)
+        return _CountsFakeCursor(self._class_counts, self._modules)
 
 
 def test_compute_object_counts_aggregates_module_layer_domain(monkeypatch):
@@ -271,7 +271,7 @@ def test_compute_object_counts_aggregates_module_layer_domain(monkeypatch):
         {"module": "infra", "class": "Switch", "tenants": None, "count": 2},
         {"module": "app", "class": "Service", "tenants": None, "count": 5},
     ]
-    definitions = [
+    modules = [
         {
             "name": "infra",
             "data": {
@@ -302,7 +302,7 @@ def test_compute_object_counts_aggregates_module_layer_domain(monkeypatch):
             },
         },
     ]
-    monkeypatch.setattr(miami_app, "get_db", lambda: _CountsFakeConn(class_counts, definitions))
+    monkeypatch.setattr(miami_app, "get_db", lambda: _CountsFakeConn(class_counts, modules))
 
     counts = scheduler._compute_object_counts()
     g = scheduler._GLOBAL_TENANT_LABEL
@@ -331,10 +331,10 @@ def test_compute_object_counts_splits_by_tenant_label(monkeypatch):
         {"module": "infra", "class": "Server", "tenants": "TenantA,TenantB", "count": 1},
         {"module": "infra", "class": "Server", "tenants": None, "count": 4},
     ]
-    definitions = [
+    modules = [
         {"name": "infra", "data": {"classes": [{"class": "Server", "layers": [], "attributes": []}]}},
     ]
-    monkeypatch.setattr(miami_app, "get_db", lambda: _CountsFakeConn(class_counts, definitions))
+    monkeypatch.setattr(miami_app, "get_db", lambda: _CountsFakeConn(class_counts, modules))
 
     counts = scheduler._compute_object_counts()
     g = scheduler._GLOBAL_TENANT_LABEL

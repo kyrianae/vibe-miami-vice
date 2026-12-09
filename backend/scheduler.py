@@ -100,11 +100,11 @@ def _compute_object_counts():
         )
         class_counts = cur.fetchall()
         cur.execute("SELECT name, data FROM module")
-        definitions = cur.fetchall()
+        modules = cur.fetchall()
 
     layers_by_class = {}
     domains_by_class = {}
-    for row in definitions:
+    for row in modules:
         module_name = row["name"]
         for cls in row["data"].get("classes", []):
             key = (module_name, cls["class"])

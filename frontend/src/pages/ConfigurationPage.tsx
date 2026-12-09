@@ -571,7 +571,7 @@ export default function ConfigurationPage({ selectedModule, authInfo, onSelectMo
     ...defaultLayersStored,
   ])].sort();
 
-  // Load definition when selecting a module
+  // Load module data when selecting a module
   useEffect(() => {
     if (!selectedModule) {
       setModuleName('');

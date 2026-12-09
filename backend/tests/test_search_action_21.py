@@ -460,7 +460,7 @@ def test_search_excludes_values_of_class_removed_from_current_schema(client, mon
 
     # Simule une suppression de classe côté schéma (delete_class) : l'objet
     # et ses attribute_value restent en base, la classe disparaît de
-    # `definition.data.classes`.
+    # `module.data.classes`.
     db.modules["cmdb_test"]["data"]["classes"] = [
         c for c in db.modules["cmdb_test"]["data"]["classes"] if c["class"] != "serveur"
     ]
