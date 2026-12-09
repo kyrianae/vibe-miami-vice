@@ -1,0 +1,443 @@
+# Plan d'action — Mark 13 — Chantier IHM (Affichage)
+
+> Ouvert sur demande explicite de l'utilisateur (2026-12-09) suite à
+> l'audit UX complet du frontend (`doc/audit-ux-2026-12-09.md`, ~95
+> points relevés sur 9 zones) : « on ouvre mark13 dédié à l'affichage,
+> reporte ce qui touche à l'IHM du mark12 aussi / on termine 12 et
+> après IHM avec le 13 ». Dédié exclusivement aux sujets d'affichage/
+> UX — reprend les actions à dominante IHM de `plan-mark12.md` (1, 2,
+> 3, 4, 5, 9, 10 → renumérotées 1 à 7 ci-dessous, même contenu, aucune
+> abandonnée) et ajoute les chantiers issus de l'audit (actions 8-10).
+> `plan-mark12.md` continue en parallèle pour ses actions non-IHM
+> (classe dérivée, renommage module) — voir ce fichier pour leur
+> détail, non dupliqué ici. **Travail sur ce plan à démarrer une fois
+> Mark 12 clos** (ordre explicite de l'utilisateur), pas avant.
+
+## 1. Sidebar utilisable sur la page Diagramme + sélection multi-classes/objets
+
+> Point explicitement différé en fin de Mark 10 (voir
+> `finished plan/plan-mark10.md`, section "Clôture de Mark 10", POINT
+> DIFFÉRÉ) : « la sidebar doit pouvoir être expand en graph aussi, on
+> doit pouvoir sélectionner plusieurs classes pour n'afficher que ce
+> que l'on veut ».
+
+- **Problème (confirmé par lecture de code)** : `DiagramPage.tsx`
+  n'accepte aujourd'hui qu'une sélection de classe **unique**
+  (`selectedClass: string | null`) côté positif, et une liste
+  d'exclusion (`hiddenClasses`) côté négatif, toutes deux pilotées par
+  `Sidebar.tsx`. Il n'existe pas de mode « sélection positive
+  multi-classes » (n'afficher QUE les classes choisies, pas juste en
+  exclure certaines) sur cette page. De plus, la Sidebar ne liste
+  aujourd'hui que des meta-classes/classes/layers — jamais les objets
+  individuels eux-mêmes : demande utilisateur du 2026-12-08 ajoutée ici
+  « afficher la liste des objets dans la sidebar, que l'on puisse
+  sélectionner directement ce que l'on veut voir » — une granularité
+  supplémentaire (objet par objet, pas seulement classe par classe) à
+  couvrir dans la même conception. Voir aussi l'audit : 2.1/2.2
+  (filtre layer invisible et impossible à vider), 2.3 (deux arbres
+  dupliqués), 2.4/2.5 (switch non accessible, deux cibles de clic
+  ambiguës) — tous dans `Sidebar.tsx`, à traiter dans la même
+  conception que cette action.
+- **Correctif** : **démarche interactive à mener avant conception** —
+  pas de solution tranchée ici. Questions ouvertes : la sélection
+  multi-classes remplace-t-elle `hiddenClasses` ou cohabite avec elle ?
+  Le composant `Sidebar.tsx` change-t-il de forme (cases à cocher au
+  lieu d'une sélection simple) sur toutes les pages ou seulement sur
+  Diagramme ? Impact sur `NavigationPage.tsx` qui partage probablement
+  la même Sidebar ? Comment intégrer la sélection d'objets individuels
+  sans surcharger l'arbre (un troisième niveau sous classe, pliable,
+  avec pagination/recherche si une classe compte beaucoup d'objets) ?
+  Sélectionner des objets précis cohabite-t-il avec la sélection de
+  classes entières, ou l'un exclut-il l'autre ? Le filtre layer
+  doit-il devenir visible sur toutes les pages (pas seulement en mode
+  « Par layer ») et facile à vider entièrement (audit 2.1/2.2) ?
+
+  **Pattern UI précisé par l'utilisateur (2026-12-08)** pour tout
+  multi-sélecteur de cette action (chips de layer existantes incluses,
+  cf. `Sidebar.tsx` ~ligne 289-314, et le futur multi-sélecteur de
+  classes/objets ci-dessus) : n'afficher par défaut QUE les éléments
+  actuellement sélectionnés (compact), pas la liste complète des
+  options ; au survol, révéler une combo-list déroulante avec une case
+  à cocher par élément pour (dé)sélectionner ; ajouter des boutons
+  « Tout » et « Rien » (en plus du « Tous » déjà existant sur les chips
+  de layer, qui s'en trouve remplacé/unifié) pour simplifier une
+  sélection en masse ; tout en haut de la combo-list, une zone de texte
+  de recherche avec une option regex et une option case-sensitive
+  (cumulables, pas un simple remplacement l'une de l'autre). Ce pattern
+  remplace l'affichage actuel des chips de layer (toujours toutes
+  visibles) et doit être réutilisé tel quel pour le futur
+  multi-sélecteur de classes/objets, plutôt que d'inventer un 2e widget
+  différent dans la même Sidebar — **à construire comme le même
+  composant partagé que l'action 2 ci-dessous** (voir aussi action 8,
+  socle de composants partagés).
+- **Effort** : indéterminé avant les décisions ci-dessus.
+- **Fichiers** : à déterminer (`frontend/src/components/Sidebar.tsx`,
+  `frontend/src/pages/DiagramPage.tsx`, `App.tsx` pour le state
+  partagé).
+- **Statut** : 🔲 à faire — démarche interactive à ouvrir avant
+  conception, après clôture de Mark 12.
+
+## 2. Tri et filtrage des colonnes en vue tableau (Navigation)
+
+> Demande utilisateur (2026-12-07) : « sur les noms de colonne ajouter
+> les icones et fonction trier asc desc et filtrer, le filtrage donne
+> la liste des valeurs dans une fenêtre modale, en haut une zone de
+> texte avec des boutons sur le côté Aa pour regex et filtrer en
+> conséquence ».
+
+- **Problème (confirmé par lecture de code)** : les en-têtes de colonne
+  de la vue tableau sont de simples `<th>{name}</th>` (ligne ~2144-2145
+  de `NavigationPage.tsx`) — aucun tri, aucun filtre, juste le nom de
+  l'attribut/domaine. Voir aussi l'audit : 3.2/3.3 (3 champs de
+  recherche redondants dont les compteurs ignorent le filtre actif),
+  3.10 (en-têtes = noms techniques bruts du modèle).
+- **Correctif** : par en-tête de colonne, ajouter une icône de tri
+  (asc/desc, cycle neutre→asc→desc→neutre au clic) et une icône de
+  filtre. Le clic sur l'icône de filtre ouvre une fenêtre modale
+  listant les valeurs distinctes de la colonne (sur les lignes
+  actuellement visibles ou sur l'ensemble des objets de la classe —
+  à trancher au moment du dispatch), avec en haut une zone de texte de
+  recherche, un bouton bascule « Aa » activant un mode regex et un
+  bouton bascule case-sensitive (cumulables), puis une case à cocher
+  par valeur distincte pour sélectionner celles à garder — validation
+  applique le filtre sur la colonne. À l'occasion, résoudre audit 3.2/
+  3.3 (unifier les 3 champs de recherche redondants, faire en sorte que
+  les compteurs reflètent le filtre actif) et 3.10 (libellés lisibles
+  plutôt que les noms techniques bruts).
+
+  **Composant partagé avec l'action 1** (demande explicite utilisateur,
+  2026-12-08 : « pour l'affichage sélection essayer de réutiliser la
+  même chose à chaque fois qu'il y a ce pattern d'affichage ») : ce
+  widget (recherche + regex + case-sensitive + liste à cocher +
+  Tout/Rien) est EXACTEMENT le même pattern que le multi-sélecteur
+  décrit dans l'action 1 (chips de layer, futur sélecteur de
+  classes/objets) — à construire comme un seul composant réutilisable
+  (ex. `frontend/src/components/CheckableFilterList.tsx` ou équivalent),
+  pas réimplémenté séparément ici. Si l'action 1 n'est pas encore
+  conçue/livrée au moment du dispatch de celle-ci, construire le
+  composant partagé à cette occasion (action 2) et le faire adopter par
+  l'action 1 ensuite, plutôt que l'inverse — à juger selon l'ordre réel
+  de dispatch.
+- **Effort** : moyen — nouvel état de tri/filtre par colonne dans
+  `NavigationPage.tsx`, nouvelle modale de filtrage, pas de changement
+  backend (filtrage 100% frontend sur les données déjà chargées, même
+  principe que les filtres existants Sidebar/layers).
+- **Fichiers** : `frontend/src/pages/NavigationPage.tsx` (en-têtes de
+  colonne + nouvelle modale de filtre).
+- **Statut** : 🔲 à faire — après clôture de Mark 12.
+
+## 3. Icônes œil de la Sidebar : incohérence meta-classe/layer vs classe
+
+> Demande utilisateur (2026-12-08) : « mise à jour des icônes œil dans
+> la sidebar / qd on clique une meta classe ou layer cela n'affiche
+> que ça mais si on déploie à côté l'œil est visible ».
+
+- **Problème (confirmé par lecture de code, `Sidebar.tsx`)** : l'icône
+  œil (`👁`/`🚫`, `toggleHiddenClass`) n'existe aujourd'hui QUE sur les
+  lignes de classe individuelles, à l'intérieur d'un groupe meta-classe
+  ou layer déplié (lignes ~368-376 et ~422-430) — jamais sur la ligne
+  d'en-tête du groupe lui-même. Cliquer l'en-tête d'une meta-classe/
+  layer (`handleMetaClick`) a un effet de filtrage (sélection), mais
+  rien n'y reflète/pilote la visibilité Diagramme (`hiddenClasses`) au
+  niveau du groupe entier — seulement classe par classe, une fois
+  déplié. Incohérence d'affordance entre le niveau groupe (pas d'œil)
+  et le niveau classe (œil visible après dépli). Cause racine
+  identifiée par l'audit (2.3) : les deux arbres (meta-class/layer)
+  sont deux rendus dupliqués de ~45 lignes chacun — à fusionner en un
+  seul composant pour éviter que cette classe de bug ne se reproduise.
+- **Correctif** : à trancher en démarche interactive avec l'utilisateur
+  en même temps que l'action 1 (même fichier `Sidebar.tsx`, même
+  mécanique `hiddenClasses`/œil, sujet directement lié à « la sidebar
+  utilisable sur Diagramme + sélection multi-classes ») — regrouper les
+  deux discussions plutôt que les mener séparément. Piste à valider
+  avec l'utilisateur : ajouter un œil au niveau groupe (meta-classe/
+  layer) qui bascule `hiddenClasses` pour TOUTES les classes du groupe
+  d'un coup, avec un état tri-state visuel (aucune/toutes/certaines
+  masquées) si le groupe est dans un état mixte. Profiter de cette
+  action pour dédupliquer les deux arbres (audit 2.3).
+- **Effort** : indéterminé avant la démarche interactive (groupée avec
+  l'action 1).
+- **Fichiers** : `frontend/src/components/Sidebar.tsx`.
+- **Statut** : 🔲 à faire — démarche interactive à ouvrir avec l'action
+  1, après clôture de Mark 12.
+
+## 4. Vue tableau (Navigation) : groupes dépliés par défaut
+
+> Demande utilisateur (2026-12-08) : « dans la vue tableau par défaut
+> on expand tout ».
+
+- **Problème (confirmé par lecture de code)** : `expandedGroups`
+  (`NavigationPage.tsx` ~ligne 664) démarre à `new Set()` — chaque
+  groupe meta-classe/classe de la vue tableau est donc replié par
+  défaut, il faut cliquer sur chacun pour le déplier. Le chargement des
+  détails d'objet (`detailCache`) est lui déjà fait pour tous les objets
+  filtrés indépendamment du dépli (useEffect "Auto-load", ~ligne
+  856-875) — pas un problème de performance à gérer, uniquement un état
+  d'affichage par défaut à inverser.
+- **Correctif** : initialiser/synchroniser `expandedGroups` pour
+  contenir toutes les clés de `grouped` par défaut (ex. `useEffect` qui
+  ajoute les nouvelles clés de groupe au fur et à mesure qu'elles
+  apparaissent, sans effacer un repli manuel déjà fait par
+  l'utilisateur sur un groupe existant).
+- **Effort** : faible — un `useEffect` + ajustement de l'état initial,
+  aucun changement backend.
+- **Fichiers** : `frontend/src/pages/NavigationPage.tsx`.
+- **Statut** : 🔲 à faire — après clôture de Mark 12.
+
+## 5. Palette de couleurs configurable pour les classes
+
+> Demande utilisateur (2026-12-08) : « dans configuration ajouter un
+> choix de palette de couleur, mettre les palettes standards pour des
+> couleurs de classes / ajouter dans les classes une sélection de
+> couleur (sélection d'id dans la palette) / si rien du tout se baser
+> sur l'id de la classe en db / l'icône de la classe on peut mettre une
+> coche par défaut qui va générer le svg à la volée comme celui
+> d'aujourd'hui mais avec la couleur de la classe / la même couleur est
+> utilisée dans les diagrammes / pas besoin de stocker le svg quand il
+> est généré ».
+
+- **Existant (confirmé par lecture de code)** : il y a déjà DEUX
+  mécanismes de couleur par classe, non unifiés et incohérents entre
+  eux :
+  - Backend (`backend/files/class_icon.py`) : constante `CLASS_COLORS`
+    (10 hex fixes), couleur assignée par **hash stable du nom de
+    classe** (déterministe, mais non configurable).
+  - Frontend (`DiagramPage.tsx`) : même liste `CLASS_COLORS` dupliquée,
+    mais assignée par **index d'ordre d'apparition** parmi les classes
+    chargées en session (`CLASS_COLORS[i % CLASS_COLORS.length]`) — PAS
+    déterministe (dépend de l'ordre de chargement), peut diverger de la
+    couleur backend pour la même classe. L'audit confirme et précise
+    (5.1/5.2) : les couleurs/labels du graphe sont en partie codées en
+    dur et ne résolvent pas les variables CSS dans le canvas ECharts
+    (illisible en thème light) — à corriger dans la même action, pas
+    seulement l'incohérence d'assignation.
+  - `model/schema.json` (champ `icon` d'une classe) documente déjà
+    explicitement ce repli : « pas d'icône manuelle choisie... repli
+    sur l'icône auto-générée puis la couleur de palette » — la
+    fonctionnalité demandée ici formalise un mécanisme déjà prévu mais
+    jamais rendu configurable.
+  - **Point résolu depuis** (Mark11 action 8, `finished plan/
+    plan-mark11.md`) : il existe maintenant un vrai id stable par
+    classe en base — table `class` (`id SERIAL`, `definition_id` FK,
+    `name`), exposé en lecture sous `class_db_id`
+    (`GET /api/read/class`, `GET /api/read/<meta_class>`). Le repli
+    « basé sur l'id de la classe en db » demandé peut donc utiliser
+    `class_db_id` directement (modulo taille de palette) — plus besoin
+    du hash de nom ni d'une clarification supplémentaire sur ce point.
+- **Correctif (grandes lignes, détail à affiner au dispatch)** :
+  - Configuration (onglet Général ou nouvel onglet) : sélection d'une
+    palette standard parmi plusieurs (remplace le `CLASS_COLORS` fixe
+    actuel par un choix explicite), stockée en config globale (même
+    mécanisme que `known_tenants`/layers par défaut, `app_config`).
+  - `model/schema.json`, par classe : nouveau champ optionnel de type
+    entier (ex. `color_index`) — un INDEX dans la palette active, pas
+    une valeur hex brute (reste cohérent si la palette active change).
+    Absent = repli déterministe sur `class_db_id % palette.length`.
+  - Icône de classe : nouvelle case à cocher (comportement par défaut à
+    trancher au dispatch) qui, quand active, génère le SVG de repli à
+    la volée (mécanisme déjà existant, `class_icon.py`/
+    `_class_icon_cache`, AUCUNE nouvelle persistance du SVG généré,
+    juste le cache transitoire déjà en place) en utilisant la couleur
+    résolue de la classe plutôt qu'une couleur fixe.
+  - `DiagramPage.tsx` : `classColorMap` doit utiliser la MÊME règle de
+    résolution de couleur (palette active + `color_index`/repli sur
+    `class_db_id`) que le backend, pour que la couleur du nœud dans le
+    diagramme corresponde exactement à celle de l'icône de classe —
+    élimine l'incohérence actuelle entre les deux mécanismes. Corriger
+    au passage la résolution de variable CSS dans le canvas ECharts
+    (audit 5.1) — les couleurs doivent être résolues en valeur hex
+    concrète avant d'être passées à ECharts, jamais une chaîne
+    `var(--...)` brute.
+- **Effort** : moyen/élevé — config globale (palette active) + champ de
+  schéma + unification de la logique de résolution de couleur
+  frontend/backend (aujourd'hui divergente) + UI de sélection par
+  classe + génération SVG colorée.
+- **Fichiers** : `model/schema.json`, `backend/files/class_icon.py`,
+  `backend/routes/` (config palette, à déterminer), `frontend/src/
+  pages/ConfigurationPage.tsx`, `frontend/src/pages/DiagramPage.tsx`,
+  `frontend/src/components/ObjectGraphExplorer.tsx`,
+  `frontend/src/types.ts`.
+- **Statut** : 🔲 à faire — après clôture de Mark 12.
+
+## 6. Modale et carte objet : grouper les attributs par domaine (« sub-card »)
+
+> Demande utilisateur (2026-12-09) : « en modal et carte d'un objet,
+> grouper les attributs par domaine en faisant un seul cadre par
+> domaine et tous les attributs à l'intérieur ~ sub card ? ».
+
+- **Existant (confirmé par lecture de code)** : le `domain` d'un
+  attribut (ex. `details`/`proprietes`/`origine`/`usage`, voir
+  `model/demo_gemologie.json`) est aujourd'hui affiché uniquement comme
+  une mention textuelle entre parenthèses à côté de chaque attribut
+  (ex. `<label>{attr.name} ({attr.type} — {attr.domain})</label>`,
+  nombreuses occurrences dans `NavigationPage.tsx`) — tous les attributs
+  d'une classe s'affichent à plat, dans l'ordre du schéma, sans
+  regroupement visuel par domaine. Voir aussi l'audit 4.3 (jargon du
+  méta-modèle exposé littéralement dans les libellés, ex. « joint 1:1
+  — identification », « datasource — details »).
+- **Correctif** : dans la modale fiche objet ET dans la vue carte,
+  regrouper les attributs par leur `domain` — un cadre/bloc visuel
+  distinct par domaine (« sub-card »), avec tous les attributs de ce
+  domaine affichés à l'intérieur, plutôt qu'une liste plate avec le
+  domaine en simple annotation textuelle. Ordre des cadres : probablement
+  l'ordre d'apparition des domaines dans le schéma (premier attribut
+  rencontré de ce domaine détermine la position du cadre) — à confirmer
+  au dispatch si un ordre différent est souhaité. Profiter de l'occasion
+  pour alléger le jargon affiché (audit 4.3) : le type technique
+  (joint/datasource/csv...) n'a pas besoin d'être visible en permanence
+  si le regroupement par domaine suffit à structurer la lecture.
+- **Effort** : moyen — restructuration du rendu des attributs (modale +
+  carte) en `NavigationPage.tsx`, pas de changement backend/schéma
+  (le champ `domain` existe déjà sur chaque attribut).
+- **Fichiers** : `frontend/src/pages/NavigationPage.tsx`.
+- **Statut** : 🔲 à faire — après clôture de Mark 12.
+
+## 7. État de la vue encodé dans l'URL (liens partageables)
+
+> Demande utilisateur (2026-12-09) : « il faudrait que l'url intègre la
+> définition de ce qui est affiché, page ouverte, filtre actif...
+> type d'affichage de manière à pouvoir le partager ».
+
+- **Existant (confirmé par lecture de code)** : AUCUNE gestion d'URL
+  aujourd'hui — pas de react-router, pas de `URLSearchParams`, pas de
+  `history.pushState`/`replaceState` dans `App.tsx`. Tout l'état actif
+  (page, meta-classe/classe/layers sélectionnés, tenant de travail,
+  mode table/carte, cartes par ligne, classes masquées Diagramme...)
+  vit uniquement en state React, l'URL reste statique quelle que soit
+  la navigation. Seule persistance existante : `localStorage` pour
+  `viewMode`/`cardsPerRow` (par navigateur, jamais partageable). Voir
+  aussi l'audit 9.4 : la répartition actuelle entre ce qui est
+  persisté (`selectedLayers`/`workingTenant`/`viewMode`/`cardsPerRow`)
+  et ce qui ne l'est pas (page, sélection de classe, `hiddenClasses`,
+  `sidebarOpen`, `treeMode`) est déjà incohérente — cette action est
+  l'occasion de refondre toute la politique de persistance d'état en
+  un seul mécanisme (URL), pas seulement d'en ajouter un de plus à côté
+  de `localStorage`.
+- **Correctif** : **démarche interactive à ouvrir avant conception** —
+  décision d'architecture structurante à ne pas trancher seul :
+  - Mécanisme : adopter une librairie de routing (ex. react-router,
+    changement structurel assez large sur l'app entière) vs gestion
+    manuelle légère (`URLSearchParams` + `history.replaceState`, sans
+    librairie, suffisant si le besoin est uniquement "refléter l'état
+    courant dans l'URL pour pouvoir la copier", sans navigation
+    précédent/suivant du navigateur) ?
+  - Portée de l'état à encoder : au minimum page active + meta-classe/
+    classe sélectionnés + layers actifs + tenant de travail + mode
+    table/carte — à étendre au fur et à mesure des actions 1/2/3 de ce
+    plan (tri/filtre colonnes, multi-sélection, classes masquées
+    Diagramme) : cette action devrait probablement être conçue en
+    connaissance de ces extensions d'état, pas seulement l'existant,
+    pour éviter de refaire le mécanisme à chaque nouvelle action de
+    filtrage.
+  - Un lien partagé doit-il re-authentifier/respecter le RBAC du
+    destinataire (ex. un tenant dans l'URL que le destinataire n'a pas
+    le droit de voir) ? Comportement à définir (probablement : l'URL
+    encode une INTENTION d'affichage, le narrowing RBAC existant
+    s'applique normalement derrière, jamais un contournement — cohérent
+    avec le principe déjà acté que l'URL ne doit jamais élargir un
+    périmètre, seulement le proposer).
+- **Effort** : indéterminé avant les décisions ci-dessus — potentiellement
+  élevé si une librairie de routing est introduite (changement
+  structurel sur toute la navigation de l'app).
+- **Fichiers** : `frontend/src/App.tsx` (état central), probablement
+  toutes les pages (`NavigationPage.tsx`, `DiagramPage.tsx`,
+  `DashboardPage.tsx`, `OverviewPage.tsx`), `Sidebar.tsx`, `Navbar.tsx`.
+- **Statut** : 🔲 à faire — démarche interactive à ouvrir avant
+  conception, après clôture de Mark 12.
+
+## 8. Rendre l'état actif visible (barre de contexte partagée)
+
+> Issu de l'audit UX (`doc/audit-ux-2026-12-09.md`), 1er des 3 chantiers
+> à plus fort levier identifiés par l'audit. Résout les points 9.4, 2.1,
+> 2.2, 5.5, 3.3 — le problème le plus grave relevé : des filtres actifs
+> invisibles (narrowing layer silencieux, filtres Diagramme sans trace
+> à l'écran) combinés à une politique de persistance incohérente
+> (certains filtres survivent à un F5, d'autres non, sans logique
+> apparente).
+
+- **Problème** : aucune page n'affiche aujourd'hui un résumé de ce qui
+  filtre/narrow la vue courante (tenant de travail, meta-classe/classe
+  sélectionnée, layers actifs, classes masquées sur Diagramme, filtres
+  texte). Un utilisateur peut se retrouver avec une vue amputée sans
+  aucun indice visuel de pourquoi, et aucun moyen unique de tout
+  réinitialiser d'un coup.
+- **Correctif** : une barre de contexte unique, affichée sur toutes les
+  pages concernées (Navigation, Diagramme au minimum), résumant l'état
+  actif (« tenant · meta-classe/classe · layers actifs · filtres
+  texte ») avec un bouton « tout réinitialiser ». À concevoir en
+  cohérence avec l'action 7 (état dans l'URL) : la barre de contexte et
+  l'URL partageable sont deux faces du même problème (rendre l'état
+  visible et sérialisable) — éviter de les concevoir indépendamment.
+- **Effort** : indéterminé avant conception — probablement moyen une
+  fois l'action 7 tranchée (la barre peut directement lire/écrire le
+  même état centralisé).
+- **Fichiers** : `frontend/src/App.tsx`, nouveau composant de barre de
+  contexte partagé entre pages, `Sidebar.tsx` (source des filtres
+  layer/classes masquées).
+- **Statut** : 🔲 à faire — démarche interactive à ouvrir avant
+  conception, idéalement après ou avec l'action 7 (même problème sous
+  deux angles).
+
+## 9. Socle de composants partagés (IHM)
+
+> Issu de l'audit UX (`doc/audit-ux-2026-12-09.md`), 2e des 3 chantiers
+> à plus fort levier. Résout 9.3 (5 implémentations de « choisir 1
+> parmi N »), 9.10 (425 styles inline, aucune échelle), 9.9 (états
+> vide/chargement non standardisés), 9.15 (modales sans contrat
+> commun), 8.5 (4 idiomes d'édition de liste pour un même concept),
+> 4.2 (4 idiomes d'upload de fichier).
+
+- **Problème** : chaque page a réinventé ses propres contrôles pour des
+  besoins identiques (sélecteur à onglets/segmenté, liste éditable à
+  cocher, champ fichier, modale, toast, état vide/chargement), avec des
+  variations de comportement (accessibilité, fermeture, feedback) non
+  intentionnelles. C'est la cause mécanique principale de
+  l'incohérence visuelle relevée par l'audit.
+- **Correctif** : construire un petit socle de composants partagés
+  (ex. sous `frontend/src/components/`) couvrant au minimum : segmented
+  control / toggle à N options, liste à cocher avec recherche
+  (regex + case-sensitive — réutilisé par les actions 1/2 de ce plan),
+  champ fichier unifié (upload local + URL externe + download/externe),
+  modale avec contrat commun (Escape, focus trap, confirmation de
+  fermeture si contenu modifié), toast, état vide/chargement. Les
+  actions 1/2/6 de ce plan doivent consommer ce socle plutôt que
+  réimplémenter leur propre variante — à dispatcher en coordination
+  (ce socle peut être construit à l'occasion de la première de ces
+  actions qui en a besoin, comme déjà noté pour le composant de liste
+  à cocher).
+- **Effort** : élevé — travail transverse touchant de nombreuses pages
+  pour l'adoption complète, même si le socle lui-même (nouveaux
+  composants) peut être construit progressivement.
+- **Fichiers** : nouveau(x) composant(s) dans `frontend/src/components/`,
+  puis adoption progressive dans `NavigationPage.tsx`, `DashboardPage.tsx`,
+  `OverviewPage.tsx`, `ConfigurationPage.tsx`, `Sidebar.tsx`, `Navbar.tsx`.
+- **Statut** : 🔲 à faire — après clôture de Mark 12 ; à coordonner avec
+  les actions 1/2/6 (premiers consommateurs naturels du socle).
+
+## 10. Contrat d'erreur unifié
+
+> Issu de l'audit UX (`doc/audit-ux-2026-12-09.md`), 3e des 3 chantiers
+> à plus fort levier. Résout 9.1 (22 occurrences de
+> `.catch(() => {})`), 9.8 (3 mécanismes de feedback concurrents :
+> toast/texte inline/silence), 3.8 (« Aucun objet trouvé » identique
+> pour un vrai vide et un échec de chargement).
+
+- **Problème** : une erreur réseau/RBAC se traduit aujourd'hui par un
+  écran vide ou une liste manquante, sans aucun message, dans 22
+  endroits identifiés par l'audit à travers `Sidebar.tsx`,
+  `NavigationPage.tsx`, `DiagramPage.tsx`, `OverviewPage.tsx`,
+  `ConfigurationPage.tsx`, `Navbar.tsx`. Impossible de distinguer "il
+  n'y a vraiment rien" de "le chargement a échoué".
+- **Correctif** : supprimer les `.catch(() => {})` silencieux au profit
+  d'un chemin d'erreur explicite systématique ; un seul canal de
+  feedback utilisateur (probablement le toast déjà utilisé par
+  `NavigationPage.tsx`/`ConfigurationPage.tsx`, étendu aux autres
+  pages, en consommant le composant toast du socle partagé de l'action
+  9) ; distinguer visuellement un état "vide" d'un état "échec de
+  chargement" partout où une liste/un tableau peut être vide.
+- **Effort** : moyen — mécanique mais répété sur de nombreux fichiers ;
+  bénéficie d'être fait après l'action 9 (toast partagé disponible).
+- **Fichiers** : très large (tous les fichiers listés au point
+  Problème ci-dessus).
+- **Statut** : 🔲 à faire — après clôture de Mark 12 ; idéalement après
+  l'action 9 (toast partagé).
