@@ -132,16 +132,16 @@ def write_object_file(object_id, attribute):
     conn = app.get_db()
     try:
         with conn.cursor() as cur:
-            cur.execute("SELECT id, class, meta_class, tenants, deleted_at FROM object WHERE id = %s", (object_id,))
+            cur.execute("SELECT id, class, module, tenants, deleted_at FROM object WHERE id = %s", (object_id,))
             obj = cur.fetchone()
         if not obj:
             abort(404, description="Objet non trouvé")
-        _, obj_class, obj_meta_class, obj_tenants_raw, obj_deleted_at = obj
+        _, obj_class, obj_module, obj_tenants_raw, obj_deleted_at = obj
         if obj_deleted_at is not None:
             abort(404, description="Objet non trouvé")
 
         with conn.cursor() as cur:
-            cur.execute("SELECT data FROM definition WHERE meta_class = %s", (obj_meta_class,))
+            cur.execute("SELECT data FROM module WHERE name = %s", (obj_module,))
             defn = cur.fetchone()
         class_def = None
         if defn:
@@ -237,8 +237,8 @@ def write_object_file(object_id, attribute):
         raise e
 
 
-def _lookup_attr_type(conn, meta_class, cls, attribute):
-    """Type déclaré de `attribute` sur (meta_class, cls), utilisé uniquement
+def _lookup_attr_type(conn, module, cls, attribute):
+    """Type déclaré de `attribute` sur (module, cls), utilisé uniquement
     pour décider `Content-Disposition: inline` vs `attachment` (read_object_file
     ci-dessous) - jamais une décision de chiffrement/masquage à proprement
     parler, mais résolu via `_resolve_attr_def` (plan-mark3.md action 21bis)
@@ -248,7 +248,7 @@ def _lookup_attr_type(conn, meta_class, cls, attribute):
     ne vaut de toute façon jamais `== "image"` plus bas, donc retombe
     toujours sur `attachment`)."""
     with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
-        cur.execute("SELECT data FROM definition WHERE meta_class = %s", (meta_class,))
+        cur.execute("SELECT data FROM module WHERE name = %s", (module,))
         defn = cur.fetchone()
     if not defn:
         return None
@@ -427,7 +427,7 @@ def read_object_file(object_id, attribute):
             _self_heal_broken_pointer(conn, object_id, attribute, pointer)
         abort(404, description="Fichier introuvable sur le stockage")
 
-    attr_type = _lookup_attr_type(conn, obj["meta_class"], obj["class"], attribute)
+    attr_type = _lookup_attr_type(conn, obj["module"], obj["class"], attribute)
     ext = extension_of(filename)
     content_type = _CONTENT_TYPES.get(ext, "application/octet-stream")
     inline = attr_type == "image" and ext in ("jpg", "jpeg", "png")
@@ -486,16 +486,16 @@ def write_object_file_reference(object_id, attribute):
     conn = app.get_db()
     try:
         with conn.cursor() as cur:
-            cur.execute("SELECT id, class, meta_class, tenants, deleted_at FROM object WHERE id = %s", (object_id,))
+            cur.execute("SELECT id, class, module, tenants, deleted_at FROM object WHERE id = %s", (object_id,))
             obj = cur.fetchone()
         if not obj:
             abort(404, description="Objet non trouvé")
-        _, obj_class, obj_meta_class, obj_tenants_raw, obj_deleted_at = obj
+        _, obj_class, obj_module, obj_tenants_raw, obj_deleted_at = obj
         if obj_deleted_at is not None:
             abort(404, description="Objet non trouvé")
 
         with conn.cursor() as cur:
-            cur.execute("SELECT data FROM definition WHERE meta_class = %s", (obj_meta_class,))
+            cur.execute("SELECT data FROM module WHERE name = %s", (obj_module,))
             defn = cur.fetchone()
         class_def = None
         if defn:

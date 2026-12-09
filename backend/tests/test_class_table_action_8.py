@@ -1,22 +1,22 @@
 """Tests ciblés sur plan-mark11.md action 8 : id stable par classe, table
-SQL dédiée `class` (id SERIAL PK, definition_id INT NOT NULL REFERENCES
-definition(id), name TEXT NOT NULL, UNIQUE(definition_id, name)).
+SQL dédiée `class` (id SERIAL PK, module_id INT NOT NULL REFERENCES
+module(id), name TEXT NOT NULL, UNIQUE(module_id, name)).
 
 Synchronisée exclusivement par `POST /api/init` (`init_from_model_files`,
-`backend/routes/routes_init.py`) : upsert `ON CONFLICT (definition_id,
+`backend/routes/routes_init.py`) : upsert `ON CONFLICT (module_id,
 name) DO NOTHING` pour chaque classe de `store_data["classes"]`, jamais de
 `DO UPDATE` (un renommage crée une nouvelle ligne), jamais de suppression
 d'une ligne orpheline (classe retirée du fichier rechargé).
 
 Exposée en lecture sous le nom `class_db_id` par `GET /api/read/class`
-(list_classes) et `GET /api/read/<meta_class>` (get_classes_by_meta_class),
+(list_classes) et `GET /api/read/<module>` (get_classes_by_module),
 distinct du champ `"id"` - index global 1-based - déjà exposé par
 `GET /api/read/class/<int:class_id>` (get_class_by_id).
 
 Même convention que test_model_version_action_5.py/
 test_rbac_class_tenant_scope.py : pas de vraie base Postgres,
 get_db()/get_auth_context() monkeypatchés avec un FakeConn/FakeCursor
-dédié (store `definition` + liste `class`, logique d'upsert/ON CONFLICT
+dédié (store `module` + liste `class`, logique d'upsert/ON CONFLICT
 DO NOTHING simulée en Python), SCHEMA_PATH doit pointer vers le vrai
 model/schema.json du dépôt. Lancer avec, depuis la racine du dépôt :
 
@@ -38,7 +38,7 @@ def make_ctx(is_global_admin=False, is_tenant_admin=False, is_tenant_readonly=Fa
 
 class FakeDB:
     def __init__(self):
-        self.definitions = {}
+        self.modules = {}
         self.class_rows = []
         self._next_def_id = 1
         self._next_class_id = 1
@@ -46,8 +46,8 @@ class FakeDB:
 
 class FakeCursor:
     """Simule juste assez de l'API psycopg2 pour init_from_model_files
-    (table `definition` + nouvelle table `class`) et les endpoints de
-    lecture list_classes/get_classes_by_meta_class/get_class_by_id."""
+    (table `module` + nouvelle table `class`) et les endpoints de
+    lecture list_classes/get_classes_by_module/get_class_by_id."""
 
     def __init__(self, db):
         self.db = db
@@ -66,51 +66,51 @@ class FakeCursor:
         sql_norm = " ".join(sql.split())
         params = params or ()
 
-        if sql_norm.startswith("SELECT data FROM definition WHERE meta_class"):
-            row = self.db.definitions.get(params[0])
+        if sql_norm.startswith("SELECT data FROM module WHERE name"):
+            row = self.db.modules.get(params[0])
             self._result = {"data": row["data"]} if row else None
 
-        elif sql_norm.startswith("SELECT id, meta_class, data FROM definition ORDER BY meta_class"):
+        elif sql_norm.startswith("SELECT id, name, data FROM module ORDER BY name"):
             self._results = [
-                {"id": row["id"], "meta_class": mc, "data": row["data"]}
-                for mc, row in sorted(self.db.definitions.items())
+                {"id": row["id"], "name": mc, "data": row["data"]}
+                for mc, row in sorted(self.db.modules.items())
             ]
 
-        elif sql_norm.startswith("SELECT id, meta_class, data FROM definition WHERE meta_class"):
-            row = self.db.definitions.get(params[0])
-            self._result = {"id": row["id"], "meta_class": params[0], "data": row["data"]} if row else None
+        elif sql_norm.startswith("SELECT id, name, data FROM module WHERE name"):
+            row = self.db.modules.get(params[0])
+            self._result = {"id": row["id"], "name": params[0], "data": row["data"]} if row else None
 
-        elif sql_norm.startswith("INSERT INTO definition"):
-            meta_class, data_json = params
+        elif sql_norm.startswith("INSERT INTO module"):
+            module_name, data_json = params
             data = json.loads(data_json)
-            if meta_class in self.db.definitions:
-                def_id = self.db.definitions[meta_class]["id"]
-                self.db.definitions[meta_class]["data"] = data
+            if module_name in self.db.modules:
+                def_id = self.db.modules[module_name]["id"]
+                self.db.modules[module_name]["data"] = data
             else:
                 def_id = self.db._next_def_id
                 self.db._next_def_id += 1
-                self.db.definitions[meta_class] = {"id": def_id, "data": data}
+                self.db.modules[module_name] = {"id": def_id, "data": data}
             self._result = {"id": def_id}
 
         elif sql_norm.startswith("INSERT INTO class"):
-            definition_id, name = params
+            module_id, name = params
             exists = any(
-                r["definition_id"] == definition_id and r["name"] == name
+                r["module_id"] == module_id and r["name"] == name
                 for r in self.db.class_rows
             )
             if not exists:
                 new_id = self.db._next_class_id
                 self.db._next_class_id += 1
-                self.db.class_rows.append({"id": new_id, "definition_id": definition_id, "name": name})
+                self.db.class_rows.append({"id": new_id, "module_id": module_id, "name": name})
 
-        elif sql_norm.startswith("SELECT definition_id, name, id FROM class WHERE definition_id = ANY"):
-            (definition_ids,) = params
-            ids = set(definition_ids)
-            self._results = [dict(r) for r in self.db.class_rows if r["definition_id"] in ids]
+        elif sql_norm.startswith("SELECT module_id, name, id FROM class WHERE module_id = ANY"):
+            (module_ids,) = params
+            ids = set(module_ids)
+            self._results = [dict(r) for r in self.db.class_rows if r["module_id"] in ids]
 
-        elif sql_norm.startswith("SELECT name, id FROM class WHERE definition_id"):
-            (definition_id,) = params
-            self._results = [dict(r) for r in self.db.class_rows if r["definition_id"] == definition_id]
+        elif sql_norm.startswith("SELECT name, id FROM class WHERE module_id"):
+            (module_id,) = params
+            self._results = [dict(r) for r in self.db.class_rows if r["module_id"] == module_id]
 
         else:
             raise AssertionError(f"SQL non géré par FakeCursor : {sql_norm!r}")
@@ -153,7 +153,7 @@ def _class_rows_by_name(db):
 
 # ---------------------------------------------------------------------
 # (a) Premier /api/init : crée les lignes `class` pour les classes du
-#     meta_class chargé.
+#     module chargé.
 # ---------------------------------------------------------------------
 
 def test_first_init_creates_class_rows(client, monkeypatch, tmp_path):
@@ -176,8 +176,8 @@ def test_first_init_creates_class_rows(client, monkeypatch, tmp_path):
     assert resp.get_json()["loaded"] == ["personne"]
     by_name = _class_rows_by_name(db)
     assert set(by_name.keys()) == {"personne_physique", "personne_morale"}
-    def_id = db.definitions["personne"]["id"]
-    assert all(r["definition_id"] == def_id for r in db.class_rows)
+    def_id = db.modules["personne"]["id"]
+    assert all(r["module_id"] == def_id for r in db.class_rows)
 
 
 # ---------------------------------------------------------------------
@@ -254,7 +254,7 @@ def test_class_removed_from_reloaded_file_stays_orphaned(client, monkeypatch, tm
 
 # ---------------------------------------------------------------------
 # (d) Le endpoint de lecture choisi (GET /api/read/class et
-#     GET /api/read/<meta_class>) expose bien le nouvel id stable
+#     GET /api/read/<module>) expose bien le nouvel id stable
 #     "class_db_id", distinct du champ "id"-index de
 #     GET /api/read/class/<id>.
 # ---------------------------------------------------------------------
@@ -299,7 +299,7 @@ def test_read_endpoints_expose_class_db_id_distinct_from_index_id(client, monkey
     assert by_class["personne_morale"]["class_db_id"] == 2
     assert by_class["personne_defunte"]["class_db_id"] == 3
 
-    # GET /api/read/<meta_class> (get_classes_by_meta_class)
+    # GET /api/read/<module> (get_classes_by_module)
     resp = client.get("/api/read/personne")
     assert resp.status_code == 200
     by_class_mc = {c["class"]: c for c in resp.get_json()["classes"]}
@@ -363,7 +363,7 @@ def test_renaming_class_creates_new_row_old_one_orphaned(client, monkeypatch, tm
 #     déjà en base taguée hors du périmètre du tenant-admin courant
 #     (_existing_class_out_of_tenant_scope -> True) est "skippée" et
 #     réinjectée telle quelle dans merged_classes - l'upsert `class` qui
-#     suit sur cette classe inchangée (même nom, même definition_id) doit
+#     suit sur cette classe inchangée (même nom, même module_id) doit
 #     rester un no-op : même id stable après le reload, pas de doublon.
 # ---------------------------------------------------------------------
 
@@ -404,7 +404,7 @@ def test_tenant_admin_skip_keeps_class_row_upsert_a_noop(client, monkeypatch, tm
 
     assert resp.status_code == 200
     body = resp.get_json()
-    skipped_classes = {s["class"] for s in body["skipped"] if s.get("meta_class") == "personne"}
+    skipped_classes = {s["class"] for s in body["skipped"] if s.get("module") == "personne"}
     assert skipped_classes == {"personne_physique", "personne_etrangere"}
 
     ids_after = _class_rows_by_name(db)

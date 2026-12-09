@@ -435,7 +435,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "Comptage courant par meta-classe - gauge miami_vice_object_count{dimension=\"meta_class\"}, labels exacts émis par backend/telemetry.py (recalculé toutes les heures par backend/scheduler.py). Une barre par valeur du label key (nom de meta-classe). Requête filtrée sur tenant=\"_all_\" (plan-mark10.md action 1, correctif post-revue 2026-12-07) : le gauge porte aussi un label tenant depuis cette action, ce panel agrège tous les tenants (équivalent de l'option \"Tous\" du sélecteur Navbar) via le label dédié _all_ (comptage UNION, un objet multi-tenant compté une seule fois) - un premier essai avec sum by (dimension, key) sommait à tort les labels par-tenant, volontairement en chevauchement, d'où un double comptage corrigé depuis.",
+      "description": "Comptage courant par module - gauge miami_vice_object_count{dimension=\"module\"}, labels exacts émis par backend/telemetry.py (recalculé toutes les heures par backend/scheduler.py). Une barre par valeur du label key (nom de module). Requête filtrée sur tenant=\"_all_\" (plan-mark10.md action 1, correctif post-revue 2026-12-07) : le gauge porte aussi un label tenant depuis cette action, ce panel agrège tous les tenants (équivalent de l'option \"Tous\" du sélecteur Navbar) via le label dédié _all_ (comptage UNION, un objet multi-tenant compté une seule fois) - un premier essai avec sum by (dimension, key) sommait à tort les labels par-tenant, volontairement en chevauchement, d'où un double comptage corrigé depuis.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -493,13 +493,13 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "miami_vice_object_count{dimension=\"meta_class\", tenant=\"_all_\"}",
+          "expr": "miami_vice_object_count{dimension=\"module\", tenant=\"_all_\"}",
           "instant": true,
           "legendFormat": "{{key}}",
           "refId": "A"
         }
       ],
-      "title": "Comptage courant par meta-classe",
+      "title": "Comptage courant par module",
       "type": "bargauge"
     },
     {
@@ -651,7 +651,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "Tendance historique par meta-classe - équivalent Grafana de GET /api/overview/object_counts/trend?dimension=meta_class (backend/routes/routes_overview.py), même métrique source (miami_vice_object_count, un point/heure émis par backend/scheduler.py). Plage temporelle pilotée par le sélecteur de dashboard.",
+      "description": "Tendance historique par module - équivalent Grafana de GET /api/overview/object_counts/trend?dimension=module (backend/routes/routes_overview.py), même métrique source (miami_vice_object_count, un point/heure émis par backend/scheduler.py). Plage temporelle pilotée par le sélecteur de dashboard.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -730,12 +730,12 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "miami_vice_object_count{dimension=\"meta_class\", tenant=\"_all_\"}",
+          "expr": "miami_vice_object_count{dimension=\"module\", tenant=\"_all_\"}",
           "legendFormat": "{{key}}",
           "refId": "A"
         }
       ],
-      "title": "Tendance par meta-classe",
+      "title": "Tendance par module",
       "type": "timeseries"
     },
     {

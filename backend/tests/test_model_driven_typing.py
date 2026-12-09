@@ -46,8 +46,8 @@ class _FakeNow:
 
 class FakeDB:
     def __init__(self):
-        self.definitions = {}  # meta_class -> {"id":.., "data": {...}}
-        self.objects = {}  # id -> {"meta_class":.., "class":.., "tenants":..}
+        self.modules = {}  # module name -> {"id":.., "data": {...}}
+        self.objects = {}  # id -> {"module":.., "class":.., "tenants":..}
         self.attributes = {}  # id -> {"object_id":.., "domain":.., "name":..}
         # id -> {"attribute_id":.., "value_integer":.., "value_float":..,
         #        "value_string":.., "joint_id":.., "valid_to": None|"now"}
@@ -59,8 +59,11 @@ class FakeDB:
         self._next_attr_id = 1
         self._next_val_id = 1
 
-    def seed_definition(self, meta_class, classes):
-        self.definitions[meta_class] = {"id": self._next_def_id, "data": {"meta_class": meta_class, "classes": classes}}
+    def seed_module(self, module_name, classes):
+        # Clé "meta_class" conservée dans `data` (contenu JSONB régi par
+        # model/schema.json, non renommé dans cette passe) - cf. décision
+        # passe A plan-mark12.md action 1.
+        self.modules[module_name] = {"id": self._next_def_id, "data": {"meta_class": module_name, "classes": classes}}
         self._next_def_id += 1
 
 
@@ -87,32 +90,32 @@ class FakeCursor:
         sql_norm = " ".join(sql.split())
         params = params or ()
 
-        if sql_norm.startswith("SELECT data FROM definition WHERE meta_class"):
-            row = self.db.definitions.get(params[0])
+        if sql_norm.startswith("SELECT data FROM module WHERE name"):
+            row = self.db.modules.get(params[0])
             if row is None:
                 self._result = None
             else:
                 self._result = {"data": row["data"]} if self._is_dict_cursor() else (row["data"],)
 
-        elif sql_norm.startswith("SELECT id, data FROM definition WHERE meta_class"):
-            row = self.db.definitions.get(params[0])
+        elif sql_norm.startswith("SELECT id, data FROM module WHERE name"):
+            row = self.db.modules.get(params[0])
             self._result = {"id": row["id"], "data": row["data"]} if row else None
 
-        elif sql_norm.startswith("UPDATE definition SET data"):
+        elif sql_norm.startswith("UPDATE module SET data"):
             data_json, row_id = params
-            for row in self.db.definitions.values():
+            for row in self.db.modules.values():
                 if row["id"] == row_id:
                     row["data"] = json.loads(data_json)
                     break
 
-        elif sql_norm.startswith("INSERT INTO definition"):
-            meta_class, data_json = params
-            if meta_class in self.db.definitions:
-                def_id = self.db.definitions[meta_class]["id"]
-                self.db.definitions[meta_class]["data"] = json.loads(data_json)
+        elif sql_norm.startswith("INSERT INTO module"):
+            module_name, data_json = params
+            if module_name in self.db.modules:
+                def_id = self.db.modules[module_name]["id"]
+                self.db.modules[module_name]["data"] = json.loads(data_json)
             else:
                 def_id = self.db._next_def_id
-                self.db.definitions[meta_class] = {"id": def_id, "data": json.loads(data_json)}
+                self.db.modules[module_name] = {"id": def_id, "data": json.loads(data_json)}
                 self.db._next_def_id += 1
             # RETURNING id (plan-mark11.md action 8) : récupéré par
             # init_from_model_files pour synchroniser la table `class`.
@@ -126,38 +129,38 @@ class FakeCursor:
             # vérifier `class`.
             pass
 
-        elif sql_norm.startswith("DELETE FROM definition WHERE meta_class"):
-            (meta_class,) = params
-            if meta_class in self.db.definitions:
-                del self.db.definitions[meta_class]
+        elif sql_norm.startswith("DELETE FROM module WHERE name"):
+            (module_name,) = params
+            if module_name in self.db.modules:
+                del self.db.modules[module_name]
                 self.rowcount = 1
             else:
                 self.rowcount = 0
 
-        elif sql_norm.startswith("SELECT meta_class, data FROM definition WHERE meta_class !="):
-            # Unicité du nom de classe entre meta-classes (plan-mark3.md
+        elif sql_norm.startswith("SELECT name, data FROM module WHERE name !="):
+            # Unicité du nom de classe entre modules (plan-mark3.md
             # action 22, specifications/07-roadmap.md §10.19), scan de
             # _check_class_name_unique dans routes_write.py.
             (excluded,) = params
             self._results = [
-                {"meta_class": mc, "data": row["data"]}
-                for mc, row in self.db.definitions.items() if mc != excluded
+                {"name": mc, "data": row["data"]}
+                for mc, row in self.db.modules.items() if mc != excluded
             ]
 
         elif sql_norm.startswith("SELECT id, tenants, deleted_at FROM object WHERE id"):
             obj = self.db.objects.get(params[0])
             self._result = (obj["id"], obj["tenants"], obj["deleted_at"]) if obj else None
 
-        elif sql_norm.startswith("SELECT id, class, meta_class, tenants, deleted_at FROM object WHERE id"):
+        elif sql_norm.startswith("SELECT id, class, module, tenants, deleted_at FROM object WHERE id"):
             obj = self.db.objects.get(params[0])
             if obj is None:
                 self._result = None
             elif self._is_dict_cursor():
                 self._result = dict(obj)
             else:
-                self._result = (obj["id"], obj["class"], obj["meta_class"], obj["tenants"], obj["deleted_at"])
+                self._result = (obj["id"], obj["class"], obj["module"], obj["tenants"], obj["deleted_at"])
 
-        elif sql_norm.startswith("SELECT id, meta_class, class, tenants FROM object WHERE id"):
+        elif sql_norm.startswith("SELECT id, module, class, tenants FROM object WHERE id"):
             obj = self.db.objects.get(params[0])
             self._result = dict(obj) if obj else None
 
@@ -177,15 +180,15 @@ class FakeCursor:
             self._result = (obj["id"], obj["deleted_at"], obj["tenants"]) if obj else None
 
         elif sql_norm.startswith("INSERT INTO object"):
-            meta_class, cls, tenants = params
+            module_name, cls, tenants = params
             obj_id = self.db._next_obj_id
             self.db._next_obj_id += 1
-            self.db.objects[obj_id] = {"id": obj_id, "meta_class": meta_class, "class": cls, "tenants": tenants, "deleted_at": None}
+            self.db.objects[obj_id] = {"id": obj_id, "module": module_name, "class": cls, "tenants": tenants, "deleted_at": None}
             self._result = (obj_id,)
 
-        elif sql_norm.startswith("UPDATE object SET meta_class"):
-            meta_class, cls, tenants, obj_id = params
-            self.db.objects[obj_id].update({"meta_class": meta_class, "class": cls, "tenants": tenants})
+        elif sql_norm.startswith("UPDATE object SET module"):
+            module_name, cls, tenants, obj_id = params
+            self.db.objects[obj_id].update({"module": module_name, "class": cls, "tenants": tenants})
 
         elif sql_norm.startswith("UPDATE object SET deleted_at = now() WHERE id = %s RETURNING deleted_at"):
             (obj_id,) = params
@@ -221,7 +224,7 @@ class FakeCursor:
                 if not src_tenants or set(src_tenants.split(",")) & actor_tenants:
                     v["valid_to"] = "now"
 
-        elif sql_norm.startswith("SELECT av.id, a.name, o.meta_class, o.class"):
+        elif sql_norm.startswith("SELECT av.id, a.name, o.module, o.class"):
             target = params[0]
             actor_tenants = set(params[1] or []) if len(params) > 1 else None
             rows = []
@@ -238,7 +241,7 @@ class FakeCursor:
                     owner_tenants = owner_obj.get("tenants")
                     if owner_tenants and not (set(owner_tenants.split(",")) & actor_tenants):
                         continue
-                rows.append((v["id"], attr["name"], owner_obj["meta_class"], owner_obj["class"]))
+                rows.append((v["id"], attr["name"], owner_obj["module"], owner_obj["class"]))
             self._results = rows
 
         # Aucune branche DELETE FROM attribute / attribute_value, volontairement :
@@ -378,7 +381,7 @@ REGISTRE = [
 
 
 def _seed(db):
-    db.seed_definition("registre", REGISTRE)
+    db.seed_module("registre", REGISTRE)
 
 
 def _value_rows(db, object_id, attr_name):
@@ -402,7 +405,7 @@ def test_write_object_string_numeric_looking_stays_string(client, db_and_ctx):
     _seed(db)
 
     resp = client.post("/api/write/object", json={
-        "meta_class": "registre",
+        "module": "registre",
         "class": "immatriculation",
         "attributes": {"matricule": "007"},
     })
@@ -420,7 +423,7 @@ def test_write_attribute_value_string_numeric_looking_stays_string(client, db_an
     db = db_and_ctx
     _seed(db)
     resp = client.post("/api/write/object", json={
-        "meta_class": "registre", "class": "immatriculation", "attributes": {"matricule": "123"},
+        "module": "registre", "class": "immatriculation", "attributes": {"matricule": "123"},
     })
     object_id = resp.get_json()["id"]
 
@@ -441,7 +444,7 @@ def test_write_object_integer_and_float_ok(client, db_and_ctx):
     db = db_and_ctx
     _seed(db)
     resp = client.post("/api/write/object", json={
-        "meta_class": "registre", "class": "immatriculation",
+        "module": "registre", "class": "immatriculation",
         "attributes": {"matricule": "100", "age": 42, "taux": 3.14},
     })
     assert resp.status_code == 201, resp.get_json()
@@ -458,7 +461,7 @@ def test_write_attribute_value_integer_ok(client, db_and_ctx):
     db = db_and_ctx
     _seed(db)
     resp = client.post("/api/write/object", json={
-        "meta_class": "registre", "class": "immatriculation", "attributes": {"matricule": "100", "age": 1},
+        "module": "registre", "class": "immatriculation", "attributes": {"matricule": "100", "age": 1},
     })
     object_id = resp.get_json()["id"]
 
@@ -473,7 +476,7 @@ def test_write_attribute_value_integer_invalid_rejected(client, db_and_ctx):
     db = db_and_ctx
     _seed(db)
     resp = client.post("/api/write/object", json={
-        "meta_class": "registre", "class": "immatriculation", "attributes": {"matricule": "100", "age": 1},
+        "module": "registre", "class": "immatriculation", "attributes": {"matricule": "100", "age": 1},
     })
     object_id = resp.get_json()["id"]
 
@@ -490,7 +493,7 @@ def test_write_object_constraint_violation_in_list_detected_per_element(client, 
     db = db_and_ctx
     _seed(db)
     resp = client.post("/api/write/object", json={
-        "meta_class": "registre", "class": "immatriculation",
+        "module": "registre", "class": "immatriculation",
         "attributes": {"matricule": ["123", "abc"]},
     })
     assert resp.status_code == 400
@@ -501,7 +504,7 @@ def test_write_object_constraint_ok_for_all_elements_in_list(client, db_and_ctx)
     db = db_and_ctx
     _seed(db)
     resp = client.post("/api/write/object", json={
-        "meta_class": "registre", "class": "immatriculation",
+        "module": "registre", "class": "immatriculation",
         "attributes": {"matricule": ["123", "456"]},
     })
     assert resp.status_code == 201, resp.get_json()
@@ -521,7 +524,7 @@ def test_write_attribute_value_constraint_violation_rejected(client, db_and_ctx)
     db = db_and_ctx
     _seed(db)
     resp = client.post("/api/write/object", json={
-        "meta_class": "registre", "class": "immatriculation", "attributes": {"matricule": "100"},
+        "module": "registre", "class": "immatriculation", "attributes": {"matricule": "100"},
     })
     object_id = resp.get_json()["id"]
 
@@ -534,7 +537,7 @@ def test_write_attribute_value_constraint_ok(client, db_and_ctx):
     db = db_and_ctx
     _seed(db)
     resp = client.post("/api/write/object", json={
-        "meta_class": "registre", "class": "immatriculation", "attributes": {"matricule": "100"},
+        "module": "registre", "class": "immatriculation", "attributes": {"matricule": "100"},
     })
     object_id = resp.get_json()["id"]
 
@@ -553,7 +556,7 @@ def test_write_object_malformed_constraint_regex_returns_400_not_500(client, db_
     db = db_and_ctx
     _seed(db)
     resp = client.post("/api/write/object", json={
-        "meta_class": "registre", "class": "immatriculation",
+        "module": "registre", "class": "immatriculation",
         "attributes": {"matricule": "100", "code_regex_cassee": "whatever"},
     })
     assert resp.status_code == 400
@@ -564,7 +567,7 @@ def test_write_attribute_value_malformed_constraint_regex_returns_400_not_500(cl
     db = db_and_ctx
     _seed(db)
     resp = client.post("/api/write/object", json={
-        "meta_class": "registre", "class": "immatriculation", "attributes": {"matricule": "100"},
+        "module": "registre", "class": "immatriculation", "attributes": {"matricule": "100"},
     })
     object_id = resp.get_json()["id"]
 
@@ -574,21 +577,21 @@ def test_write_attribute_value_malformed_constraint_regex_returns_400_not_500(cl
 
 
 # ---------------------------------------------------------------------
-# 4. Classe/meta_class non définie rejetée en 400 par write_object.
+# 4. Classe/module non défini rejeté en 400 par write_object.
 # ---------------------------------------------------------------------
 
-def test_write_object_unknown_meta_class_rejected(client, db_and_ctx):
+def test_write_object_unknown_module_rejected(client, db_and_ctx):
     resp = client.post("/api/write/object", json={
-        "meta_class": "inconnue", "class": "whatever", "attributes": {},
+        "module": "inconnue", "class": "whatever", "attributes": {},
     })
     assert resp.status_code == 400
 
 
-def test_write_object_unknown_class_in_known_meta_class_rejected(client, db_and_ctx):
+def test_write_object_unknown_class_in_known_module_rejected(client, db_and_ctx):
     db = db_and_ctx
     _seed(db)
     resp = client.post("/api/write/object", json={
-        "meta_class": "registre", "class": "classe_inconnue", "attributes": {},
+        "module": "registre", "class": "classe_inconnue", "attributes": {},
     })
     assert resp.status_code == 400
 
@@ -602,7 +605,7 @@ def test_write_object_undeclared_attribute_rejected(client, db_and_ctx):
     db = db_and_ctx
     _seed(db)
     resp = client.post("/api/write/object", json={
-        "meta_class": "registre", "class": "immatriculation",
+        "module": "registre", "class": "immatriculation",
         "attributes": {"attribut_fantome": "valeur"},
     })
     assert resp.status_code == 400
@@ -613,7 +616,7 @@ def test_write_attribute_value_undeclared_attribute_rejected(client, db_and_ctx)
     db = db_and_ctx
     _seed(db)
     resp = client.post("/api/write/object", json={
-        "meta_class": "registre", "class": "immatriculation", "attributes": {"matricule": "100"},
+        "module": "registre", "class": "immatriculation", "attributes": {"matricule": "100"},
     })
     object_id = resp.get_json()["id"]
 
@@ -631,7 +634,7 @@ def test_write_attribute_value_joint_type_rejected(client, db_and_ctx):
     db = db_and_ctx
     _seed(db)
     resp = client.post("/api/write/object", json={
-        "meta_class": "registre", "class": "immatriculation", "attributes": {"matricule": "100"},
+        "module": "registre", "class": "immatriculation", "attributes": {"matricule": "100"},
     })
     object_id = resp.get_json()["id"]
 
@@ -640,14 +643,14 @@ def test_write_attribute_value_joint_type_rejected(client, db_and_ctx):
 
 
 # ---------------------------------------------------------------------
-# 7. jsonschema.validate activé sur write_class / write_metaclass : une
+# 7. jsonschema.validate activé sur write_class / write_module : une
 #    classe invalide au regard du modèle (type d'attribut inconnu) est
 #    rejetée en 400 plutôt qu'acceptée silencieusement.
 # ---------------------------------------------------------------------
 
-def test_write_metaclass_invalid_schema_rejected(client, db_and_ctx):
-    resp = client.post("/api/write/metaclass", json={
-        "meta_class": "cassee",
+def test_write_module_invalid_schema_rejected(client, db_and_ctx):
+    resp = client.post("/api/write/module", json={
+        "module": "cassee",
         "classes": [
             {"class": "x", "attributes": [{"domain": "d", "name": "n", "type": "type_invalide"}]},
         ],
@@ -655,9 +658,9 @@ def test_write_metaclass_invalid_schema_rejected(client, db_and_ctx):
     assert resp.status_code == 400
 
 
-def test_write_metaclass_valid_schema_accepted(client, db_and_ctx):
-    resp = client.post("/api/write/metaclass", json={
-        "meta_class": "nouvelle",
+def test_write_module_valid_schema_accepted(client, db_and_ctx):
+    resp = client.post("/api/write/module", json={
+        "module": "nouvelle",
         "classes": [
             {"class": "x", "attributes": [{"domain": "d", "name": "n", "type": "string"}]},
         ],
@@ -666,23 +669,23 @@ def test_write_metaclass_valid_schema_accepted(client, db_and_ctx):
 
 
 # ---------------------------------------------------------------------
-# 7bis. Unicité du nom de classe entre meta-classes (plan-mark3.md action 22,
+# 7bis. Unicité du nom de classe entre modules (plan-mark3.md action 22,
 #    specifications/07-roadmap.md §10.19) : _check_class_name_unique,
-#    partagée par write_class et write_metaclass. Un nom de classe déjà
-#    présent dans une AUTRE meta-classe est un conflit (409, message nommant
-#    la classe et la meta-classe en conflit) ; le remplacement d'une classe
-#    au sein de SA PROPRE meta-classe (meta_class_name exclu du scan SQL
-#    `WHERE meta_class != %s`) reste une mise à jour légitime, pas un 409.
+#    partagée par write_class et write_module. Un nom de classe déjà
+#    présent dans un AUTRE module est un conflit (409, message nommant
+#    la classe et le module en conflit) ; le remplacement d'une classe
+#    au sein de SON PROPRE module (module_name exclu du scan SQL
+#    `WHERE name != %s`) reste une mise à jour légitime, pas un 409.
 # ---------------------------------------------------------------------
 
-def test_write_metaclass_class_name_conflict_with_other_metaclass_rejected(client, db_and_ctx):
+def test_write_module_class_name_conflict_with_other_module_rejected(client, db_and_ctx):
     db = db_and_ctx
-    db.seed_definition("alpha", [
+    db.seed_module("alpha", [
         {"class": "foo", "attributes": [{"domain": "d", "name": "n", "type": "string"}]},
     ])
 
-    resp = client.post("/api/write/metaclass", json={
-        "meta_class": "beta",
+    resp = client.post("/api/write/module", json={
+        "module": "beta",
         "classes": [
             {"class": "foo", "attributes": [{"domain": "d", "name": "n", "type": "string"}]},
         ],
@@ -691,45 +694,45 @@ def test_write_metaclass_class_name_conflict_with_other_metaclass_rejected(clien
     body = resp.get_data(as_text=True)
     assert "foo" in body
     assert "alpha" in body
-    assert "beta" not in db.definitions
+    assert "beta" not in db.modules
 
 
-def test_write_metaclass_replace_within_same_metaclass_not_a_conflict(client, db_and_ctx):
+def test_write_module_replace_within_same_module_not_a_conflict(client, db_and_ctx):
     db = db_and_ctx
-    db.seed_definition("gamma", [
+    db.seed_module("gamma", [
         {"class": "foo", "attributes": [{"domain": "d", "name": "n", "type": "string"}]},
     ])
 
-    resp = client.post("/api/write/metaclass", json={
-        "meta_class": "gamma",
+    resp = client.post("/api/write/module", json={
+        "module": "gamma",
         "classes": [
             {"class": "foo", "attributes": [{"domain": "d", "name": "n2", "type": "string"}]},
         ],
     })
     assert resp.status_code == 200, resp.get_json()
     assert resp.get_json()["action"] == "updated"
-    classes = db.definitions["gamma"]["data"]["classes"]
+    classes = db.modules["gamma"]["data"]["classes"]
     assert [a["name"] for a in classes[0]["attributes"]] == ["n2"]
 
 
-def test_write_class_name_conflict_with_other_metaclass_rejected(client, db_and_ctx):
+def test_write_class_name_conflict_with_other_module_rejected(client, db_and_ctx):
     db = db_and_ctx
-    db.seed_definition("alpha2", [
+    db.seed_module("alpha2", [
         {"class": "foo2", "attributes": [{"domain": "d", "name": "n", "type": "string"}]},
     ])
-    db.seed_definition("beta2", [
+    db.seed_module("beta2", [
         {"class": "bar2", "attributes": [{"domain": "d", "name": "n", "type": "string"}]},
     ])
 
     resp = client.post("/api/write/class", json={
-        "meta_class": "beta2",
+        "module": "beta2",
         "class": {"class": "foo2", "attributes": [{"domain": "d", "name": "n", "type": "string"}]},
     })
     assert resp.status_code == 409
     body = resp.get_data(as_text=True)
     assert "foo2" in body
     assert "alpha2" in body
-    # Pas d'assertion sur l'état de db.definitions["beta2"] ici : le
+    # Pas d'assertion sur l'état de db.modules["beta2"] ici : le
     # FakeCursor renvoie la même référence de dict que celle stockée côté
     # "DB" (pas de copie au SELECT), donc le `classes.append(...)` fait par
     # write_class avant l'abort(409) est visible en mémoire même si
@@ -738,48 +741,48 @@ def test_write_class_name_conflict_with_other_metaclass_rejected(client, db_and_
     # fraîche à chaque SELECT) - non représentatif du comportement réel.
 
 
-def test_write_class_replace_within_same_metaclass_not_a_conflict(client, db_and_ctx):
+def test_write_class_replace_within_same_module_not_a_conflict(client, db_and_ctx):
     db = db_and_ctx
-    db.seed_definition("delta2", [
+    db.seed_module("delta2", [
         {"class": "foo3", "attributes": [{"domain": "d", "name": "n", "type": "string"}]},
     ])
 
     resp = client.post("/api/write/class", json={
-        "meta_class": "delta2",
+        "module": "delta2",
         "class": {"class": "foo3", "attributes": [{"domain": "d", "name": "n2", "type": "string"}]},
     })
     assert resp.status_code == 200, resp.get_json()
     assert resp.get_json()["action"] == "updated"
-    classes = db.definitions["delta2"]["data"]["classes"]
+    classes = db.modules["delta2"]["data"]["classes"]
     assert [a["name"] for a in classes[0]["attributes"]] == ["n2"]
 
 
-def test_write_class_malformed_other_class_in_unrelated_metaclass_does_not_crash(client, db_and_ctx):
+def test_write_class_malformed_other_class_in_unrelated_module_does_not_crash(client, db_and_ctx):
     """Correction arbitrage plan-mark3.md action 22, point 2 :
     _check_class_name_unique utilisait `cls["class"]` sans garde - une
-    classe malformée (sans clé "class") présente dans une meta-classe SANS
+    classe malformée (sans clé "class") présente dans un module SANS
     RAPPORT avec l'écriture en cours faisait planter en 500 (KeyError) une
-    écriture par ailleurs valide sur une autre meta-classe. `.get("class")`
-    + garde `is not None` corrige ça : la meta-classe malformée est ignorée
+    écriture par ailleurs valide sur un autre module. `.get("class")`
+    + garde `is not None` corrige ça : le module malformé est ignoré
     silencieusement par le scan, l'écriture valide aboutit normalement.
 
-    Important : "zeta" (la meta-classe éditée) doit déjà exister, sinon
+    Important : "zeta" (le module édité) doit déjà exister, sinon
     write_class renvoie 404 avant même d'atteindre _check_class_name_unique
     et le test ne couvrirait pas du tout le chemin corrigé."""
     db = db_and_ctx
-    db.seed_definition("epsilon", [
+    db.seed_module("epsilon", [
         {"attributes": [{"domain": "d", "name": "n", "type": "string"}]},  # pas de clé "class"
     ])
-    db.seed_definition("zeta", [
+    db.seed_module("zeta", [
         {"class": "existing4", "attributes": [{"domain": "d", "name": "n", "type": "string"}]},
     ])
 
     resp = client.post("/api/write/class", json={
-        "meta_class": "zeta",
+        "module": "zeta",
         "class": {"class": "foo4", "attributes": [{"domain": "d", "name": "n", "type": "string"}]},
     })
     assert resp.status_code == 201, resp.get_json()
-    classes = db.definitions["zeta"]["data"]["classes"]
+    classes = db.modules["zeta"]["data"]["classes"]
     assert sorted(c["class"] for c in classes) == ["existing4", "foo4"]
 
 
@@ -812,7 +815,7 @@ def test_init_loads_real_model_files_with_schema_key(client, monkeypatch, db_and
 
 def _create(client, attributes):
     resp = client.post("/api/write/object", json={
-        "meta_class": "registre", "class": "immatriculation", "attributes": attributes,
+        "module": "registre", "class": "immatriculation", "attributes": attributes,
     })
     assert resp.status_code == 201, resp.get_json()
     return resp.get_json()["id"]
@@ -820,7 +823,7 @@ def _create(client, attributes):
 
 def _update(client, object_id, attributes):
     resp = client.post("/api/write/object", json={
-        "id": object_id, "meta_class": "registre", "class": "immatriculation", "attributes": attributes,
+        "id": object_id, "module": "registre", "class": "immatriculation", "attributes": attributes,
     })
     assert resp.status_code == 200, resp.get_json()
 
@@ -922,7 +925,7 @@ def test_history_joint_id_string_is_coerced_to_int(client, db_and_ctx):
     assert len(_value_rows(db, object_id, "lien")) == 1
 
     bad = client.post("/api/write/object", json={
-        "meta_class": "registre", "class": "immatriculation",
+        "module": "registre", "class": "immatriculation",
         "attributes": {"matricule": "100", "lien": {"joint_id": "abc"}},
     })
     assert bad.status_code == 400
@@ -932,7 +935,7 @@ def test_history_joint_id_bool_is_rejected(client, db_and_ctx):
     db = db_and_ctx
     _seed(db)
     bad = client.post("/api/write/object", json={
-        "meta_class": "registre", "class": "immatriculation",
+        "module": "registre", "class": "immatriculation",
         "attributes": {"matricule": "100", "lien": {"joint_id": True}},
     })
     assert bad.status_code == 400
@@ -942,7 +945,7 @@ def test_history_joint_id_non_integer_float_is_rejected(client, db_and_ctx):
     db = db_and_ctx
     _seed(db)
     bad = client.post("/api/write/object", json={
-        "meta_class": "registre", "class": "immatriculation",
+        "module": "registre", "class": "immatriculation",
         "attributes": {"matricule": "100", "lien": {"joint_id": 5.7}},
     })
     assert bad.status_code == 400
@@ -967,7 +970,7 @@ def test_history_attribute_domain_realigned_on_model_change(client, db_and_ctx):
 
     moved = json.loads(json.dumps(REGISTRE))
     next(a for a in moved[0]["attributes"] if a["name"] == "matricule")["domain"] = "identite"
-    db.seed_definition("registre", moved)
+    db.seed_module("registre", moved)
 
     _update(client, object_id, {"matricule": "001"})
     assert attr["domain"] == "identite"
@@ -1127,7 +1130,7 @@ def test_delete_object_rejected_for_tenant_admin_out_of_scope(client, db_and_ctx
     db = db_and_ctx
     _seed(db)
     resp = client.post("/api/write/object", json={
-        "meta_class": "registre", "class": "immatriculation",
+        "module": "registre", "class": "immatriculation",
         "attributes": {"matricule": "001"}, "tenants": ["tenant1"],
     })
     assert resp.status_code == 201, resp.get_json()
@@ -1143,7 +1146,7 @@ def test_delete_object_allowed_for_tenant_admin_in_scope(client, db_and_ctx, mon
     db = db_and_ctx
     _seed(db)
     resp = client.post("/api/write/object", json={
-        "meta_class": "registre", "class": "immatriculation",
+        "module": "registre", "class": "immatriculation",
         "attributes": {"matricule": "001"}, "tenants": ["tenant1"],
     })
     object_id = resp.get_json()["id"]
@@ -1158,7 +1161,7 @@ def test_delete_object_allowed_for_global_admin_regardless_of_tenant(client, db_
     db = db_and_ctx
     _seed(db)
     resp = client.post("/api/write/object", json={
-        "meta_class": "registre", "class": "immatriculation",
+        "module": "registre", "class": "immatriculation",
         "attributes": {"matricule": "001"}, "tenants": ["tenant1"],
     })
     object_id = resp.get_json()["id"]
@@ -1194,13 +1197,13 @@ def test_delete_object_cascade_scoped_to_tenant_for_tenant_admin(client, db_and_
     db.objects[target]["tenants"] = "tenant1"
 
     resp = client.post("/api/write/object", json={
-        "meta_class": "registre", "class": "immatriculation",
+        "module": "registre", "class": "immatriculation",
         "attributes": {"matricule": "001", "lien": {"joint_id": target}}, "tenants": ["tenant1"],
     })
     source_in_scope = resp.get_json()["id"]
 
     resp = client.post("/api/write/object", json={
-        "meta_class": "registre", "class": "immatriculation",
+        "module": "registre", "class": "immatriculation",
         "attributes": {"matricule": "002", "lien": {"joint_id": target}}, "tenants": ["tenant2"],
     })
     source_out_of_scope = resp.get_json()["id"]
@@ -1226,7 +1229,7 @@ def test_delete_object_then_create_new_joint_toward_it_rejected(client, db_and_c
     client.delete(f"/api/delete/object/{target}")
 
     resp = client.post("/api/write/object", json={
-        "meta_class": "registre", "class": "immatriculation",
+        "module": "registre", "class": "immatriculation",
         "attributes": {"matricule": "001", "lien": {"joint_id": target}},
     })
     assert resp.status_code == 400
@@ -1244,7 +1247,7 @@ def test_delete_object_then_update_adding_new_joint_toward_it_rejected(client, d
     client.delete(f"/api/delete/object/{target}")
 
     resp = client.post("/api/write/object", json={
-        "id": object_id, "meta_class": "registre", "class": "immatriculation",
+        "id": object_id, "module": "registre", "class": "immatriculation",
         "attributes": {"matricule": "001", "lien": {"joint_id": target}},
     })
     assert resp.status_code == 400
@@ -1257,7 +1260,7 @@ def test_write_object_update_on_deleted_object_returns_404(client, db_and_ctx):
     client.delete(f"/api/delete/object/{object_id}")
 
     resp = client.post("/api/write/object", json={
-        "id": object_id, "meta_class": "registre", "class": "immatriculation",
+        "id": object_id, "module": "registre", "class": "immatriculation",
         "attributes": {"matricule": "002"},
     })
     assert resp.status_code == 404
@@ -1339,7 +1342,7 @@ def test_write_object_deadlock_returns_409(client, db_and_ctx, monkeypatch):
     monkeypatch.setattr(miami_app, "get_db", lambda: conn)
 
     resp = client.post("/api/write/object", json={
-        "meta_class": "registre", "class": "immatriculation",
+        "module": "registre", "class": "immatriculation",
         "attributes": {"matricule": "001"},
     })
     assert resp.status_code == 409
@@ -1363,14 +1366,14 @@ def test_write_attribute_value_deadlock_returns_409(client, db_and_ctx, monkeypa
 
 # ---------------------------------------------------------------------
 # 13. Suppression physique du schéma (plan-mark2.md actions 6.3/6.4) :
-#     delete_class et delete_metaclass. Aucune FK entre `object` et
-#     `definition` (§3.4) : ces routes ne touchent jamais db.objects.
+#     delete_class et delete_module. Aucune FK entre `object` et
+#     `module` (§3.4) : ces routes ne touchent jamais db.objects.
 # ---------------------------------------------------------------------
 
 def test_delete_class_removes_only_target_class(client, db_and_ctx):
     db = db_and_ctx
     _seed(db)
-    db.definitions["registre"]["data"]["classes"] = list(REGISTRE) + [
+    db.modules["registre"]["data"]["classes"] = list(REGISTRE) + [
         {"class": "autre_classe", "attributes": [{"domain": "d", "name": "x", "type": "string"}]}
     ]
 
@@ -1378,11 +1381,11 @@ def test_delete_class_removes_only_target_class(client, db_and_ctx):
     assert resp.status_code == 200, resp.get_json()
     assert resp.get_json() == {"status": "ok", "class": "immatriculation"}
 
-    classes = db.definitions["registre"]["data"]["classes"]
+    classes = db.modules["registre"]["data"]["classes"]
     assert [c["class"] for c in classes] == ["autre_classe"]
 
 
-def test_delete_class_404_on_missing_metaclass(client, db_and_ctx):
+def test_delete_class_404_on_missing_module(client, db_and_ctx):
     resp = client.delete("/api/delete/class/inconnue/x")
     assert resp.status_code == 404
 
@@ -1392,7 +1395,7 @@ def test_delete_class_404_on_missing_class(client, db_and_ctx):
     _seed(db)
     resp = client.delete("/api/delete/class/registre/classe_inexistante")
     assert resp.status_code == 404
-    assert len(db.definitions["registre"]["data"]["classes"]) == 1
+    assert len(db.modules["registre"]["data"]["classes"]) == 1
 
 
 def test_delete_class_rejected_for_tenant_readonly(client, db_and_ctx, monkeypatch):
@@ -1402,43 +1405,43 @@ def test_delete_class_rejected_for_tenant_readonly(client, db_and_ctx, monkeypat
 
     resp = client.delete("/api/delete/class/registre/immatriculation")
     assert resp.status_code == 403
-    assert len(db.definitions["registre"]["data"]["classes"]) == 1
+    assert len(db.modules["registre"]["data"]["classes"]) == 1
 
 
 def test_delete_class_rejected_for_tenant_admin_out_of_scope(client, db_and_ctx, monkeypatch):
     db = db_and_ctx
-    db.seed_definition("registre", [
+    db.seed_module("registre", [
         {"class": "immatriculation", "attributes": [{"domain": "d", "name": "matricule", "type": "string"}], "tenants": ["tenant2"]},
     ])
     monkeypatch.setattr(miami_app, "get_auth_context", lambda: make_ctx(is_tenant_admin=True, tenants=["tenant1"]))
 
     resp = client.delete("/api/delete/class/registre/immatriculation")
     assert resp.status_code == 403
-    assert len(db.definitions["registre"]["data"]["classes"]) == 1
+    assert len(db.modules["registre"]["data"]["classes"]) == 1
 
 
 def test_delete_class_allowed_for_tenant_admin_in_scope(client, db_and_ctx, monkeypatch):
     db = db_and_ctx
-    db.seed_definition("registre", [
+    db.seed_module("registre", [
         {"class": "immatriculation", "attributes": [{"domain": "d", "name": "matricule", "type": "string"}], "tenants": ["tenant1"]},
     ])
     monkeypatch.setattr(miami_app, "get_auth_context", lambda: make_ctx(is_tenant_admin=True, tenants=["tenant1"]))
 
     resp = client.delete("/api/delete/class/registre/immatriculation")
     assert resp.status_code == 200
-    assert db.definitions["registre"]["data"]["classes"] == []
+    assert db.modules["registre"]["data"]["classes"] == []
 
 
 def test_delete_class_allowed_for_global_admin_regardless_of_tenant(client, db_and_ctx, monkeypatch):
     db = db_and_ctx
-    db.seed_definition("registre", [
+    db.seed_module("registre", [
         {"class": "immatriculation", "attributes": [{"domain": "d", "name": "matricule", "type": "string"}], "tenants": ["tenant2"]},
     ])
     monkeypatch.setattr(miami_app, "get_auth_context", lambda: make_ctx(is_global_admin=True))
 
     resp = client.delete("/api/delete/class/registre/immatriculation")
     assert resp.status_code == 200
-    assert db.definitions["registre"]["data"]["classes"] == []
+    assert db.modules["registre"]["data"]["classes"] == []
 
 
 def test_delete_class_does_not_touch_existing_objects(client, db_and_ctx):
@@ -1452,71 +1455,71 @@ def test_delete_class_does_not_touch_existing_objects(client, db_and_ctx):
     assert db.objects[object_id]["deleted_at"] is None
 
 
-def test_delete_metaclass_removes_definition_row(client, db_and_ctx):
+def test_delete_module_removes_module_row(client, db_and_ctx):
     db = db_and_ctx
     _seed(db)
 
-    resp = client.delete("/api/delete/metaclass/registre")
+    resp = client.delete("/api/delete/module/registre")
     assert resp.status_code == 200, resp.get_json()
-    assert resp.get_json() == {"status": "ok", "meta_class": "registre"}
-    assert "registre" not in db.definitions
+    assert resp.get_json() == {"status": "ok", "module": "registre"}
+    assert "registre" not in db.modules
 
 
-def test_delete_metaclass_404_on_missing_metaclass(client, db_and_ctx):
-    resp = client.delete("/api/delete/metaclass/inconnue")
+def test_delete_module_404_on_missing_module(client, db_and_ctx):
+    resp = client.delete("/api/delete/module/inconnue")
     assert resp.status_code == 404
 
 
-def test_delete_metaclass_rejected_for_tenant_readonly(client, db_and_ctx, monkeypatch):
+def test_delete_module_rejected_for_tenant_readonly(client, db_and_ctx, monkeypatch):
     db = db_and_ctx
     _seed(db)
     monkeypatch.setattr(miami_app, "get_auth_context", lambda: make_ctx(is_tenant_readonly=True, tenants=["tenant1"]))
 
-    resp = client.delete("/api/delete/metaclass/registre")
+    resp = client.delete("/api/delete/module/registre")
     assert resp.status_code == 403
-    assert "registre" in db.definitions
+    assert "registre" in db.modules
 
 
-def test_delete_metaclass_allowed_for_global_admin(client, db_and_ctx, monkeypatch):
+def test_delete_module_allowed_for_global_admin(client, db_and_ctx, monkeypatch):
     db = db_and_ctx
     _seed(db)
     monkeypatch.setattr(miami_app, "get_auth_context", lambda: make_ctx(is_global_admin=True))
 
-    resp = client.delete("/api/delete/metaclass/registre")
+    resp = client.delete("/api/delete/module/registre")
     assert resp.status_code == 200
-    assert "registre" not in db.definitions
+    assert "registre" not in db.modules
 
 
-def test_delete_metaclass_rejected_for_tenant_admin_out_of_scope(client, db_and_ctx, monkeypatch):
+def test_delete_module_rejected_for_tenant_admin_out_of_scope(client, db_and_ctx, monkeypatch):
     db = db_and_ctx
-    db.seed_definition("registre", [
+    db.seed_module("registre", [
         {"class": "immatriculation", "attributes": [{"domain": "d", "name": "matricule", "type": "string"}], "tenants": ["tenant2"]},
     ])
     monkeypatch.setattr(miami_app, "get_auth_context", lambda: make_ctx(is_tenant_admin=True, tenants=["tenant1"]))
 
-    resp = client.delete("/api/delete/metaclass/registre")
+    resp = client.delete("/api/delete/module/registre")
     assert resp.status_code == 403
-    assert "registre" in db.definitions
+    assert "registre" in db.modules
 
 
-def test_delete_metaclass_allowed_for_tenant_admin_in_scope(client, db_and_ctx, monkeypatch):
+def test_delete_module_allowed_for_tenant_admin_in_scope(client, db_and_ctx, monkeypatch):
     db = db_and_ctx
-    db.seed_definition("registre", [
+    db.seed_module("registre", [
         {"class": "immatriculation", "attributes": [{"domain": "d", "name": "matricule", "type": "string"}], "tenants": ["tenant1"]},
     ])
     monkeypatch.setattr(miami_app, "get_auth_context", lambda: make_ctx(is_tenant_admin=True, tenants=["tenant1"]))
 
-    resp = client.delete("/api/delete/metaclass/registre")
+    resp = client.delete("/api/delete/module/registre")
     assert resp.status_code == 200
-    assert "registre" not in db.definitions
+    assert "registre" not in db.modules
 
 
-def test_delete_metaclass_does_not_touch_existing_objects(client, db_and_ctx):
+def test_delete_module_does_not_touch_existing_objects(client, db_and_ctx):
     db = db_and_ctx
     _seed(db)
     object_id = _create(client, {"matricule": "001"})
 
-    resp = client.delete("/api/delete/metaclass/registre")
+    resp = client.delete("/api/delete/module/registre")
     assert resp.status_code == 200
     assert object_id in db.objects
     assert db.objects[object_id]["deleted_at"] is None

@@ -42,7 +42,7 @@ OTEL_COLLECTOR_ENDPOINT = os.environ.get("OTEL_EXPORTER_OTLP_ENDPOINT", "otel-co
 _initialized = False
 
 # Comptages d'objets CMDB courants (plan-mark5.md action 7), indexés par
-# (dimension, key, tenant) - ex. ("meta_class", "Serveur", "_global_"),
+# (dimension, key, tenant) - ex. ("module", "Serveur", "_global_"),
 # ("layer", "prod", "DemoVin"). `tenant` ajouté en plan-mark10.md action 1
 # (voir backend/scheduler.py pour la sémantique du label, dont la valeur
 # dédiée `_global_`). Mis à jour intégralement (pas de merge incrémental)
@@ -134,9 +134,9 @@ def init_telemetry(app):
         "miami_vice_object_count",
         callbacks=[_observe_object_counts],
         description=(
-            "Comptage d'objets CMDB par dimension (meta_class/layer/domain), "
+            "Comptage d'objets CMDB par dimension (module/layer/domain), "
             "recalculé toutes les heures par backend/scheduler.py - "
-            "labels: dimension (meta_class|layer|domain), key (valeur), "
+            "labels: dimension (module|layer|domain), key (valeur), "
             "tenant (nom du tenant, '_global_' pour un objet non-tenanté, "
             "ou '_all_' pour l'agrégat UNION tous tenants sans double "
             "comptage d'un objet multi-tenant)."

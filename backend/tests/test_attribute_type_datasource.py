@@ -1,6 +1,6 @@
 """Tests ciblés plan-mark3.md action 9 : type d'attribut `datasource`
-(pointeur, value_string = id d'un objet d'une meta-classe `datasource_*`
-dédiée), `_coerce_typed_value`/`_apply_attribute_diff` (routes_write.py) et
+(pointeur, value_string = id d'un objet d'un module `datasource_*`
+dédié), `_coerce_typed_value`/`_apply_attribute_diff` (routes_write.py) et
 model/schema.json (ajout de `"datasource"` à l'enum `type`, réutilisation du
 champ `classes` déjà requis pour joint-1-1/joint-1-n).
 
@@ -49,7 +49,7 @@ class _CascadeCursor(FakeCursor):
 
     def execute(self, sql, params=None):
         sql_norm = " ".join(sql.split())
-        if sql_norm.startswith("SELECT av.id, a.name, o.meta_class, o.class"):
+        if sql_norm.startswith("SELECT av.id, a.name, o.module, o.class"):
             self._result = None
             self._results = None
             self.rowcount = 0
@@ -68,7 +68,7 @@ class _CascadeCursor(FakeCursor):
                 owner_tenants = owner.get("tenants")
                 if actor_tenants is not None and owner_tenants and not (set(owner_tenants.split(",")) & actor_tenants):
                     continue
-                rows.append((av["id"], attr["name"], owner["meta_class"], owner["class"]))
+                rows.append((av["id"], attr["name"], owner["module"], owner["class"]))
             self._results = rows
         else:
             super().execute(sql, params)
@@ -108,7 +108,7 @@ CLASSES = [
 
 
 def _seed(db):
-    db.seed_definition("cmdb_test", CLASSES)
+    db.seed_module("cmdb_test", CLASSES)
 
 
 def _value_rows(db, object_id, attr_name):
@@ -121,7 +121,7 @@ def _value_rows(db, object_id, attr_name):
 
 def _create_prometheus_source(client, tenants=None):
     body = {
-        "meta_class": "cmdb_test", "class": "datasource_prometheus",
+        "module": "cmdb_test", "class": "datasource_prometheus",
         "attributes": {"url": "http://prometheus:9090", "query": 'rate(node_cpu_seconds_total{mode="user",cpu="0"}[1m])'},
     }
     if tenants is not None:
@@ -142,7 +142,7 @@ def test_write_object_datasource_valid_target_accepted_and_stored_as_value_strin
     source_id = _create_prometheus_source(client)
 
     resp = client.post("/api/write/object", json={
-        "meta_class": "cmdb_test", "class": "serveur",
+        "module": "cmdb_test", "class": "serveur",
         "attributes": {"nom": "web01", "metriques": source_id},
     })
     assert resp.status_code == 201, resp.get_json()
@@ -169,7 +169,7 @@ def test_write_object_datasource_nonexistent_target_rejected_400(client, db_and_
     _seed(db)
 
     resp = client.post("/api/write/object", json={
-        "meta_class": "cmdb_test", "class": "serveur",
+        "module": "cmdb_test", "class": "serveur",
         "attributes": {"nom": "web01", "metriques": 9999},
     })
     assert resp.status_code == 400
@@ -185,11 +185,11 @@ def test_write_object_datasource_wrong_class_target_rejected_400(client, db_and_
     db = db_and_ctx
     _seed(db)
     other_server = client.post("/api/write/object", json={
-        "meta_class": "cmdb_test", "class": "serveur", "attributes": {"nom": "web02"},
+        "module": "cmdb_test", "class": "serveur", "attributes": {"nom": "web02"},
     }).get_json()["id"]
 
     resp = client.post("/api/write/object", json={
-        "meta_class": "cmdb_test", "class": "serveur",
+        "module": "cmdb_test", "class": "serveur",
         "attributes": {"nom": "web01", "metriques": other_server},
     })
     assert resp.status_code == 400
@@ -208,7 +208,7 @@ def test_write_object_datasource_target_in_other_tenant_rejected_for_tenant_admi
 
     monkeypatch.setattr(miami_app, "get_auth_context", lambda: make_ctx(is_tenant_admin=True, tenants=["tenant1"]))
     resp = client.post("/api/write/object", json={
-        "meta_class": "cmdb_test", "class": "serveur",
+        "module": "cmdb_test", "class": "serveur",
         "attributes": {"nom": "web01", "metriques": source_id}, "tenants": ["tenant1"],
     })
     assert resp.status_code == 403
@@ -222,7 +222,7 @@ def test_write_object_datasource_target_in_same_tenant_accepted_for_tenant_admin
     source_id = _create_prometheus_source(client, tenants=["tenant1"])
 
     resp = client.post("/api/write/object", json={
-        "meta_class": "cmdb_test", "class": "serveur",
+        "module": "cmdb_test", "class": "serveur",
         "attributes": {"nom": "web01", "metriques": source_id}, "tenants": ["tenant1"],
     })
     assert resp.status_code == 201, resp.get_json()
@@ -234,7 +234,7 @@ def test_write_object_datasource_target_in_other_tenant_accepted_for_global_admi
     source_id = _create_prometheus_source(client, tenants=["tenant2"])
 
     resp = client.post("/api/write/object", json={
-        "meta_class": "cmdb_test", "class": "serveur",
+        "module": "cmdb_test", "class": "serveur",
         "attributes": {"nom": "web01", "metriques": source_id},
     })
     assert resp.status_code == 201, resp.get_json()
@@ -250,7 +250,7 @@ def test_write_attribute_value_datasource_valid_target_accepted(client, db_and_c
     _seed(db)
     source_id = _create_prometheus_source(client)
     object_id = client.post("/api/write/object", json={
-        "meta_class": "cmdb_test", "class": "serveur", "attributes": {"nom": "web01"},
+        "module": "cmdb_test", "class": "serveur", "attributes": {"nom": "web01"},
     }).get_json()["id"]
 
     put = client.put(f"/api/write/attribute/serveur/{object_id}/metriques/{source_id}")
@@ -265,7 +265,7 @@ def test_write_attribute_value_datasource_nonexistent_target_rejected_400(client
     db = db_and_ctx
     _seed(db)
     object_id = client.post("/api/write/object", json={
-        "meta_class": "cmdb_test", "class": "serveur", "attributes": {"nom": "web01"},
+        "module": "cmdb_test", "class": "serveur", "attributes": {"nom": "web01"},
     }).get_json()["id"]
 
     put = client.put(f"/api/write/attribute/serveur/{object_id}/metriques/9999")
@@ -276,7 +276,7 @@ def test_write_attribute_value_datasource_non_integer_rejected_400(client, db_an
     db = db_and_ctx
     _seed(db)
     object_id = client.post("/api/write/object", json={
-        "meta_class": "cmdb_test", "class": "serveur", "attributes": {"nom": "web01"},
+        "module": "cmdb_test", "class": "serveur", "attributes": {"nom": "web01"},
     }).get_json()["id"]
 
     put = client.put(f"/api/write/attribute/serveur/{object_id}/metriques/abc")
@@ -336,7 +336,7 @@ def test_delete_object_datasource_cascade_closes_pointer_value(client, cascade_d
     _seed(db)
     source_id = _create_prometheus_source(client)
     object_id = client.post("/api/write/object", json={
-        "meta_class": "cmdb_test", "class": "serveur",
+        "module": "cmdb_test", "class": "serveur",
         "attributes": {"nom": "web01", "metriques": source_id},
     }).get_json()["id"]
 
@@ -360,7 +360,7 @@ def test_delete_object_datasource_cascade_does_not_affect_unrelated_attribute_wi
     # hasard avec l'id numérique de la source supprimée plus bas, et ne doit
     # jamais être fermée par la cascade datasource.
     object_id = client.post("/api/write/object", json={
-        "meta_class": "cmdb_test", "class": "serveur",
+        "module": "cmdb_test", "class": "serveur",
         "attributes": {"nom": str(source_id)},
     }).get_json()["id"]
 
@@ -389,7 +389,7 @@ def test_write_object_datasource_non_integer_float_rejected_400(client, db_and_c
     _seed(db)
 
     resp = client.post("/api/write/object", json={
-        "meta_class": "cmdb_test", "class": "serveur",
+        "module": "cmdb_test", "class": "serveur",
         "attributes": {"nom": "web01", "metriques": 5.9},
     })
     assert resp.status_code == 400

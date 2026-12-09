@@ -59,7 +59,7 @@ CLASSES = [
 
 
 def _seed(db):
-    db.seed_definition("securite", CLASSES)
+    db.seed_module("securite", CLASSES)
 
 
 def _value_rows(db, object_id, attr_name):
@@ -80,7 +80,7 @@ def test_write_object_secret_stored_encrypted_not_plaintext(client, db_and_ctx):
     _seed(db)
 
     resp = client.post("/api/write/object", json={
-        "meta_class": "securite", "class": "compte",
+        "module": "securite", "class": "compte",
         "attributes": {"mot_de_passe": "hunter2", "login": "alice"},
     })
     assert resp.status_code == 201, resp.get_json()
@@ -104,7 +104,7 @@ def test_read_object_generic_returns_placeholder_never_plaintext_or_ciphertext(c
     db = db_and_ctx
     _seed(db)
     resp = client.post("/api/write/object", json={
-        "meta_class": "securite", "class": "compte",
+        "module": "securite", "class": "compte",
         "attributes": {"mot_de_passe": "hunter2", "login": "alice"},
     })
     object_id = resp.get_json()["id"]
@@ -129,7 +129,7 @@ def test_read_object_generic_secret_without_active_value_is_empty(client, db_and
     db = db_and_ctx
     _seed(db)
     resp = client.post("/api/write/object", json={
-        "meta_class": "securite", "class": "compte",
+        "module": "securite", "class": "compte",
         "attributes": {"mot_de_passe": "hunter2", "login": "alice"},
     })
     object_id = resp.get_json()["id"]
@@ -151,7 +151,7 @@ def test_reveal_secret_returns_decrypted_value_for_global_admin(client, db_and_c
     db = db_and_ctx
     _seed(db)
     resp = client.post("/api/write/object", json={
-        "meta_class": "securite", "class": "compte",
+        "module": "securite", "class": "compte",
         "attributes": {"mot_de_passe": "hunter2", "login": "alice"},
     })
     object_id = resp.get_json()["id"]
@@ -165,7 +165,7 @@ def test_reveal_secret_forbidden_for_tenant_admin_even_in_own_scope(client, db_a
     db = db_and_ctx
     _seed(db)
     resp = client.post("/api/write/object", json={
-        "meta_class": "securite", "class": "compte",
+        "module": "securite", "class": "compte",
         "attributes": {"mot_de_passe": "hunter2", "login": "alice"}, "tenants": ["tenant1"],
     })
     object_id = resp.get_json()["id"]
@@ -186,7 +186,7 @@ def test_reveal_secret_404_attribute_not_secret_type(client, db_and_ctx):
     db = db_and_ctx
     _seed(db)
     resp = client.post("/api/write/object", json={
-        "meta_class": "securite", "class": "compte",
+        "module": "securite", "class": "compte",
         "attributes": {"mot_de_passe": "hunter2", "login": "alice"},
     })
     object_id = resp.get_json()["id"]
@@ -199,7 +199,7 @@ def test_reveal_secret_404_attribute_unknown(client, db_and_ctx):
     db = db_and_ctx
     _seed(db)
     resp = client.post("/api/write/object", json={
-        "meta_class": "securite", "class": "compte", "attributes": {"login": "alice"},
+        "module": "securite", "class": "compte", "attributes": {"login": "alice"},
     })
     object_id = resp.get_json()["id"]
 
@@ -228,13 +228,13 @@ def test_history_old_secret_value_stays_encrypted_after_replacement(client, db_a
     db = db_and_ctx
     _seed(db)
     resp = client.post("/api/write/object", json={
-        "meta_class": "securite", "class": "compte",
+        "module": "securite", "class": "compte",
         "attributes": {"mot_de_passe": "hunter2", "login": "alice"},
     })
     object_id = resp.get_json()["id"]
 
     update = client.post("/api/write/object", json={
-        "id": object_id, "meta_class": "securite", "class": "compte",
+        "id": object_id, "module": "securite", "class": "compte",
         "attributes": {"mot_de_passe": "trustno1", "login": "alice"},
     })
     assert update.status_code == 200, update.get_json()
@@ -255,13 +255,13 @@ def test_history_secret_omitted_from_update_payload_is_not_closed(client, db_and
     db = db_and_ctx
     _seed(db)
     resp = client.post("/api/write/object", json={
-        "meta_class": "securite", "class": "compte",
+        "module": "securite", "class": "compte",
         "attributes": {"mot_de_passe": "hunter2", "login": "alice"},
     })
     object_id = resp.get_json()["id"]
 
     update = client.post("/api/write/object", json={
-        "id": object_id, "meta_class": "securite", "class": "compte",
+        "id": object_id, "module": "securite", "class": "compte",
         "attributes": {"login": "bob"},
     })
     assert update.status_code == 200, update.get_json()
@@ -290,7 +290,7 @@ def test_write_object_secret_without_key_returns_500_not_plaintext(client, db_an
     # déterministe dans ce test précis - sans incidence sur le comportement
     # réel HTTP (un client réel n'alphabétise rien).
     resp = client.post("/api/write/object", json={
-        "meta_class": "securite", "class": "compte",
+        "module": "securite", "class": "compte",
         "attributes": {"mot_de_passe": "hunter2"},
     })
     assert resp.status_code == 500
@@ -303,7 +303,7 @@ def test_write_object_secret_with_invalid_key_returns_500(client, db_and_ctx, mo
     monkeypatch.setenv("SECRET_ENCRYPTION_KEY", "pas-une-cle-fernet-valide")
 
     resp = client.post("/api/write/object", json={
-        "meta_class": "securite", "class": "compte",
+        "module": "securite", "class": "compte",
         "attributes": {"mot_de_passe": "hunter2"},
     })
     assert resp.status_code == 500
@@ -314,7 +314,7 @@ def test_reveal_secret_with_wrong_key_returns_500_not_garbage(client, db_and_ctx
     db = db_and_ctx
     _seed(db)
     resp = client.post("/api/write/object", json={
-        "meta_class": "securite", "class": "compte",
+        "module": "securite", "class": "compte",
         "attributes": {"mot_de_passe": "hunter2", "login": "alice"},
     })
     object_id = resp.get_json()["id"]
@@ -328,7 +328,7 @@ def test_reveal_secret_without_key_returns_500(client, db_and_ctx, monkeypatch):
     db = db_and_ctx
     _seed(db)
     resp = client.post("/api/write/object", json={
-        "meta_class": "securite", "class": "compte",
+        "module": "securite", "class": "compte",
         "attributes": {"mot_de_passe": "hunter2", "login": "alice"},
     })
     object_id = resp.get_json()["id"]
@@ -372,7 +372,7 @@ def test_write_attribute_url_rejects_secret_type(client, db_and_ctx):
     db = db_and_ctx
     _seed(db)
     resp = client.post("/api/write/object", json={
-        "meta_class": "securite", "class": "compte",
+        "module": "securite", "class": "compte",
         "attributes": {"mot_de_passe": "hunter2", "login": "alice"},
     })
     object_id = resp.get_json()["id"]

@@ -86,7 +86,7 @@ class TenantAwarePermFakeCursor(PermFakeCursor):
     """Variante de PermFakeCursor qui applique réellement le filtre tenant
     sur la requête de `reveal_object_secret` (correctif post-action 5,
     revue croisée) - le FakeCursor partagé (test_model_driven_typing.py,
-    branche `SELECT id, class, meta_class, tenants, deleted_at FROM object
+    branche `SELECT id, class, module, tenants, deleted_at FROM object
     WHERE id`) ignore le second paramètre (tenants de l'appelant), jamais
     exercé par ses propres tests ; même pattern que FileFakeCursor dans
     test_file_attribute_type.py pour la requête équivalente de
@@ -95,7 +95,7 @@ class TenantAwarePermFakeCursor(PermFakeCursor):
     def execute(self, sql, params=None):
         sql_norm = " ".join(sql.split())
         params = params or ()
-        if sql_norm.startswith("SELECT id, class, meta_class, tenants, deleted_at FROM object WHERE id"):
+        if sql_norm.startswith("SELECT id, class, module, tenants, deleted_at FROM object WHERE id"):
             self._result = None
             self._results = None
             self.rowcount = 0
@@ -107,7 +107,7 @@ class TenantAwarePermFakeCursor(PermFakeCursor):
                 actor_tenants = set(params[1] or [])
                 if tenants_raw and not (set(tenants_raw.split(",")) & actor_tenants):
                     return
-            self._result = (obj["id"], obj["class"], obj["meta_class"], obj["tenants"], obj["deleted_at"])
+            self._result = (obj["id"], obj["class"], obj["module"], obj["tenants"], obj["deleted_at"])
             return
         super().execute(sql, params)
 
@@ -329,9 +329,9 @@ CLASSES = [{
 
 def test_reveal_secret_allowed_for_tenant_admin_when_has_permission_true(client, db_and_ctx, monkeypatch):
     db = db_and_ctx
-    db.seed_definition("securite", CLASSES)
+    db.seed_module("securite", CLASSES)
     resp = client.post("/api/write/object", json={
-        "meta_class": "securite", "class": "compte",
+        "module": "securite", "class": "compte",
         "attributes": {"mot_de_passe": "hunter2", "login": "alice"}, "tenants": ["t1"],
     })
     object_id = resp.get_json()["id"]
@@ -345,9 +345,9 @@ def test_reveal_secret_allowed_for_tenant_admin_when_has_permission_true(client,
 
 def test_reveal_secret_denied_for_tenant_admin_when_has_permission_false(client, db_and_ctx, monkeypatch):
     db = db_and_ctx
-    db.seed_definition("securite", CLASSES)
+    db.seed_module("securite", CLASSES)
     resp = client.post("/api/write/object", json={
-        "meta_class": "securite", "class": "compte",
+        "module": "securite", "class": "compte",
         "attributes": {"mot_de_passe": "hunter2", "login": "alice"}, "tenants": ["t1"],
     })
     object_id = resp.get_json()["id"]
@@ -360,7 +360,7 @@ def test_reveal_secret_denied_for_tenant_admin_when_has_permission_false(client,
 
 def test_reveal_secret_404_for_missing_object_even_without_permission(client, db_and_ctx, monkeypatch):
     db = db_and_ctx
-    db.seed_definition("securite", CLASSES)
+    db.seed_module("securite", CLASSES)
     monkeypatch.setattr(miami_app, "get_auth_context", lambda: make_ctx(is_tenant_admin=True, tenants=["t1"]))
     monkeypatch.setattr(routes_read, "has_permission", lambda *a, **kw: False)
     reveal = client.get("/api/read/object/999/secret/mot_de_passe")
@@ -375,9 +375,9 @@ def test_reveal_secret_404_not_403_for_tenant_admin_out_of_tenant_scope(client, 
     filtre tenant sur la requête de chargement de l'objet, contrairement au
     FakeCursor partagé par défaut (cf. docstring ci-dessus)."""
     db = db_and_ctx
-    db.seed_definition("securite", CLASSES)
+    db.seed_module("securite", CLASSES)
     resp = client.post("/api/write/object", json={
-        "meta_class": "securite", "class": "compte",
+        "module": "securite", "class": "compte",
         "attributes": {"mot_de_passe": "hunter2", "login": "alice"}, "tenants": ["t2"],
     })
     assert resp.status_code == 201, resp.get_json()
@@ -403,9 +403,9 @@ def test_reveal_secret_404_not_403_for_tenant_admin_out_of_tenant_scope(client, 
 
 def test_generic_read_exposes_reveal_allowed_per_secret_attribute(client, db_and_ctx, monkeypatch):
     db = db_and_ctx
-    db.seed_definition("securite", CLASSES)
+    db.seed_module("securite", CLASSES)
     resp = client.post("/api/write/object", json={
-        "meta_class": "securite", "class": "compte",
+        "module": "securite", "class": "compte",
         "attributes": {"mot_de_passe": "hunter2", "login": "alice"},
     })
     object_id = resp.get_json()["id"]

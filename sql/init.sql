@@ -1,7 +1,7 @@
 -- Schema des objets
 CREATE TABLE object (
     id SERIAL PRIMARY KEY,
-    meta_class TEXT NOT NULL,
+    module TEXT NOT NULL,
     class TEXT NOT NULL,
     -- RBAC multi-tenant (plan.md action 11.1) : NULL/chaîne vide = objet
     -- hors tenant, visible/éditable depuis tous les tenants ; sinon liste de
@@ -58,16 +58,18 @@ CREATE TABLE attribute_value (
 -- filtrent toutes deux sur joint_id (plan-mark2.md action 6.0).
 CREATE INDEX idx_attribute_value_joint_id ON attribute_value(joint_id);
 
--- Stockage JSON des définitions de classes
-CREATE TABLE definition (
+-- Stockage JSON des définitions de classes (table renommée definition ->
+-- module, plan-mark12.md action 1 ; colonne meta_class -> name, "module.module"
+-- aurait été redondant une fois la table elle-même renommée).
+CREATE TABLE module (
     id SERIAL PRIMARY KEY,
-    meta_class TEXT NOT NULL UNIQUE,
+    name TEXT NOT NULL UNIQUE,
     data JSONB NOT NULL
 );
 
 -- Id stable par classe (plan-mark11.md action 8) : table d'IDENTITÉ pure,
 -- ne duplique PAS le contenu de la classe (attributs/layers/icon restent
--- exclusivement dans definition.data). Synchronisée à chaque /api/init par
+-- exclusivement dans module.data). Synchronisée à chaque /api/init par
 -- upsert ON CONFLICT DO NOTHING (jamais de DO UPDATE : un renommage de
 -- classe = une nouvelle ligne, par conception). Une ligne orpheline (classe
 -- retirée du fichier model/*.json rechargé) n'est jamais supprimée
@@ -75,9 +77,9 @@ CREATE TABLE definition (
 -- attribute_value.
 CREATE TABLE class (
     id SERIAL PRIMARY KEY,
-    definition_id INTEGER NOT NULL REFERENCES definition(id),
+    module_id INTEGER NOT NULL REFERENCES module(id),
     name TEXT NOT NULL,
-    UNIQUE(definition_id, name)
+    UNIQUE(module_id, name)
 );
 
 -- Configuration applicative générique clé/valeur (plan-mark2.md action 6.2) :
@@ -116,7 +118,7 @@ INSERT INTO app_config (key, value) VALUES ('permission_rules', '[]');
 INSERT INTO app_config (key, value) VALUES ('known_tenants', '[]');
 
 -- Outil d'ingestion avec binding (plan-mark4.md action 7) : stockage DÉDIÉ,
--- hors du modèle dynamique (object/attribute/attribute_value/definition) -
+-- hors du modèle dynamique (object/attribute/attribute_value/module) -
 -- un binding n'est pas un objet métier et n'apparaît jamais dans Navigation.
 -- Table multi-ligne (contrairement à app_config, clé/valeur unique) : chaque
 -- binding a son propre cycle de vie CRUD (GET/POST/PUT/DELETE
@@ -124,7 +126,7 @@ INSERT INTO app_config (key, value) VALUES ('known_tenants', '[]');
 CREATE TABLE ingestion_binding (
     id SERIAL PRIMARY KEY,
     name TEXT NOT NULL,
-    target_meta_class TEXT NOT NULL,
+    target_module TEXT NOT NULL,
     target_class TEXT NOT NULL,
     -- Liste JSON [{"source_field": str, "target_attribute": str}] : une
     -- entrée par colonne CSV mappée vers un attribut de target_class.

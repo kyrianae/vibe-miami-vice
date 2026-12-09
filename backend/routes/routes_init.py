@@ -18,11 +18,11 @@ init_bp = Blueprint("init", __name__)
 
 @init_bp.route("/api/init", methods=["POST"])
 def init_from_model_files():
-    """Charge tous les fichiers JSON du dossier /model dans la table definition.
+    """Charge tous les fichiers JSON du dossier /model dans la table module.
 
     RBAC multi-tenant (action 11) : tenant-readonly -> 403 systématique.
     tenant-admin -> chaque classe chargée est soumise à la même règle que
-    write_class/write_metaclass (classe non taguée -> auto-tag avec son
+    write_class/write_module (classe non taguée -> auto-tag avec son
     tenant ; classe déjà existante hors de son périmètre, i.e. taguée pour
     un autre tenant OU globale/non taguée -> jamais de 403 global qui
     avorterait tout le chargement multi-fichiers : la ou les classes
@@ -30,7 +30,7 @@ def init_from_model_files():
     jamais re-taguées silencieusement) et listées dans la réponse JSON sous
     `skipped`, le reste du fichier (classes nouvelles ou déjà dans son
     périmètre) continue d'être chargé normalement. Comportement identique à
-    write_class/write_metaclass (403 dur) uniquement pour global-admin, qui
+    write_class/write_module (403 dur) uniquement pour global-admin, qui
     n'a de toute façon aucune restriction donc le cas ne se présente pas.
     """
     ctx = app.get_auth_context()
@@ -54,14 +54,19 @@ def init_from_model_files():
                     if "meta_class" not in data or "classes" not in data:
                         continue
 
-                    meta_class_name = data["meta_class"]
+                    # Clé "meta_class" du fichier model/*.json lue telle
+                    # quelle (contenu régi par model/schema.json, non
+                    # renommé dans cette passe) ; le reste de cette route
+                    # (table/colonnes SQL, réponse JSON) utilise déjà
+                    # "module".
+                    module_name = data["meta_class"]
                     version = data.get("version", 1)
 
                     try:
                         jsonschema.validate(instance=data, schema=load_schema())
                     except jsonschema.ValidationError as e:
                         skipped.append({
-                            "meta_class": meta_class_name,
+                            "module": module_name,
                             "file": filename,
                             "reason": f"fichier invalide au regard du schéma JSON : {e}",
                         })
@@ -69,7 +74,7 @@ def init_from_model_files():
 
                     if isinstance(version, float):
                         skipped.append({
-                            "meta_class": meta_class_name,
+                            "module": module_name,
                             "file": filename,
                             "reason": f"champ 'version' invalide : doit être un entier, reçu un nombre à virgule ({version!r})",
                         })
@@ -77,7 +82,7 @@ def init_from_model_files():
 
                     # Unicité des noms de classe/attribut (plan-mark3.md
                     # action 21bis, trou "/api/init" identifié après coup) :
-                    # write_class/write_metaclass bloquent déjà ce cas via
+                    # write_class/write_module bloquent déjà ce cas via
                     # _check_no_duplicate_class_names_in_payload /
                     # _check_attribute_names_unique (abort 409), mais cette
                     # route charge directement un fichier model/*.json sans
@@ -97,7 +102,7 @@ def init_from_model_files():
                     dup_class_name = _find_duplicate_class_name(data["classes"])
                     if dup_class_name is not None:
                         skipped.append({
-                            "meta_class": meta_class_name,
+                            "module": module_name,
                             "file": filename,
                             "reason": f"classe '{dup_class_name}' déclarée plusieurs fois dans ce fichier",
                         })
@@ -113,7 +118,7 @@ def init_from_model_files():
                             break
                     if dup_attr_name is not None:
                         skipped.append({
-                            "meta_class": meta_class_name,
+                            "module": module_name,
                             "file": filename,
                             "class": dup_attr_class_name,
                             "reason": f"attribut '{dup_attr_name}' déclaré plusieurs fois dans la classe {dup_attr_class_name!r}",
@@ -121,7 +126,7 @@ def init_from_model_files():
                         continue
 
                     if ctx.is_tenant_admin:
-                        cur.execute("SELECT data FROM definition WHERE meta_class = %s", (meta_class_name,))
+                        cur.execute("SELECT data FROM module WHERE name = %s", (module_name,))
                         existing_defn = cur.fetchone()
                         existing_by_name = {}
                         if existing_defn:
@@ -139,7 +144,7 @@ def init_from_model_files():
                             if existing_cls is not None and _existing_class_out_of_tenant_scope(ctx, existing_cls):
                                 any_class_skipped = True
                                 skipped.append({
-                                    "meta_class": meta_class_name,
+                                    "module": module_name,
                                     "class": cls_name,
                                     "reason": "classe existante hors de votre périmètre tenant (globale ou autre tenant) : non modifiée",
                                 })
@@ -157,36 +162,36 @@ def init_from_model_files():
                         if any_class_skipped:
                             version = existing_defn["data"].get("version", 1)
 
-                        store_data = {"meta_class": meta_class_name, "classes": merged_classes, "version": version}
+                        store_data = {"meta_class": module_name, "classes": merged_classes, "version": version}
                     else:
-                        store_data = {"meta_class": meta_class_name, "classes": data["classes"], "version": version}
+                        store_data = {"meta_class": module_name, "classes": data["classes"], "version": version}
 
                     cur.execute(
-                            """INSERT INTO definition (meta_class, data) VALUES (%s, %s)
-                               ON CONFLICT (meta_class) DO UPDATE SET data = EXCLUDED.data
+                            """INSERT INTO module (name, data) VALUES (%s, %s)
+                               ON CONFLICT (name) DO UPDATE SET data = EXCLUDED.data
                                RETURNING id""",
-                            (meta_class_name, json.dumps(store_data))
+                            (module_name, json.dumps(store_data))
                         )
-                    definition_id = cur.fetchone()["id"]
+                    module_id = cur.fetchone()["id"]
 
                     # Id stable par classe (plan-mark11.md action 8) : upsert
                     # d'une ligne `class` par classe de store_data["classes"]
-                    # (liste finale déjà mergée - meta-classe tenant-admin
-                    # incluse). ON CONFLICT DO NOTHING uniquement : `name` fait
-                    # partie de la clé (definition_id, name), un renommage
+                    # (liste finale déjà mergée - module tenant-admin
+                    # inclus). ON CONFLICT DO NOTHING uniquement : `name` fait
+                    # partie de la clé (module_id, name), un renommage
                     # crée une nouvelle ligne plutôt que de mettre à jour
                     # l'existante. Classe en base mais absente de
                     # store_data["classes"] (supprimée/renommée côté JSON) :
                     # jamais supprimée ici, ligne orpheline conservée.
                     for cls in store_data["classes"]:
                         cur.execute(
-                            """INSERT INTO class (definition_id, name) VALUES (%s, %s)
-                               ON CONFLICT (definition_id, name) DO NOTHING""",
-                            (definition_id, cls["class"])
+                            """INSERT INTO class (module_id, name) VALUES (%s, %s)
+                               ON CONFLICT (module_id, name) DO NOTHING""",
+                            (module_id, cls["class"])
                         )
 
-                    loaded.append(meta_class_name)
-                    versions[meta_class_name] = version
+                    loaded.append(module_name)
+                    versions[module_name] = version
 
         conn.commit()
         return jsonify({"status": "ok", "loaded": loaded, "skipped": skipped, "versions": versions})

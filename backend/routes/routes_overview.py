@@ -82,7 +82,7 @@ _HTTP_TIMEOUT_SECONDS = 5
 # sous-onglet Debug, où `minutes` est un paramètre de requête).
 _HEALTH_WINDOW_MINUTES = 15
 
-_VALID_TREND_DIMENSIONS = ("meta_class", "layer", "domain")
+_VALID_TREND_DIMENSIONS = ("module", "layer", "domain")
 
 
 def _requester_query(datasource, params):
@@ -396,10 +396,10 @@ def overview_object_counts_trend():
     """Sous-onglet "Stats objets" - tendance historique (PromQL range query
     sur le gauge `miami_vice_object_count`, émis toutes les heures par
     `backend/scheduler.py` via `backend/telemetry.py`, cf. ces deux modules
-    pour le détail du pipeline). `dimension` = meta_class|layer|domain
+    pour le détail du pipeline). `dimension` = module|layer|domain
     (label `dimension` du gauge) ; chaque série retournée correspond à une
-    valeur distincte du label `key` pour cette dimension (ex. une
-    meta-classe, un layer, un domaine).
+    valeur distincte du label `key` pour cette dimension (ex. un
+    module, un layer, un domaine).
 
     Réservée global-admin strict (correction post-arbitrage, voir docstring
     de module) : agrégat tous tenants confondus par défaut (ou filtré sur un
@@ -409,7 +409,7 @@ def overview_object_counts_trend():
     if not ctx.is_global_admin:
         abort(403, description="Réservé à global-admin")
 
-    dimension = request.args.get("dimension", "meta_class")
+    dimension = request.args.get("dimension", "module")
     if dimension not in _VALID_TREND_DIMENSIONS:
         abort(400, description=f"dimension invalide : {dimension} (attendu : {', '.join(_VALID_TREND_DIMENSIONS)})")
     try:

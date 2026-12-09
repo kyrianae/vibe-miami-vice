@@ -49,7 +49,7 @@ CLASSES = [
 
 
 def _seed(db):
-    db.seed_definition("suivi", CLASSES)
+    db.seed_module("suivi", CLASSES)
 
 
 def _value_rows(db, object_id, attr_name):
@@ -69,7 +69,7 @@ def test_write_object_select_value_in_list_accepted_and_stored_as_value_string(c
     _seed(db)
 
     resp = client.post("/api/write/object", json={
-        "meta_class": "suivi", "class": "ticket",
+        "module": "suivi", "class": "ticket",
         "attributes": {"statut": "ouvert"},
     })
     assert resp.status_code == 201, resp.get_json()
@@ -96,7 +96,7 @@ def test_write_object_select_value_not_in_list_rejected_400(client, db_and_ctx):
     _seed(db)
 
     resp = client.post("/api/write/object", json={
-        "meta_class": "suivi", "class": "ticket",
+        "module": "suivi", "class": "ticket",
         "attributes": {"statut": "archive"},
     })
     assert resp.status_code == 400
@@ -107,7 +107,7 @@ def test_write_attribute_value_select_value_not_in_list_rejected_400(client, db_
     db = db_and_ctx
     _seed(db)
     resp = client.post("/api/write/object", json={
-        "meta_class": "suivi", "class": "ticket", "attributes": {"statut": "ouvert"},
+        "module": "suivi", "class": "ticket", "attributes": {"statut": "ouvert"},
     })
     object_id = resp.get_json()["id"]
 
@@ -119,7 +119,7 @@ def test_write_attribute_value_select_value_in_list_accepted(client, db_and_ctx)
     db = db_and_ctx
     _seed(db)
     resp = client.post("/api/write/object", json={
-        "meta_class": "suivi", "class": "ticket", "attributes": {"statut": "ouvert"},
+        "module": "suivi", "class": "ticket", "attributes": {"statut": "ouvert"},
     })
     object_id = resp.get_json()["id"]
 

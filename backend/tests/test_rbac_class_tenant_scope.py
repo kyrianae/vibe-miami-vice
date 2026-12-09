@@ -1,7 +1,7 @@
 """Tests ciblés sur la correction 3 (action 11, 3e itération) : un
 tenant-admin ne doit jamais pouvoir re-tagger silencieusement une classe
 globale/hors-tenant existante vers son propre tenant en la remplaçant via
-/api/write/class, /api/write/metaclass ou /api/init.
+/api/write/class, /api/write/module ou /api/init.
 
 Symétrique à la correction bloquante 2 (re-tagging silencieux d'objets
 globaux, plan.md §11.2) mais appliquée aux classes.
@@ -31,8 +31,8 @@ def make_ctx(is_global_admin=False, is_tenant_admin=False, is_tenant_readonly=Fa
 
 class FakeCursor:
     """Simule juste assez de l'API psycopg2 pour les requêtes utilisées par
-    write_class / write_metaclass / init_from_model_files sur la table
-    `definition` (id, meta_class, data)."""
+    write_class / write_module / init_from_model_files sur la table
+    `module` (id, name, data)."""
 
     def __init__(self, store):
         self.store = store
@@ -46,40 +46,40 @@ class FakeCursor:
 
     def execute(self, sql, params=None):
         sql_norm = " ".join(sql.split())
-        if sql_norm.startswith("SELECT id, data FROM definition WHERE meta_class"):
+        if sql_norm.startswith("SELECT id, data FROM module WHERE name"):
             row = self.store.get(params[0])
             self._result = {"id": row["id"], "data": row["data"]} if row else None
-        elif sql_norm.startswith("SELECT data FROM definition WHERE meta_class"):
+        elif sql_norm.startswith("SELECT data FROM module WHERE name"):
             row = self.store.get(params[0])
             self._result = {"data": row["data"]} if row else None
-        elif sql_norm.startswith("UPDATE definition SET data"):
+        elif sql_norm.startswith("UPDATE module SET data"):
             data_json, row_id = params
             for row in self.store.values():
                 if row["id"] == row_id:
                     row["data"] = json.loads(data_json)
                     break
-        elif sql_norm.startswith("INSERT INTO definition"):
-            meta_class, data_json = params
-            if meta_class in self.store:
-                self.store[meta_class]["data"] = json.loads(data_json)
+        elif sql_norm.startswith("INSERT INTO module"):
+            module_name, data_json = params
+            if module_name in self.store:
+                self.store[module_name]["data"] = json.loads(data_json)
             else:
                 new_id = max([r["id"] for r in self.store.values()], default=0) + 1
-                self.store[meta_class] = {"id": new_id, "data": json.loads(data_json)}
+                self.store[module_name] = {"id": new_id, "data": json.loads(data_json)}
             # RETURNING id (plan-mark11.md action 8) : récupéré par
             # init_from_model_files pour synchroniser la table `class`.
-            self._result = {"id": self.store[meta_class]["id"]}
+            self._result = {"id": self.store[module_name]["id"]}
         elif sql_norm.startswith("INSERT INTO class"):
             # Synchronisation de la table `class` (plan-mark11.md action 8) :
             # non couverte par ce fichier (voir
             # test_class_table_action_8.py dédié), simple no-op ici.
             pass
-        elif sql_norm.startswith("SELECT meta_class, data FROM definition WHERE meta_class !="):
-            # Unicité du nom de classe entre meta-classes (plan-mark3.md
+        elif sql_norm.startswith("SELECT name, data FROM module WHERE name !="):
+            # Unicité du nom de classe entre modules (plan-mark3.md
             # action 22, specifications/07-roadmap.md §10.19), scan de
             # _check_class_name_unique dans routes_write.py.
             (excluded,) = params
             self._results = [
-                {"meta_class": mc, "data": row["data"]}
+                {"name": mc, "data": row["data"]}
                 for mc, row in self.store.items() if mc != excluded
             ]
         else:
@@ -174,7 +174,7 @@ def test_write_class_403_on_existing_global_class_and_no_silent_retag(client, mo
     )
 
     resp = client.post("/api/write/class", json={
-        "meta_class": "personne",
+        "module": "personne",
         "class": {
             "class": "personne_physique",
             "attributes": [
@@ -200,7 +200,7 @@ def test_write_class_ok_for_global_admin_on_global_class(client, monkeypatch):
     monkeypatch.setattr(miami_app, "get_auth_context", lambda: make_ctx(is_global_admin=True))
 
     resp = client.post("/api/write/class", json={
-        "meta_class": "personne",
+        "module": "personne",
         "class": {
             "class": "personne_physique",
             "attributes": [{"domain": "d", "name": "nom", "type": "string"}, {"domain": "d", "name": "email", "type": "string"}],
@@ -212,10 +212,10 @@ def test_write_class_ok_for_global_admin_on_global_class(client, monkeypatch):
 
 
 # ---------------------------------------------------------------------
-# 3. /api/write/metaclass : même règle sur un remplacement complet
+# 3. /api/write/module : même règle sur un remplacement complet
 # ---------------------------------------------------------------------
 
-def test_write_metaclass_403_on_existing_global_class_and_no_silent_retag(client, monkeypatch):
+def test_write_module_403_on_existing_global_class_and_no_silent_retag(client, monkeypatch):
     store = _seed_personne_store([
         {"class": "personne_physique", "attributes": [{"domain": "d", "name": "nom", "type": "string"}]},
     ])
@@ -227,8 +227,8 @@ def test_write_metaclass_403_on_existing_global_class_and_no_silent_retag(client
         lambda: make_ctx(is_tenant_admin=True, tenants=["tenant1"]),
     )
 
-    resp = client.post("/api/write/metaclass", json={
-        "meta_class": "personne",
+    resp = client.post("/api/write/module", json={
+        "module": "personne",
         "classes": [
             {"class": "personne_physique", "attributes": [{"domain": "d", "name": "nom", "type": "string"}]},
         ],
@@ -238,9 +238,9 @@ def test_write_metaclass_403_on_existing_global_class_and_no_silent_retag(client
     assert store["personne"]["data"] == before
 
 
-def test_write_metaclass_403_before_400_when_rbac_and_schema_both_invalid(client, monkeypatch):
+def test_write_module_403_before_400_when_rbac_and_schema_both_invalid(client, monkeypatch):
     """Correction plan-mark2.md action 5, point 3 : les gardes RBAC fines
-    s'exécutent désormais avant jsonschema.validate dans write_metaclass
+    s'exécutent désormais avant jsonschema.validate dans write_module
     (même ordre que write_class) - un tenant-admin hors périmètre doit
     obtenir 403, pas 400, même si le schéma soumis est par ailleurs
     invalide au regard de model/schema.json."""
@@ -255,8 +255,8 @@ def test_write_metaclass_403_before_400_when_rbac_and_schema_both_invalid(client
         lambda: make_ctx(is_tenant_admin=True, tenants=["tenant1"]),
     )
 
-    resp = client.post("/api/write/metaclass", json={
-        "meta_class": "personne",
+    resp = client.post("/api/write/module", json={
+        "module": "personne",
         "classes": [
             {"class": "personne_physique", "attributes": [{"domain": "d", "name": "nom", "type": "type_invalide"}]},
         ],
@@ -301,7 +301,7 @@ def test_init_skips_only_blocked_class_and_loads_the_rest(client, monkeypatch, t
     body = resp.get_json()
     assert "personne" in body["loaded"]
     assert any(
-        s["meta_class"] == "personne" and s["class"] == "personne_physique"
+        s["module"] == "personne" and s["class"] == "personne_physique"
         for s in body["skipped"]
     )
 

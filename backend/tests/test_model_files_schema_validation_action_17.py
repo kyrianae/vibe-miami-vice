@@ -22,7 +22,7 @@ def test_every_repo_model_file_matches_schema():
     # model/*.objects.json = fichiers de données de seed démo (plan-mark9.md
     # action 1), model/*.images.json = préparation d'une future fonctionnalité
     # image externe par classe (plan-mark10.md, demo_gemologie) - les deux
-    # formats volontairement différents du schéma de meta-classe, non validés
+    # formats volontairement différents du schéma de module, non validés
     # par model/schema.json et non chargés par /api/init.
     model_files = sorted(
         f for f in glob.glob(os.path.join(MODEL_DIR, "*.json"))

@@ -309,7 +309,7 @@ def _check_class_tenant_write_permission(ctx, cls_dict):
 
 def _existing_class_out_of_tenant_scope(ctx, existing_cls):
     """Retourne True si un tenant-admin n'a pas le droit d'écraser cette
-    classe existante par un remplacement complet (write_class/write_metaclass
+    classe existante par un remplacement complet (write_class/write_module
     /api/init), sans lever d'exception - utilisé là où l'appelant doit
     pouvoir décider lui-même de la suite (ex. /api/init qui doit pouvoir
     "skip" une classe bloquée plutôt qu'avorter toute la requête).
@@ -332,7 +332,7 @@ def _existing_class_out_of_tenant_scope(ctx, existing_cls):
 
 def _check_existing_class_tenant_scope(ctx, existing_cls):
     """Empêche un tenant-admin d'écraser (via un remplacement complet de
-    classe/meta-classe) une classe existante taguée pour un autre tenant, ou
+    classe/module) une classe existante taguée pour un autre tenant, ou
     non taguée du tout (globale/hors-tenant) - jamais de re-tag silencieux
     d'une classe globale existante, cf. _existing_class_out_of_tenant_scope.
     Ne fait rien pour global-admin.

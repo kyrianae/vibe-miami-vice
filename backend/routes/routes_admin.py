@@ -500,13 +500,13 @@ def sweep_orphan_files():
     return jsonify({"status": "ok", "purged_count": len(purged), "purged": purged}), 200
 
 
-@admin_bp.route("/api/delete/class/<string:meta_class>/<string:cls>", methods=["DELETE"])
-def delete_class(meta_class, cls):
+@admin_bp.route("/api/delete/class/<string:module>/<string:cls>", methods=["DELETE"])
+def delete_class(module, cls):
     """Suppression physique d'une classe dans le schéma (plan-mark2.md
     action 6.3).
 
     Ne supprime ni ne modifie les objets déjà créés sous cette classe :
-    aucune FK entre `object` et `definition` (§3.4 du plan), c'est une
+    aucune FK entre `object` et `module` (§3.4 du plan), c'est une
     pure purge du schéma, pas une opération dangereuse pour les données
     `object` existantes.
 
@@ -524,17 +524,17 @@ def delete_class(meta_class, cls):
     try:
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
             # FOR UPDATE (même pattern que delete_object) : verrouille la ligne
-            # `definition` dès la lecture, avant la vérification RBAC et jusqu'au
-            # commit, pour empêcher un write_metaclass concurrent d'ajouter une
+            # `module` dès la lecture, avant la vérification RBAC et jusqu'au
+            # commit, pour empêcher un write_module concurrent d'ajouter une
             # classe hors périmètre tenant qui échapperait à la garde ci-dessous.
             cur.execute(
-                "SELECT id, data FROM definition WHERE meta_class = %s FOR UPDATE",
-                (meta_class,)
+                "SELECT id, data FROM module WHERE name = %s FOR UPDATE",
+                (module,)
             )
             row = cur.fetchone()
 
         if not row:
-            abort(404, description=f"Meta-classe '{meta_class}' non trouvée")
+            abort(404, description=f"Module '{module}' non trouvé")
 
         data = row["data"]
         classes = data.get("classes", [])
@@ -547,7 +547,7 @@ def delete_class(meta_class, cls):
                 remaining.append(existing_cls)
 
         if target is None:
-            abort(404, description=f"Classe '{cls}' non trouvée dans la meta-classe '{meta_class}'")
+            abort(404, description=f"Classe '{cls}' non trouvée dans le module '{module}'")
 
         _check_existing_class_tenant_scope(ctx, target)
 
@@ -555,7 +555,7 @@ def delete_class(meta_class, cls):
 
         with conn.cursor() as cur:
             cur.execute(
-                "UPDATE definition SET data = %s WHERE id = %s",
+                "UPDATE module SET data = %s WHERE id = %s",
                 (json.dumps(data), row["id"])
             )
         conn.commit()
@@ -566,22 +566,22 @@ def delete_class(meta_class, cls):
         raise e
 
 
-@admin_bp.route("/api/delete/metaclass/<string:meta_class>", methods=["DELETE"])
-def delete_metaclass(meta_class):
-    """Suppression physique d'une meta-classe entière du schéma
+@admin_bp.route("/api/delete/module/<string:module>", methods=["DELETE"])
+def delete_module(module):
+    """Suppression physique d'un module entier du schéma
     (plan-mark2.md action 6.4).
 
-    Ne supprime pas les objets déjà créés sous cette meta-classe : aucune
-    FK entre `object` et `definition` (§3.4 du plan), c'est une pure purge
+    Ne supprime pas les objets déjà créés sous ce module : aucune
+    FK entre `object` et `module` (§3.4 du plan), c'est une pure purge
     du schéma.
 
-    RBAC : suppression physique d'une meta-classe entière est au moins
-    aussi sensible qu'un remplacement complet (write_metaclass, 6.3) - un
-    tenant-admin ne doit pas pouvoir supprimer une meta-classe contenant
+    RBAC : suppression physique d'un module entier est au moins
+    aussi sensible qu'un remplacement complet (write_module, 6.3) - un
+    tenant-admin ne doit pas pouvoir supprimer un module contenant
     une classe hors de son périmètre tenant (autre tenant ou globale),
     alors qu'il ne pourrait même pas la remplacer. Même garde que
-    write_metaclass/delete_class (_check_existing_class_tenant_scope),
-    appliquée à chaque classe existante de la meta-classe ciblée. Ne fait
+    write_module/delete_class (_check_existing_class_tenant_scope),
+    appliquée à chaque classe existante du module ciblé. Ne fait
     rien pour global-admin (aucune restriction, comme partout ailleurs).
     """
     ctx = app.get_auth_context()
@@ -592,26 +592,26 @@ def delete_metaclass(meta_class):
     try:
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
             # FOR UPDATE (même pattern que delete_object) : verrouille la ligne
-            # `definition` dès la lecture, avant la vérification RBAC et jusqu'au
-            # commit, pour empêcher un write_metaclass concurrent d'ajouter une
+            # `module` dès la lecture, avant la vérification RBAC et jusqu'au
+            # commit, pour empêcher un write_module concurrent d'ajouter une
             # classe hors périmètre tenant qui échapperait à la garde ci-dessous.
             cur.execute(
-                "SELECT id, data FROM definition WHERE meta_class = %s FOR UPDATE",
-                (meta_class,)
+                "SELECT id, data FROM module WHERE name = %s FOR UPDATE",
+                (module,)
             )
             row = cur.fetchone()
 
         if not row:
-            abort(404, description=f"Meta-classe '{meta_class}' non trouvée")
+            abort(404, description=f"Module '{module}' non trouvé")
 
         for existing_cls in row["data"].get("classes", []):
             _check_existing_class_tenant_scope(ctx, existing_cls)
 
         with conn.cursor() as cur:
-            cur.execute("DELETE FROM definition WHERE meta_class = %s", (meta_class,))
+            cur.execute("DELETE FROM module WHERE name = %s", (module,))
         conn.commit()
 
-        return jsonify({"status": "ok", "meta_class": meta_class}), 200
+        return jsonify({"status": "ok", "module": module}), 200
     except Exception as e:
         conn.rollback()
         raise e
@@ -621,7 +621,7 @@ def delete_metaclass(meta_class):
 # Seed de données de démonstration (plan-mark9.md action 1)
 # ---------------------
 
-_SEED_DEMO_META_CLASS_RE = re.compile(r"^[A-Za-z0-9_\-]+$")
+_SEED_DEMO_MODULE_RE = re.compile(r"^[A-Za-z0-9_\-]+$")
 
 
 def _find_class_def(classes, class_name):
@@ -644,8 +644,8 @@ def _extract_stable_attr(class_def):
     return m.group(1) if m else None
 
 
-def _find_existing_object_id(cur, meta_class, class_name, stable_attr, stable_value):
-    """Recherche un objet actif de `class_name` (dans `meta_class`) portant
+def _find_existing_object_id(cur, module, class_name, stable_attr, stable_value):
+    """Recherche un objet actif de `class_name` (dans `module`) portant
     `stable_value` sur son attribut stable actif - sert à la fois la
     vérification d'idempotence (skip si déjà présent) et la résolution des
     joints (cepage/region/note -> object_id par leur nom/descripteur).
@@ -657,21 +657,21 @@ def _find_existing_object_id(cur, meta_class, class_name, stable_attr, stable_va
         """SELECT o.id FROM object o
            JOIN attribute a ON a.object_id = o.id AND a.name = %s
            JOIN attribute_value av ON av.attribute_id = a.id AND av.valid_to IS NULL
-           WHERE o.meta_class = %s AND o.class = %s AND o.deleted_at IS NULL
+           WHERE o.module = %s AND o.class = %s AND o.deleted_at IS NULL
              AND av.value_string = %s
            ORDER BY o.id ASC
            LIMIT 1""",
-        (stable_attr, meta_class, class_name, str(stable_value)),
+        (stable_attr, module, class_name, str(stable_value)),
     )
     row = cur.fetchone()
     return row[0] if row else None
 
 
-@admin_bp.route("/api/admin/seed_demo/<string:meta_class>", methods=["POST"])
-def seed_demo(meta_class):
+@admin_bp.route("/api/admin/seed_demo/<string:module>", methods=["POST"])
+def seed_demo(module):
     """Seed des objets de démonstration (plan-mark9.md action 1) : charge
-    `model/<meta_class>.objects.json` - fichier séparé du schéma
-    (`model/<meta_class>.json`), jamais une clé ajoutée à celui-ci
+    `model/<module>.objects.json` - fichier séparé du schéma
+    (`model/<module>.json`), jamais une clé ajoutée à celui-ci
     (`model/schema.json` a `additionalProperties: false` à la racine, une
     nouvelle clé y casserait la validation JSON Schema de `/api/init`) - et
     crée les objets manquants, dans l'ordre où ils sont listés dans le
@@ -687,18 +687,18 @@ def seed_demo(meta_class):
     Réservé strictement à global-admin, même garde que `/api/purge`/
     `/api/admin/sweep_orphan_files`.
 
-    `meta_class` (segment d'URL) jamais utilisé tel quel dans un chemin de
-    fichier : validé contre `_SEED_DEMO_META_CLASS_RE` (lettres/chiffres/_/-
+    `module` (segment d'URL) jamais utilisé tel quel dans un chemin de
+    fichier : validé contre `_SEED_DEMO_MODULE_RE` (lettres/chiffres/_/-
     uniquement) avant de construire `filepath`, aucune traversée de chemin
     (`/`, `..`) possible.
 
-    Si le fichier `.objects.json` n'existe pas pour ce `meta_class` : 404
-    explicite. Si le schéma du `meta_class` lui-même n'est pas chargé en
+    Si le fichier `.objects.json` n'existe pas pour ce `module` : 404
+    explicite. Si le schéma du `module` lui-même n'est pas chargé en
     base (`/api/init` ou onglet Modèle non fait au préalable - hors scope de
     cet endpoint, qui ne le déclenche jamais) : court-circuit avant la
     boucle, une unique erreur globale dans `erreurs` (pas une entrée par
     objet du fichier, ce qui produirait jusqu'à N lignes redondantes pour la
-    même cause). Si c'est une CLASSE RÉFÉRENCÉE par le `meta_class` (schéma
+    même cause). Si c'est une CLASSE RÉFÉRENCÉE par le `module` (schéma
     chargé, mais une classe précise manque, ex. jointure vers une classe pas
     encore définie) qui pose problème : pas de court-circuit global, une
     erreur claire par objet concerné dans `erreurs`, le reste du fichier
@@ -724,20 +724,22 @@ def seed_demo(meta_class):
     if not ctx.is_global_admin:
         abort(403, description="Réservé à global-admin")
 
-    if not _SEED_DEMO_META_CLASS_RE.match(meta_class):
-        abort(400, description=f"meta_class invalide : {meta_class!r}")
+    if not _SEED_DEMO_MODULE_RE.match(module):
+        abort(400, description=f"module invalide : {module!r}")
 
     model_dir = os.environ.get("MODEL_DIR", "/model")
-    filepath = os.path.join(model_dir, f"{meta_class}.objects.json")
+    filepath = os.path.join(model_dir, f"{module}.objects.json")
     if not os.path.isfile(filepath):
-        abort(404, description=f"Pas de jeu de données de démo pour le meta_class '{meta_class}'")
+        abort(404, description=f"Pas de jeu de données de démo pour le module '{module}'")
 
     with open(filepath) as f:
         dataset = json.load(f)
     objects = dataset.get("objects") or []
     # Tenant(s) du fichier de démo (plan-mark10.md action 1) : clé
     # "tenants" optionnelle au niveau racine du fichier (même format que
-    # "meta_class" ci-dessus), un seul tenant par fichier dans les jeux de
+    # "meta_class" du fichier - clé de contenu model/*.objects.json,
+    # non renommée dans cette passe, cf. "module" ci-dessus pour le segment
+    # d'URL), un seul tenant par fichier dans les jeux de
     # données actuels (demo_vin/demo_kafka) mais une liste pour rester
     # cohérent avec le format déjà attendu par `_determine_object_tenants`/
     # `_normalize_tenants_input` (auth/rbac.py) côté écriture.
@@ -745,17 +747,17 @@ def seed_demo(meta_class):
 
     conn = app.get_db()
     with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
-        cur.execute("SELECT data FROM definition WHERE meta_class = %s", (meta_class,))
+        cur.execute("SELECT data FROM module WHERE name = %s", (module,))
         defn = cur.fetchone()
 
     if defn is None:
         return jsonify({
-            "meta_class": meta_class,
+            "module": module,
             "crees": 0,
             "deja_presents": 0,
             "erreurs": [{
-                "objet": meta_class,
-                "message": f"schéma '{meta_class}' non chargé en base - chargez-le via /api/init ou l'onglet Modèle avant de seeder ses objets",
+                "objet": module,
+                "message": f"schéma '{module}' non chargé en base - chargez-le via /api/init ou l'onglet Modèle avant de seeder ses objets",
             }],
         }), 200
 
@@ -793,7 +795,7 @@ def seed_demo(meta_class):
         if class_def is None:
             erreurs.append({
                 "objet": label,
-                "message": f"classe '{class_name}' non définie en base pour le meta_class '{meta_class}' (schéma pas chargé ?)",
+                "message": f"classe '{class_name}' non définie en base pour le module '{module}' (schéma pas chargé ?)",
             })
             continue
 
@@ -808,7 +810,7 @@ def seed_demo(meta_class):
         label = f"{class_name} '{attrs[stable_attr]}'"
 
         with conn.cursor() as cur:
-            existing_id = _find_existing_object_id(cur, meta_class, class_name, stable_attr, attrs[stable_attr])
+            existing_id = _find_existing_object_id(cur, module, class_name, stable_attr, attrs[stable_attr])
         if existing_id is not None:
             deja_presents += 1
             continue
@@ -842,7 +844,7 @@ def seed_demo(meta_class):
                             continue
                         with conn.cursor() as cur:
                             resolved_id = _find_existing_object_id(
-                                cur, meta_class, target_class_name, target_stable_attr, ref_value
+                                cur, module, target_class_name, target_stable_attr, ref_value
                             )
                         if resolved_id is not None:
                             break
@@ -865,7 +867,7 @@ def seed_demo(meta_class):
         if resolution_failed:
             continue
 
-        body = {"meta_class": meta_class, "class": class_name, "attributes": resolved_attributes}
+        body = {"module": module, "class": class_name, "attributes": resolved_attributes}
         if dataset_tenants:
             body["tenants"] = dataset_tenants
         try:
@@ -882,7 +884,7 @@ def seed_demo(meta_class):
         crees += 1
 
     return jsonify({
-        "meta_class": meta_class,
+        "module": module,
         "crees": crees,
         "deja_presents": deja_presents,
         "erreurs": erreurs,

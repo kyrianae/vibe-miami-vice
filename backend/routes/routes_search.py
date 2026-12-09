@@ -54,13 +54,13 @@ def _ilike_escape(value):
 
 def _load_secret_and_layers_index(conn):
     """Précharge, une fois par requête, deux index dérivés du modèle chargé
-    (table definition, colonne data) sur TOUTES les meta-classes/classes :
+    (table module, colonne data) sur TOUS les modules/classes :
 
-    - safe_names[(meta_class, class)] -> set des noms d'attributs dont le
+    - safe_names[(module, class)] -> set des noms d'attributs dont le
       type est connu et DIFFÉRENT de `secret` (allow-list, pas deny-list -
       voir ci-dessous pourquoi). C'est la liste des attributs AUTORISÉS à
       apparaître dans un résultat de recherche.
-    - layers_index[(meta_class, class)] -> liste des layers STATIQUES de la
+    - layers_index[(module, class)] -> liste des layers STATIQUES de la
       classe (classDef.layers, action 14) - PAS le layer effectif par objet
       (action 18), volontairement, pour ne pas payer un calcul par objet sur
       un résultat de recherche potentiellement large (même décision
@@ -69,7 +69,7 @@ def _load_secret_and_layers_index(conn):
     Allow-list, pas deny-list (fix sécurité, revue de l'action 21 point 1) :
     la première implémentation construisait `secret_names` (noms
     d'attributs `secret`) et excluait une ligne via `NOT EXISTS` sur ce set -
-    donc incluse PAR DÉFAUT dès que son triplet (meta_class, class,
+    donc incluse PAR DÉFAUT dès que son triplet (module, class,
     attribute_name) n'était pas reconnu comme secret. Or une classe peut
     être supprimée du schéma sans toucher aux objets déjà créés sous cette
     classe (`routes_admin.py`, `delete_class` - « ne supprime ni ne modifie
@@ -82,8 +82,8 @@ def _load_secret_and_layers_index(conn):
     est exclu PAR DÉFAUT - jamais inclus tant qu'il n'est pas positivement
     déclaré non-secret dans le modèle courant.
 
-    Une seule requête sur toute la table `definition` plutôt qu'un lookup
-    par (meta_class, class) rencontré - la recherche traverse par
+    Une seule requête sur toute la table `module` plutôt qu'un lookup
+    par (module, class) rencontré - la recherche traverse par
     construction toutes les classes, mutualiser est donc plus simple ET plus
     performant que le pattern par-objet de _secret_attribute_names
     (routes_read.py), qui lui reste adapté à son cas d'usage (un seul objet
@@ -94,19 +94,19 @@ def _load_secret_and_layers_index(conn):
     `class`, une clé `attributes` explicitement `null` (pas seulement
     absente), une entrée d'`attributes` qui n'est pas un dict, ou un
     attribut sans `name`, sont ignorées silencieusement plutôt que de lever
-    une exception - une ligne `definition.data` malformée ne doit jamais
+    une exception - une ligne `module.data` malformée ne doit jamais
     faire échouer TOUTE requête de recherche avec un 500 global (même
     pattern de robustesse que `_check_class_name_unique`, action 22,
     `routes_write.py`)."""
     with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
-        cur.execute("SELECT meta_class, data FROM definition")
+        cur.execute("SELECT name, data FROM module")
         rows = cur.fetchall()
 
     # Accumulation cumulative (JAMAIS de réassignation en place) sur TOUTES
-    # les occurrences rencontrées d'une même clé (meta_class, class) - fix
+    # les occurrences rencontrées d'une même clé (module, class) - fix
     # sécurité suite à la revue 3 de l'action 21 : un attribut déclaré deux
     # fois dans la même classe (une fois `secret`, une fois non-secret) ou
-    # une classe déclarée deux fois dans la même meta-classe ne doit JAMAIS
+    # une classe déclarée deux fois dans le même module ne doit JAMAIS
     # faire gagner la déclaration non-secrète. `all_names` = tous les noms
     # vus (quel que soit le type) ; `secret_names_seen` = tous les noms vus
     # AU MOINS UNE FOIS avec type `secret`. `safe_names` est dérivé par
@@ -116,14 +116,14 @@ def _load_secret_and_layers_index(conn):
     secret_names_seen = {}
     layers_index = {}
     for row in rows:
-        meta_class = row["meta_class"]
+        module_name = row["name"]
         for cls in ((row["data"] or {}).get("classes") or []):
             if not isinstance(cls, dict):
                 continue
             class_name = cls.get("class")
             if class_name is None:
                 continue
-            key = (meta_class, class_name)
+            key = (module_name, class_name)
             all_names.setdefault(key, set())
             secret_names_seen.setdefault(key, set())
             for a in (cls.get("attributes") or []):
@@ -146,37 +146,37 @@ def _load_secret_and_layers_index(conn):
 
 
 def _safe_attribute_arrays(safe_names):
-    """Aplatit safe_names ({(meta_class, class): {noms}}) en trois listes
-    parallèles (meta_class, class, name), consommées par un
+    """Aplatit safe_names ({(module, class): {noms}}) en trois listes
+    parallèles (module, class, name), consommées par un
     `unnest(%s::text[], %s::text[], %s::text[])` SQL - permet d'autoriser
-    tous les triplets (meta_class, class, attribut_non_secret) en une seule
+    tous les triplets (module, class, attribut_non_secret) en une seule
     clause EXISTS, sans construire dynamiquement une suite de AND/OR selon
     le nombre d'attributs déclarés dans le modèle."""
-    metas, classes, names = [], [], []
-    for (meta_class, cls), attr_names in safe_names.items():
+    modules, classes, names = [], [], []
+    for (module_name, cls), attr_names in safe_names.items():
         for name in attr_names:
-            metas.append(meta_class)
+            modules.append(module_name)
             classes.append(cls)
             names.append(name)
-    return metas, classes, names
+    return modules, classes, names
 
 
 # Allow-list (voir docstring de _load_secret_and_layers_index) : une ligne
-# n'est incluse QUE SI son triplet (meta_class, class, attribute_name) est
+# n'est incluse QUE SI son triplet (module, class, attribute_name) est
 # positivement présent dans le modèle courant ET que l'attribut n'y est pas
 # de type `secret`. Tout triplet absent (classe orpheline, attribut
 # renommé/supprimé) est donc exclu par défaut, jamais inclus.
 _SAFE_ATTRIBUTE_SQL = """
     EXISTS (
-        SELECT 1 FROM unnest(%s::text[], %s::text[], %s::text[]) AS safe(meta_class, class, name)
-        WHERE safe.meta_class = o.meta_class AND safe.class = o.class AND safe.name = a.name
+        SELECT 1 FROM unnest(%s::text[], %s::text[], %s::text[]) AS safe(module, class, name)
+        WHERE safe.module = o.module AND safe.class = o.class AND safe.name = a.name
     )
 """
 
 
 @search_bp.route("/api/search", methods=["GET"])
 def search_objects():
-    """Recherche globale toutes classes/meta-classes confondues, par
+    """Recherche globale toutes classes/modules confondus, par
     contenu d'attribut (plan-mark3.md action 21 ; specifications/
     07-roadmap.md §10.18).
 
@@ -210,19 +210,19 @@ def search_objects():
     ALLOW-LIST (voir docstring de `_load_secret_and_layers_index`) : un
     attribut secret ne peut JAMAIS apparaître dans `results` ni alimenter
     `fuzzy_suggestions` ni les facettes, quelle que soit sa valeur stockée -
-    et un attribut dont le triplet (meta_class, class, name) n'est plus
+    et un attribut dont le triplet (module, class, name) n'est plus
     déclaré dans le modèle courant (classe supprimée, attribut renommé) est
     exclu par défaut lui aussi, jamais inclus par défaut.
 
     Réponse JSON :
     {
         "results": [
-            {"id": int, "meta_class": str, "class": str,
+            {"id": int, "module": str, "class": str,
              "attribute": str, "value": str, "is_current": bool}, ...
         ],
         "facets": {
             "layers": [{"value": str, "count": int}, ...],
-            "classes": [{"meta_class": str, "class": str, "count": int}, ...],
+            "classes": [{"module": str, "class": str, "count": int}, ...],
             "attributes": [{"name": str, "count": int}, ...]
         },
         "truncated": bool,
@@ -262,13 +262,13 @@ def search_objects():
 
     conn = app.get_db()
     safe_names, layers_index = _load_secret_and_layers_index(conn)
-    safe_metas, safe_classes, safe_attr_names = _safe_attribute_arrays(safe_names)
+    safe_modules, safe_classes, safe_attr_names = _safe_attribute_arrays(safe_names)
 
     tenants = tenant_read_filter_narrowed()
     pattern = f"%{_ilike_escape(q)}%"
 
     sql = f"""
-        SELECT o.id AS object_id, o.meta_class, o.class, a.name AS attribute_name, av.value_string,
+        SELECT o.id AS object_id, o.module, o.class, a.name AS attribute_name, av.value_string,
                av.valid_to IS NULL AS is_current
         FROM attribute_value av
         JOIN attribute a ON a.id = av.attribute_id
@@ -277,7 +277,7 @@ def search_objects():
           AND o.deleted_at IS NULL
           AND {_SAFE_ATTRIBUTE_SQL}
     """
-    params = [pattern, safe_metas, safe_classes, safe_attr_names]
+    params = [pattern, safe_modules, safe_classes, safe_attr_names]
 
     if not history:
         sql += " AND av.valid_to IS NULL"
@@ -299,7 +299,7 @@ def search_objects():
     results = [
         {
             "id": row["object_id"],
-            "meta_class": row["meta_class"],
+            "module": row["module"],
             "class": row["class"],
             "attribute": row["attribute_name"],
             "value": row["value_string"],
@@ -308,14 +308,14 @@ def search_objects():
         for row in rows
     ]
 
-    class_counts = _facet_class_counts(conn, pattern, history, tenants, safe_metas, safe_classes, safe_attr_names)
-    attribute_counts = _facet_attribute_counts(conn, pattern, history, tenants, safe_metas, safe_classes, safe_attr_names)
+    class_counts = _facet_class_counts(conn, pattern, history, tenants, safe_modules, safe_classes, safe_attr_names)
+    attribute_counts = _facet_attribute_counts(conn, pattern, history, tenants, safe_modules, safe_classes, safe_attr_names)
 
     layers_counts = {}
     classes_facet = []
     for row in class_counts:
-        key = (row["meta_class"], row["class"])
-        classes_facet.append({"meta_class": row["meta_class"], "class": row["class"], "count": row["cnt"]})
+        key = (row["module"], row["class"])
+        classes_facet.append({"module": row["module"], "class": row["class"], "count": row["cnt"]})
         for layer in layers_index.get(key, []):
             layers_counts[layer] = layers_counts.get(layer, 0) + row["cnt"]
 
@@ -328,7 +328,7 @@ def search_objects():
         ),
         "classes": sorted(
             classes_facet,
-            key=lambda f: (-f["count"], f["meta_class"], f["class"]),
+            key=lambda f: (-f["count"], f["module"], f["class"]),
         ),
         "attributes": sorted(
             attributes_facet,
@@ -339,7 +339,7 @@ def search_objects():
     fuzzy_suggestions = []
     if fuzzy:
         fuzzy_suggestions = _fuzzy_candidate_suggestions(
-            conn, q, history, tenants, safe_metas, safe_classes, safe_attr_names
+            conn, q, history, tenants, safe_modules, safe_classes, safe_attr_names
         )
 
     return jsonify({
@@ -350,7 +350,7 @@ def search_objects():
     })
 
 
-def _search_base_sql(select_clause, pattern, history, tenants, safe_metas, safe_classes, safe_attr_names):
+def _search_base_sql(select_clause, pattern, history, tenants, safe_modules, safe_classes, safe_attr_names):
     """Construit la base commune (FROM/JOIN/WHERE, sans LIMIT) des requêtes
     d'agrégation de facettes (_facet_class_counts/_facet_attribute_counts) -
     même filtrage (ILIKE échappé, objets non supprimés, allow-list
@@ -367,7 +367,7 @@ def _search_base_sql(select_clause, pattern, history, tenants, safe_metas, safe_
           AND o.deleted_at IS NULL
           AND {_SAFE_ATTRIBUTE_SQL}
     """
-    params = [pattern, safe_metas, safe_classes, safe_attr_names]
+    params = [pattern, safe_modules, safe_classes, safe_attr_names]
 
     if not history:
         sql += " AND av.valid_to IS NULL"
@@ -379,27 +379,27 @@ def _search_base_sql(select_clause, pattern, history, tenants, safe_metas, safe_
     return sql, params
 
 
-def _facet_class_counts(conn, pattern, history, tenants, safe_metas, safe_classes, safe_attr_names):
-    """Nombre d'objets DISTINCTS matchant, agrégé par (meta_class, class),
+def _facet_class_counts(conn, pattern, history, tenants, safe_modules, safe_classes, safe_attr_names):
+    """Nombre d'objets DISTINCTS matchant, agrégé par (module, class),
     sur l'ensemble des lignes matchantes (pas de LIMIT - voir
     _search_base_sql)."""
     sql, params = _search_base_sql(
-        "SELECT o.meta_class, o.class, COUNT(DISTINCT o.id) AS cnt",
-        pattern, history, tenants, safe_metas, safe_classes, safe_attr_names,
+        "SELECT o.module, o.class, COUNT(DISTINCT o.id) AS cnt",
+        pattern, history, tenants, safe_modules, safe_classes, safe_attr_names,
     )
-    sql += " GROUP BY o.meta_class, o.class"
+    sql += " GROUP BY o.module, o.class"
     with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
         cur.execute(sql, params)
         return cur.fetchall()
 
 
-def _facet_attribute_counts(conn, pattern, history, tenants, safe_metas, safe_classes, safe_attr_names):
+def _facet_attribute_counts(conn, pattern, history, tenants, safe_modules, safe_classes, safe_attr_names):
     """Nombre d'objets DISTINCTS matchant, agrégé par nom d'attribut, sur
     l'ensemble des lignes matchantes (pas de LIMIT - voir
     _search_base_sql)."""
     sql, params = _search_base_sql(
         "SELECT a.name AS attribute_name, COUNT(DISTINCT o.id) AS cnt",
-        pattern, history, tenants, safe_metas, safe_classes, safe_attr_names,
+        pattern, history, tenants, safe_modules, safe_classes, safe_attr_names,
     )
     sql += " GROUP BY a.name"
     with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
@@ -407,7 +407,7 @@ def _facet_attribute_counts(conn, pattern, history, tenants, safe_metas, safe_cl
         return cur.fetchall()
 
 
-def _fuzzy_candidate_suggestions(conn, q, history, tenants, safe_metas, safe_classes, safe_attr_names):
+def _fuzzy_candidate_suggestions(conn, q, history, tenants, safe_modules, safe_classes, safe_attr_names):
     """Valeurs distinctes proches de `q` (rapidfuzz, même principe que
     `suggest_attribute_values` de routes_read.py, action 20), calculées sur
     un pool de valeurs candidates (toutes classes confondues, pas seulement
@@ -439,7 +439,7 @@ def _fuzzy_candidate_suggestions(conn, q, history, tenants, safe_metas, safe_cla
           AND av.value_string IS NOT NULL
           AND {_SAFE_ATTRIBUTE_SQL}
     """
-    params = [safe_metas, safe_classes, safe_attr_names]
+    params = [safe_modules, safe_classes, safe_attr_names]
 
     if not history:
         sql += " AND av.valid_to IS NULL"

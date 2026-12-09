@@ -2,9 +2,9 @@
 historique de la page Overview / Stats objets (plan-mark5.md action 7).
 
 Toutes les heures (`IntervalTrigger(hours=1)`), recalcule le comptage
-d'objets par meta-classe/layer/domaine (même requête SQL de base que
+d'objets par module/layer/domaine (même requête SQL de base que
 `count_objects()`, `backend/routes/routes_read.py`, étendue au layer/domaine
-via le schéma JSON de `definition`) et pousse le résultat vers
+via le schéma JSON de `module`) et pousse le résultat vers
 `telemetry.set_object_counts()`, relu par le callback `ObservableGauge`
 correspondant (`miami_vice_object_count`) au prochain export OTel.
 
@@ -77,9 +77,9 @@ _ALL_TENANT_LABEL = "_all_"
 
 def _compute_object_counts():
     """Retourne {(dimension, key, tenant): count} pour dimension in
-    ('meta_class', 'layer', 'domain') - une classe compte dans chaque
+    ('module', 'layer', 'domain') - une classe compte dans chaque
     layer/domaine qu'elle porte (doublons acceptés, même convention que
-    Sidebar.tsx côté frontend pour l'agrégation meta_class/layer ; domaine
+    Sidebar.tsx côté frontend pour l'agrégation module/layer ; domaine
     calculé comme union des `domain` de tous les attributs de la classe,
     dédupliqués, même logique que la vue carte de NavigationPage.tsx).
 
@@ -94,20 +94,20 @@ def _compute_object_counts():
     dans cet agrégat au lieu de 1)."""
     with app.get_db().cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
         cur.execute(
-            """SELECT meta_class, class, tenants, COUNT(*) AS count FROM object
+            """SELECT module, class, tenants, COUNT(*) AS count FROM object
                WHERE deleted_at IS NULL
-               GROUP BY meta_class, class, tenants"""
+               GROUP BY module, class, tenants"""
         )
         class_counts = cur.fetchall()
-        cur.execute("SELECT meta_class, data FROM definition")
+        cur.execute("SELECT name, data FROM module")
         definitions = cur.fetchall()
 
     layers_by_class = {}
     domains_by_class = {}
     for row in definitions:
-        meta_class = row["meta_class"]
+        module_name = row["name"]
         for cls in row["data"].get("classes", []):
-            key = (meta_class, cls["class"])
+            key = (module_name, cls["class"])
             layers_by_class[key] = [l.strip() for l in (cls.get("layers") or []) if l.strip()]
             domains_by_class[key] = sorted({
                 a.get("domain", "").strip()
@@ -122,7 +122,7 @@ def _compute_object_counts():
         counts[full_key] = counts.get(full_key, 0) + count
 
     for row in class_counts:
-        key = (row["meta_class"], row["class"])
+        key = (row["module"], row["class"])
         count = row["count"]
         tenant_labels = _tenants_db_to_list(row["tenants"]) or [_GLOBAL_TENANT_LABEL]
 
@@ -133,14 +133,14 @@ def _compute_object_counts():
         # chevauche jamais entre lignes. C'est l'explosion en tenant_labels
         # ci-dessous (boucle suivante) qui introduit l'overlap voulu pour les
         # labels par-tenant, jamais ici.
-        _add(("meta_class", row["meta_class"]), count, _ALL_TENANT_LABEL)
+        _add(("module", row["module"]), count, _ALL_TENANT_LABEL)
         for layer in layers_by_class.get(key, []):
             _add(("layer", layer), count, _ALL_TENANT_LABEL)
         for domain in domains_by_class.get(key, []):
             _add(("domain", domain), count, _ALL_TENANT_LABEL)
 
         for tenant_label in tenant_labels:
-            _add(("meta_class", row["meta_class"]), count, tenant_label)
+            _add(("module", row["module"]), count, tenant_label)
 
             for layer in layers_by_class.get(key, []):
                 _add(("layer", layer), count, tenant_label)

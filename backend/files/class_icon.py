@@ -19,7 +19,7 @@ Répartition frontend/backend (à ne pas confondre) :
   classIcons.tsx) - ce module ne les sert JAMAIS.
 - Ce module ne génère/sert QUE le fallback automatique, dernier recours
   avant la couleur de palette (§6.4), pour une classe sans logo ni icône
-  manuelle. Route HTTP : GET /api/class_icon/<meta_class>/<class>
+  manuelle. Route HTTP : GET /api/class_icon/<module>/<class>
   (routes_read.py), appelée par le frontend seulement dans ce cas précis.
 
 Étape d'« homogénéisation » (_normalize_svg) : isolée bien qu'elle ne fasse

@@ -7,8 +7,8 @@ FileFakeCursor, fixtures client/db_and_ctx/isolated_storage_root, classe
 "dossier" avec l'attribut image "photo") pour les mécanismes de référence
 croisée/auto-réparation - attribute-name-agnostiques en pratique (la
 convention de nommage "logo"/domaine "display" n'est qu'une convention de
-modèle, pas une contrainte du code de routes_files.py). Une meta-classe
-dédiée avec un VRAI attribut nommé "logo" est seedée séparément pour les
+modèle, pas une contrainte du code de routes_files.py). Un module
+dédié avec un VRAI attribut nommé "logo" est seedée séparément pour les
 tests de /api/logos, qui filtre spécifiquement a.name = 'logo'.
 
 Lancer avec, depuis la racine du dépôt :
@@ -95,7 +95,7 @@ def test_fallback_icon_route_404_unknown_class(client, db_and_ctx):
     assert resp.status_code == 404
 
 
-def test_fallback_icon_route_404_unknown_metaclass(client, db_and_ctx):
+def test_fallback_icon_route_404_unknown_module(client, db_and_ctx):
     resp = client.get("/api/class_icon/inconnue/dossier")
     assert resp.status_code == 404
 
@@ -381,7 +381,7 @@ def test_self_heal_does_not_close_pointer_rewritten_concurrently(client, db_and_
 
 # ---------------------------------------------------------------------
 # GET /api/logos : liste des objets "à logo" (attribut réservé "logo").
-# Meta-classe dédiée seedée séparément (filtre backend a.name = 'logo').
+# Module dédié seedé séparément (filtre backend a.name = 'logo').
 # ---------------------------------------------------------------------
 
 LOGO_CLASSES = [
@@ -397,12 +397,12 @@ LOGO_CLASSES = [
 
 @pytest.fixture
 def logo_seeded(db_and_ctx):
-    db_and_ctx.seed_definition("societe_test", LOGO_CLASSES)
+    db_and_ctx.seed_module("societe_test", LOGO_CLASSES)
     return db_and_ctx
 
 
 def _create_fournisseur(client, tenants=None):
-    body = {"meta_class": "societe_test", "class": "fournisseur_test", "attributes": {"nom": "x"}}
+    body = {"module": "societe_test", "class": "fournisseur_test", "attributes": {"nom": "x"}}
     if tenants is not None:
         body["tenants"] = tenants
     resp = client.post("/api/write/object", json=body)

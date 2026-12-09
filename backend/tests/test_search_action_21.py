@@ -70,7 +70,7 @@ class _SearchCursor(FakeCursor):
     3 de la revue).
 
     Émule l'allow-list (action 21, point 1 de la revue) : un triplet
-    (meta_class, class, attribute_name) n'est inclus QUE S'IL apparaît dans
+    (module, class, attribute_name) n'est inclus QUE S'IL apparaît dans
     les tableaux `safe` passés en paramètres - l'inverse de la première
     implémentation (deny-list sur `secret_triples`)."""
 
@@ -78,19 +78,19 @@ class _SearchCursor(FakeCursor):
         sql_norm = " ".join(sql.split())
         params = params or ()
 
-        if sql_norm == "SELECT meta_class, data FROM definition":
+        if sql_norm == "SELECT name, data FROM module":
             self._results = [
-                {"meta_class": mc, "data": row["data"]}
-                for mc, row in self.db.definitions.items()
+                {"name": mc, "data": row["data"]}
+                for mc, row in self.db.modules.items()
             ]
             self.rowcount = len(self._results)
             return
 
-        if sql_norm.startswith("SELECT o.id AS object_id, o.meta_class, o.class, a.name AS attribute_name, av.value_string, av.valid_to IS NULL AS is_current FROM attribute_value av"):
+        if sql_norm.startswith("SELECT o.id AS object_id, o.module, o.class, a.name AS attribute_name, av.value_string, av.valid_to IS NULL AS is_current FROM attribute_value av"):
             self._dispatch_search(sql_norm, params)
             return
 
-        if sql_norm.startswith("SELECT o.meta_class, o.class, COUNT(DISTINCT o.id) AS cnt FROM attribute_value av"):
+        if sql_norm.startswith("SELECT o.module, o.class, COUNT(DISTINCT o.id) AS cnt FROM attribute_value av"):
             self._dispatch_class_facets(sql_norm, params)
             return
 
@@ -131,7 +131,7 @@ class _SearchCursor(FakeCursor):
             owner = self.db.objects.get(attr["object_id"])
             if owner is None or owner.get("deleted_at") is not None:
                 continue
-            if (owner["meta_class"], owner["class"], attr["name"]) not in safe_triples:
+            if (owner["module"], owner["class"], attr["name"]) not in safe_triples:
                 continue
             for v in self.db.attribute_values.values():
                 if v["attribute_id"] != attr["id"]:
@@ -154,7 +154,7 @@ class _SearchCursor(FakeCursor):
         limit = params[idx]
         rows = [
             {
-                "object_id": owner["id"], "meta_class": owner["meta_class"], "class": owner["class"],
+                "object_id": owner["id"], "module": owner["module"], "class": owner["class"],
                 "attribute_name": attr["name"], "value_string": v["value_string"],
                 "is_current": v["valid_to"] is None,
                 "_attr_id": attr["id"], "_val_id": v["id"],
@@ -168,10 +168,10 @@ class _SearchCursor(FakeCursor):
         matched, _ = self._matching_rows(sql_norm, params, pattern_idx=0)
         object_ids_by_class = {}
         for owner, _attr, _v in matched:
-            key = (owner["meta_class"], owner["class"])
+            key = (owner["module"], owner["class"])
             object_ids_by_class.setdefault(key, set()).add(owner["id"])
         self._results = [
-            {"meta_class": mc, "class": cls, "cnt": len(ids)}
+            {"module": mc, "class": cls, "cnt": len(ids)}
             for (mc, cls), ids in object_ids_by_class.items()
         ]
 
@@ -233,7 +233,7 @@ SECURITE_CLASSES = [
 
 
 def _seed(db):
-    db.seed_definition("cmdb_test", CLASSES)
+    db.seed_module("cmdb_test", CLASSES)
 
 
 def _set_ctx(monkeypatch, **kwargs):
@@ -250,7 +250,7 @@ def _make_ctx_and_db(monkeypatch, **ctx_kwargs):
 
 
 def _create_serveur(client, nom, ville="Geneve", tenants=None):
-    body = {"meta_class": "cmdb_test", "class": "serveur", "attributes": {"nom": nom, "ville": ville}}
+    body = {"module": "cmdb_test", "class": "serveur", "attributes": {"nom": nom, "ville": ville}}
     if tenants is not None:
         body["tenants"] = tenants
     resp = client.post("/api/write/object", json=body)
@@ -276,7 +276,7 @@ def test_search_substring_finds_object_and_facets(client, monkeypatch):
 
     layers = {f["value"]: f["count"] for f in data["facets"]["layers"]}
     assert layers.get("infra") == 1
-    classes = {(f["meta_class"], f["class"]): f["count"] for f in data["facets"]["classes"]}
+    classes = {(f["module"], f["class"]): f["count"] for f in data["facets"]["classes"]}
     assert classes.get(("cmdb_test", "serveur")) == 1
     attributes = {f["name"]: f["count"] for f in data["facets"]["attributes"]}
     assert attributes.get("nom") == 1
@@ -332,10 +332,10 @@ def test_search_history_flag_controls_closed_values(client, monkeypatch):
 
 def test_search_excludes_secret_attribute_even_if_value_matches(client, monkeypatch):
     db = _make_ctx_and_db(monkeypatch, is_global_admin=True)
-    db.seed_definition("securite", SECURITE_CLASSES)
+    db.seed_module("securite", SECURITE_CLASSES)
 
     resp = client.post("/api/write/object", json={
-        "meta_class": "securite", "class": "compte",
+        "module": "securite", "class": "compte",
         "attributes": {"mot_de_passe": "hunter2", "login": "QUELCONQUE-matchmetext-login"},
     })
     assert resp.status_code == 201, resp.get_json()
@@ -461,8 +461,8 @@ def test_search_excludes_values_of_class_removed_from_current_schema(client, mon
     # Simule une suppression de classe côté schéma (delete_class) : l'objet
     # et ses attribute_value restent en base, la classe disparaît de
     # `definition.data.classes`.
-    db.definitions["cmdb_test"]["data"]["classes"] = [
-        c for c in db.definitions["cmdb_test"]["data"]["classes"] if c["class"] != "serveur"
+    db.modules["cmdb_test"]["data"]["classes"] = [
+        c for c in db.modules["cmdb_test"]["data"]["classes"] if c["class"] != "serveur"
     ]
 
     resp = client.get("/api/search?q=OrphanClassZZZ")
@@ -482,12 +482,12 @@ def test_search_excludes_values_of_attribute_removed_from_current_class(client, 
     # la classe existe encore dans le modèle courant, mais plus l'attribut
     # `nom` qui porte la valeur orpheline en base. Reconstruit un NOUVEAU
     # dict/liste (jamais de mutation en place) : `CLASSES` est un objet
-    # partagé par référence depuis `seed_definition` (pas de deep copy), le
+    # partagé par référence depuis `seed_module` (pas de deep copy), le
     # muter en place polluerait les autres tests du fichier qui réutilisent
     # `_seed`/`CLASSES`.
-    db.definitions["cmdb_test"]["data"]["classes"] = [
+    db.modules["cmdb_test"]["data"]["classes"] = [
         {**c, "attributes": [a for a in c["attributes"] if a["name"] != "nom"]} if c["class"] == "serveur" else c
-        for c in db.definitions["cmdb_test"]["data"]["classes"]
+        for c in db.modules["cmdb_test"]["data"]["classes"]
     ]
 
     resp = client.get("/api/search?q=OrphanAttrZZZ")
@@ -521,11 +521,11 @@ FACET_CLASSES = [
 
 def test_search_facets_computed_on_full_matching_set_beyond_truncation(client, monkeypatch):
     db = _make_ctx_and_db(monkeypatch, is_global_admin=True)
-    db.seed_definition("cmdb_facet_test", FACET_CLASSES)
+    db.seed_module("cmdb_facet_test", FACET_CLASSES)
 
     def _create(cls, nom):
         resp = client.post("/api/write/object", json={
-            "meta_class": "cmdb_facet_test", "class": cls, "attributes": {"nom": nom},
+            "module": "cmdb_facet_test", "class": cls, "attributes": {"nom": nom},
         })
         assert resp.status_code == 201, resp.get_json()
         return resp.get_json()["id"]
@@ -541,7 +541,7 @@ def test_search_facets_computed_on_full_matching_set_beyond_truncation(client, m
     assert len(data["results"]) == 500
     assert not any(r["id"] == routeur_id for r in data["results"])
 
-    classes = {(f["meta_class"], f["class"]): f["count"] for f in data["facets"]["classes"]}
+    classes = {(f["module"], f["class"]): f["count"] for f in data["facets"]["classes"]}
     assert classes.get(("cmdb_facet_test", "routeur_f")) == 1
     assert classes.get(("cmdb_facet_test", "serveur_f")) == 500
 
@@ -568,7 +568,7 @@ def test_search_fuzzy_suggestions_empty_when_nothing_close(client, monkeypatch):
 
 
 # ---------------------------------------------------------------------
-# 11. [Revue action 21, point 5] Une entrée `definition.data` malformée
+# 11. [Revue action 21, point 5] Une entrée `module.data` malformée
 #     (classe sans `class`, attribut sans `name`) est ignorée silencieusement
 #     - ne fait jamais planter toute la requête de recherche en 500.
 # ---------------------------------------------------------------------
@@ -581,11 +581,11 @@ MALFORMED_CLASSES = [
 ]
 
 
-def test_search_tolerates_malformed_definition_entries(client, monkeypatch):
+def test_search_tolerates_malformed_module_entries(client, monkeypatch):
     db = _make_ctx_and_db(monkeypatch, is_global_admin=True)
-    db.seed_definition("cmdb_malformed", MALFORMED_CLASSES)
+    db.seed_module("cmdb_malformed", MALFORMED_CLASSES)
     resp = client.post("/api/write/object", json={
-        "meta_class": "cmdb_malformed", "class": "appareil", "attributes": {"nom": "MalformedButFine"},
+        "module": "cmdb_malformed", "class": "appareil", "attributes": {"nom": "MalformedButFine"},
     })
     assert resp.status_code == 201, resp.get_json()
     object_id = resp.get_json()["id"]
@@ -596,10 +596,10 @@ def test_search_tolerates_malformed_definition_entries(client, monkeypatch):
     # de toute façon pas produire lui-même (accès direct `cls["class"]`,
     # hors scope de cette action). Reconstruit un NOUVEAU dict/liste (jamais
     # de mutation en place de `MALFORMED_CLASSES`, objet partagé par
-    # référence depuis `seed_definition`).
-    db.definitions["cmdb_malformed"]["data"]["classes"] = [
+    # référence depuis `seed_module`).
+    db.modules["cmdb_malformed"]["data"]["classes"] = [
         {**c, "attributes": c["attributes"] + [{"domain": "details", "type": "string"}]} if c["class"] == "appareil" else c
-        for c in db.definitions["cmdb_malformed"]["data"]["classes"]
+        for c in db.modules["cmdb_malformed"]["data"]["classes"]
     ] + [{"layers": ["infra"], "attributes": [{"domain": "details", "name": "sansclasse", "type": "string"}]}]
 
     resp = client.get("/api/search?q=MalformedButFine")
@@ -617,14 +617,14 @@ def test_search_tolerates_null_attributes_and_non_dict_entries(client, monkeypat
     corruption (jamais via write_object sur une structure déjà malformée),
     corruption directe du pool FakeDB après coup."""
     db = _make_ctx_and_db(monkeypatch, is_global_admin=True)
-    db.seed_definition("cmdb_malformed2", MALFORMED_CLASSES)
+    db.seed_module("cmdb_malformed2", MALFORMED_CLASSES)
     resp = client.post("/api/write/object", json={
-        "meta_class": "cmdb_malformed2", "class": "appareil", "attributes": {"nom": "StillFindable"},
+        "module": "cmdb_malformed2", "class": "appareil", "attributes": {"nom": "StillFindable"},
     })
     assert resp.status_code == 201, resp.get_json()
     object_id = resp.get_json()["id"]
 
-    db.definitions["cmdb_malformed2"]["data"]["classes"] = [
+    db.modules["cmdb_malformed2"]["data"]["classes"] = [
         {"class": "appareil", "attributes": MALFORMED_CLASSES[0]["attributes"]},
         {"class": "appareil_null_attrs", "attributes": None},
         {
@@ -662,13 +662,13 @@ DUP_ATTR_NAME_CLASSES = [
 ]
 
 
-def _insert_raw(db, meta_class, class_name, attribute_name, value_string):
+def _insert_raw(db, module_name, class_name, attribute_name, value_string):
     """Insère directement un (objet, attribut, valeur) dans le pool FakeDB,
     en contournant /api/write/object - voir commentaire du test 12."""
     obj_id = db._next_obj_id
     db._next_obj_id += 1
     db.objects[obj_id] = {
-        "id": obj_id, "meta_class": meta_class, "class": class_name,
+        "id": obj_id, "module": module_name, "class": class_name,
         "tenants": None, "deleted_at": None,
     }
     attr_id = db._next_attr_id
@@ -688,7 +688,7 @@ def _insert_raw(db, meta_class, class_name, attribute_name, value_string):
 
 def test_search_excludes_attribute_declared_twice_secret_and_non_secret(client, monkeypatch):
     db = _make_ctx_and_db(monkeypatch, is_global_admin=True)
-    db.seed_definition("securite_dup", DUP_ATTR_NAME_CLASSES)
+    db.seed_module("securite_dup", DUP_ATTR_NAME_CLASSES)
     object_id = _insert_raw(db, "securite_dup", "compte_dup", "pw", "PWDUPMATCH-zz")
 
     resp = client.get("/api/search?q=PWDUPMATCH&fuzzy=true")
@@ -703,7 +703,7 @@ def test_search_excludes_attribute_declared_twice_secret_and_non_secret(client, 
 
 # ---------------------------------------------------------------------
 # 13. [Revue 3 de l'action 21] Une classe déclarée DEUX FOIS dans la même
-#     meta-classe - une première fois avec un attribut `secret`, une
+#     module - une première fois avec un attribut `secret`, une
 #     seconde fois (même nom de classe) où ce même attribut est redéclaré
 #     non-secret - ne doit pas non plus laisser gagner la seconde
 #     déclaration par simple écrasement de `safe_names[key]`.
@@ -726,7 +726,7 @@ DUP_CLASS_DECLARATION_CLASSES = [
 
 def test_search_excludes_attribute_secret_in_one_of_two_duplicate_class_declarations(client, monkeypatch):
     db = _make_ctx_and_db(monkeypatch, is_global_admin=True)
-    db.seed_definition("securite_twice", DUP_CLASS_DECLARATION_CLASSES)
+    db.seed_module("securite_twice", DUP_CLASS_DECLARATION_CLASSES)
     object_id = _insert_raw(db, "securite_twice", "compte_twice", "secretfield", "TWICEMATCH-zz")
     other_id = _insert_raw(db, "securite_twice", "compte_twice", "other", "TWICEMATCH-other")
 

@@ -34,7 +34,7 @@ def write_object():
 
     Body JSON attendu :
     {
-        "meta_class": "personne",
+        "module": "personne",
         "class": "personne_physique",
         "attributes": {
             "nom": "Doe",
@@ -54,8 +54,8 @@ def write_object():
         return _write_object_multipart()
 
     body = request.get_json()
-    if not body or "meta_class" not in body or "class" not in body:
-        abort(400, description="Champs 'meta_class' et 'class' requis")
+    if not body or "module" not in body or "class" not in body:
+        abort(400, description="Champs 'module' et 'class' requis")
 
     ctx = app.get_auth_context()
     if ctx.is_tenant_readonly:
@@ -81,7 +81,7 @@ def create_or_update_object(ctx, conn, body):
     round-trip HTTP interne - seul chemin de création d'objet du modèle
     dynamique, partagé par les deux appelants.
 
-    `body` : dict avec 'meta_class', 'class', 'attributes' (optionnel) et,
+    `body` : dict avec 'module', 'class', 'attributes' (optionnel) et,
     pour une mise à jour, 'id'. Même forme que le corps JSON de
     write_object. Ne commit/rollback JAMAIS la transaction (laissé à
     l'appelant : write_object pour une seule requête HTTP, l'ingestion CSV
@@ -96,7 +96,7 @@ def create_or_update_object(ctx, conn, body):
     """
     with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur: # RealDictCursor pour la lecture
         # Chercher la définition de la classe
-        cur.execute("SELECT data FROM definition WHERE meta_class = %s", (body["meta_class"],))
+        cur.execute("SELECT data FROM module WHERE name = %s", (body["module"],))
         defn = cur.fetchone()
 
         class_def = None
@@ -107,7 +107,7 @@ def create_or_update_object(ctx, conn, body):
                     break
 
     if defn is None or class_def is None:
-        abort(400, description=f"meta_class {body['meta_class']!r} / class {body['class']!r} non définie")
+        abort(400, description=f"module {body['module']!r} / class {body['class']!r} non définie")
 
     # RBAC multi-tenant : un tenant-admin ne peut écrire que dans les
     # classes non taguées (globales) ou taguées pour l'un de ses tenants.
@@ -140,10 +140,10 @@ def create_or_update_object(ctx, conn, body):
 
             object_tenants = _determine_object_tenants(ctx, body, existing_tenants)
 
-            # Mettre à jour meta_class, class et tenants
+            # Mettre à jour module, class et tenants
             cur.execute(
-                "UPDATE object SET meta_class = %s, class = %s, tenants = %s WHERE id = %s",
-                (body["meta_class"], body["class"], _tenants_list_to_db(object_tenants), object_id)
+                "UPDATE object SET module = %s, class = %s, tenants = %s WHERE id = %s",
+                (body["module"], body["class"], _tenants_list_to_db(object_tenants), object_id)
             )
 
             # Historisation (plan-mark2.md action 6.0) : plus de
@@ -158,8 +158,8 @@ def create_or_update_object(ctx, conn, body):
             # CREATE
             object_tenants = _determine_object_tenants(ctx, body, None)
             cur.execute(
-                "INSERT INTO object (meta_class, class, tenants) VALUES (%s, %s, %s) RETURNING id",
-                (body["meta_class"], body["class"], _tenants_list_to_db(object_tenants))
+                "INSERT INTO object (module, class, tenants) VALUES (%s, %s, %s) RETURNING id",
+                (body["module"], body["class"], _tenants_list_to_db(object_tenants))
             )
             object_id = cur.fetchone()[0]
 
@@ -172,7 +172,7 @@ def create_or_update_object(ctx, conn, body):
             # Résolution deny-priority (plan-mark3.md action 21bis) :
             # jamais la PREMIÈRE déclaration rencontrée du nom - si une
             # quelconque déclaration de ce nom (attribut dupliqué dans la
-            # classe, ou classe elle-même dupliquée dans la meta-classe)
+            # classe, ou classe elle-même dupliquée dans le module)
             # est `secret`, c'est elle qui est utilisée, pour que
             # _coerce_typed_value chiffre systématiquement la valeur
             # plutôt que de risquer un stockage en clair (voir
@@ -321,7 +321,7 @@ def _write_object_multipart():
 
     Body multipart/form-data attendu :
     - champ 'metadata' (JSON, string) :
-        {"meta_class": "...", "class": "...", "attributes": {...}, "tenants": [...]}
+        {"module": "...", "class": "...", "attributes": {...}, "tenants": [...]}
       "attributes" ne contient QUE les attributs non file/image/csv (même
       garde-fou que le flux JSON pur : un pointeur ne doit jamais être reçu
       tel quel, seul ce handler le construit après écriture réelle).
@@ -350,8 +350,8 @@ def _write_object_multipart():
     except (TypeError, ValueError) as e:
         abort(400, description=f"Champ 'metadata' : JSON invalide ({e})")
 
-    if not isinstance(body, dict) or "meta_class" not in body or "class" not in body:
-        abort(400, description="'metadata' : champs 'meta_class' et 'class' requis")
+    if not isinstance(body, dict) or "module" not in body or "class" not in body:
+        abort(400, description="'metadata' : champs 'module' et 'class' requis")
     if body.get("id"):
         abort(400, description="Création multipart réservée à un nouvel objet : champ 'id' non autorisé ici (éditez via les routes dédiées existantes)")
 
@@ -360,7 +360,7 @@ def _write_object_multipart():
     saved_files = []
     try:
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
-            cur.execute("SELECT data FROM definition WHERE meta_class = %s", (body["meta_class"],))
+            cur.execute("SELECT data FROM module WHERE name = %s", (body["module"],))
             defn = cur.fetchone()
             class_def = None
             if defn:
@@ -370,7 +370,7 @@ def _write_object_multipart():
                         break
 
         if defn is None or class_def is None:
-            abort(400, description=f"meta_class {body['meta_class']!r} / class {body['class']!r} non définie")
+            abort(400, description=f"module {body['module']!r} / class {body['class']!r} non définie")
 
         if ctx.is_tenant_admin:
             class_tenants = (class_def or {}).get("tenants") or []
@@ -439,8 +439,8 @@ def _write_object_multipart():
 
         with conn.cursor() as cur:
             cur.execute(
-                "INSERT INTO object (meta_class, class, tenants) VALUES (%s, %s, %s) RETURNING id",
-                (body["meta_class"], body["class"], _tenants_list_to_db(object_tenants))
+                "INSERT INTO object (module, class, tenants) VALUES (%s, %s, %s) RETURNING id",
+                (body["module"], body["class"], _tenants_list_to_db(object_tenants))
             )
             object_id = cur.fetchone()[0]
 
@@ -539,8 +539,8 @@ def _coerce_typed_value(attr_def, raw_value):
         abort(400, description=f"Valeur invalide pour l'attribut {attr_name!r} (type boolean) : {raw_value!r}, attendu true/false")
 
     if attr_type == "datasource":
-        # Pointeur (value_string) vers l'id d'un objet d'une meta-classe
-        # datasource_* dédiée (plan-mark3.md action 9, specifications/
+        # Pointeur (value_string) vers l'id d'un objet d'un module
+        # datasource_* dédié (plan-mark3.md action 9, specifications/
         # 07-roadmap.md §10.11) - jamais un blob de config inline, jamais de
         # credential ici (reporté à l'action 8/§10.10, non faite). Même
         # famille de stockage que select/file/image/csv (value_string), mais
@@ -763,12 +763,12 @@ def write_attribute_value(cls, object_id, attribute, value):
             # compatible avec le KEY SHARE que la FK joint_id prend sur cet
             # objet quand une autre transaction y insère une jointure (sinon
             # attente, et deadlock si les écritures se croisent A->B / B->A).
-            cur.execute("SELECT id, class, meta_class, tenants, deleted_at FROM object WHERE id = %s FOR NO KEY UPDATE", (object_id,))
+            cur.execute("SELECT id, class, module, tenants, deleted_at FROM object WHERE id = %s FOR NO KEY UPDATE", (object_id,))
             obj = cur.fetchone()
 
             if not obj:
                 abort(404, description="Objet non trouvé")
-            _, obj_class, obj_meta_class, obj_tenants_raw, obj_deleted_at = obj
+            _, obj_class, obj_module, obj_tenants_raw, obj_deleted_at = obj
             if obj_deleted_at is not None:
                 abort(404, description="Objet non trouvé")
             if obj_class != cls:
@@ -778,7 +778,7 @@ def write_attribute_value(cls, object_id, attribute, value):
             # tenant-admin ci-dessous ; attr_def résolu séparément plus bas
             # via _resolve_attr_def, plan-mark3.md action 21bis), faite une
             # seule fois ici plutôt que dupliquée comme auparavant.
-            cur.execute("SELECT data FROM definition WHERE meta_class = %s", (obj_meta_class,))
+            cur.execute("SELECT data FROM module WHERE name = %s", (obj_module,))
             defn = cur.fetchone()
             class_def = None
             if defn:
@@ -947,14 +947,14 @@ def delete_object(object_id):
             # revérifié contre le modèle (classe de l'objet porteur + nom de
             # l'attribut) : fermé seulement si l'attribut résolu est bien de
             # type datasource et autorise la classe de l'objet supprimé.
-            definition_cache = {}
+            module_cache = {}
 
-            def _resolve_datasource_attr_def(meta_class, cls, attr_name):
-                if meta_class not in definition_cache:
-                    cur.execute("SELECT data FROM definition WHERE meta_class = %s", (meta_class,))
+            def _resolve_datasource_attr_def(module_name, cls, attr_name):
+                if module_name not in module_cache:
+                    cur.execute("SELECT data FROM module WHERE name = %s", (module_name,))
                     row = cur.fetchone()
-                    definition_cache[meta_class] = row[0] if row else None
-                data = definition_cache[meta_class]
+                    module_cache[module_name] = row[0] if row else None
+                data = module_cache[module_name]
                 if not data:
                     return None
                 for c in data.get("classes", []):
@@ -967,7 +967,7 @@ def delete_object(object_id):
 
             if ctx.is_global_admin:
                 cur.execute(
-                    """SELECT av.id, a.name, o.meta_class, o.class
+                    """SELECT av.id, a.name, o.module, o.class
                        FROM attribute_value av
                        JOIN attribute a ON av.attribute_id = a.id
                        JOIN object o ON a.object_id = o.id
@@ -976,7 +976,7 @@ def delete_object(object_id):
                 )
             else:
                 cur.execute(
-                    """SELECT av.id, a.name, o.meta_class, o.class
+                    """SELECT av.id, a.name, o.module, o.class
                        FROM attribute_value av
                        JOIN attribute a ON av.attribute_id = a.id
                        JOIN object o ON a.object_id = o.id
@@ -986,8 +986,8 @@ def delete_object(object_id):
                 )
 
             to_close_ids = []
-            for av_id, attr_name, owner_meta_class, owner_class in cur.fetchall():
-                attr_def = _resolve_datasource_attr_def(owner_meta_class, owner_class, attr_name)
+            for av_id, attr_name, owner_module, owner_class in cur.fetchall():
+                attr_def = _resolve_datasource_attr_def(owner_module, owner_class, attr_name)
                 if attr_def and attr_def.get("type") == "datasource" and obj_class in (attr_def.get("classes") or []):
                     to_close_ids.append(av_id)
 
@@ -1004,31 +1004,31 @@ def delete_object(object_id):
         raise e
 
 
-def _check_class_name_unique(conn, meta_class_name, class_names):
-    """Lève abort(409) si une classe de `class_names` appartient déjà à une
-    meta-classe différente de `meta_class_name` (plan-mark3.md action 22,
+def _check_class_name_unique(conn, module_name, class_names):
+    """Lève abort(409) si une classe de `class_names` appartient déjà à un
+    module différent de `module_name` (plan-mark3.md action 22,
     specifications/07-roadmap.md §10.19) : le nom de classe doit être unique
-    tous meta-classes confondues - une classe déjà présente dans la
-    meta-classe en cours d'édition (exclue via `meta_class != %s`) n'est pas
-    un conflit, c'est une mise à jour légitime. Ouvre son propre curseur
-    (RealDictCursor, lecture seule) plutôt que de réutiliser celui de
-    l'appelant, pour rester appelable depuis write_class et write_metaclass
-    sans contrainte sur le cursor_factory déjà ouvert à l'appel.
+    tous modules confondus - une classe déjà présente dans le module en
+    cours d'édition (exclue via `name != %s`) n'est pas un conflit, c'est une
+    mise à jour légitime. Ouvre son propre curseur (RealDictCursor, lecture
+    seule) plutôt que de réutiliser celui de l'appelant, pour rester
+    appelable depuis write_class et write_module sans contrainte sur le
+    cursor_factory déjà ouvert à l'appel.
     """
     if not class_names:
         return
     with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
         cur.execute(
-            "SELECT meta_class, data FROM definition WHERE meta_class != %s",
-            (meta_class_name,)
+            "SELECT name, data FROM module WHERE name != %s",
+            (module_name,)
         )
         for row in cur.fetchall():
-            other_meta = row["meta_class"]
+            other_module = row["name"]
             other_data = row["data"] or {}
             for cls in other_data.get("classes", []):
                 other_class_name = cls.get("class")
                 if other_class_name is not None and other_class_name in class_names:
-                    abort(409, description=f"La classe '{other_class_name}' existe déjà dans la meta-classe '{other_meta}'")
+                    abort(409, description=f"La classe '{other_class_name}' existe déjà dans le module '{other_module}'")
 
 
 def _find_duplicate_class_name(classes):
@@ -1036,7 +1036,7 @@ def _find_duplicate_class_name(classes):
     JSON), ou None si tous les noms sont uniques. Logique de détection pure
     (plan-mark3.md action 21bis, puis 21bis trou `/api/init` ci-après) :
     factorisée pour être réutilisable par `_check_no_duplicate_class_names_in_payload`
-    (abort 409, write_metaclass) ET par `init_from_model_files`
+    (abort 409, write_module) ET par `init_from_model_files`
     (routes_init.py, pattern skip + continue - un abort() y romprait tout le
     batch multi-fichiers)."""
     seen = set()
@@ -1055,7 +1055,7 @@ def _find_duplicate_attribute_name(cls):
     ou None si tous les noms sont uniques. Même rôle de détection pure que
     `_find_duplicate_class_name` (plan-mark3.md action 21bis, trou
     `/api/init`) : factorisée pour être réutilisable par
-    `_check_attribute_names_unique` (abort 409, write_class/write_metaclass)
+    `_check_attribute_names_unique` (abort 409, write_class/write_module)
     ET par `init_from_model_files` (routes_init.py, skip + continue)."""
     seen = set()
     for a in (cls.get("attributes") or []) if isinstance(cls, dict) else []:
@@ -1069,17 +1069,17 @@ def _find_duplicate_attribute_name(cls):
 
 
 def _check_no_duplicate_class_names_in_payload(classes):
-    """Lève abort(409) si `classes` (payload `write_metaclass`, le tableau
+    """Lève abort(409) si `classes` (payload `write_module`, le tableau
     JSON reçu dans un seul POST) contient deux entrées du même nom de classe
     (plan-mark3.md action 21bis).
 
     Bug distinct de celui déjà couvert par `_check_class_name_unique`
-    ci-dessus (action 22, qui ne compare qu'aux AUTRES meta-classes déjà en
+    ci-dessus (action 22, qui ne compare qu'aux AUTRES modules déjà en
     base) : `class_names = {cls["class"] for cls in data["classes"] ...}`
     (un `set`) absorbait silencieusement tout doublon DANS CE MÊME payload -
     une classe déclarée deux fois (ex. une occurrence secrète, l'autre non,
-    voir `_resolve_attr_def`) n'était donc jamais rejetée tant qu'aucune
-    AUTRE meta-classe ne portait déjà ce nom."""
+    voir `_resolve_attr_def`) n'était donc jamais rejetée tant qu'aucun
+    AUTRE module ne portait déjà ce nom."""
     name = _find_duplicate_class_name(classes)
     if name is not None:
         abort(409, description=f"La classe '{name}' est déclarée plusieurs fois dans ce payload")
@@ -1087,7 +1087,7 @@ def _check_no_duplicate_class_names_in_payload(classes):
 
 def _check_attribute_names_unique(cls):
     """Lève abort(409) si `cls['attributes']` (une classe du payload, reçue
-    par `write_class` ou `write_metaclass`) contient deux déclarations du
+    par `write_class` ou `write_module`) contient deux déclarations du
     même nom d'attribut (plan-mark3.md action 21bis) - cause racine des
     fuites corrigées par `_resolve_attr_def` (routes_read.py) : un nom
     déclaré deux fois (une fois `secret`, une fois non-secret) n'était
@@ -1104,11 +1104,11 @@ def _check_attribute_names_unique(cls):
 
 @write_bp.route("/api/write/class", methods=["POST"])
 def write_class():
-    """Ajoute ou met à jour une classe dans une meta-classe existante.
+    """Ajoute ou met à jour une classe dans un module existant.
 
     Body JSON attendu :
     {
-        "meta_class": "personne",
+        "module": "personne",
         "class": {
             "class": "personne_morale",
             "attributes": [...]
@@ -1116,10 +1116,10 @@ def write_class():
     }
     """
     body = request.get_json()
-    if not body or "meta_class" not in body or "class" not in body:
-        abort(400, description="Champs 'meta_class' et 'class' requis")
+    if not body or "module" not in body or "class" not in body:
+        abort(400, description="Champs 'module' et 'class' requis")
 
-    meta_class_name = body["meta_class"]
+    module_name = body["module"]
     new_class = body["class"]
 
     if "class" not in new_class or "attributes" not in new_class:
@@ -1133,13 +1133,13 @@ def write_class():
     try:
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur: # RealDictCursor pour la lecture
             cur.execute(
-                "SELECT id, data FROM definition WHERE meta_class = %s",
-                (meta_class_name,)
+                "SELECT id, data FROM module WHERE name = %s",
+                (module_name,)
             )
             row = cur.fetchone()
 
             if not row:
-                abort(404, description=f"Meta-classe '{meta_class_name}' non trouvée. Créez-la d'abord avec /api/write/metaclass")
+                abort(404, description=f"Module '{module_name}' non trouvé. Créez-le d'abord avec /api/write/module")
 
         data = row["data"]
         # Remplacer si la classe existe déjà, sinon ajouter
@@ -1162,10 +1162,10 @@ def write_class():
 
         # Unicité du nom de classe (plan-mark3.md action 22, specifications/
         # 07-roadmap.md §10.19) : le remplacement en place ci-dessus (voir
-        # `replaced`) couvre déjà la mise à jour légitime au sein de CETTE
-        # meta-classe - il reste à vérifier qu'aucune AUTRE meta-classe ne
-        # porte déjà une classe de ce nom.
-        _check_class_name_unique(conn, meta_class_name, {new_class["class"]})
+        # `replaced`) couvre déjà la mise à jour légitime au sein de CE
+        # module - il reste à vérifier qu'aucun AUTRE module ne porte déjà
+        # une classe de ce nom.
+        _check_class_name_unique(conn, module_name, {new_class["class"]})
 
         # Unicité du nom d'attribut au sein de la classe (plan-mark3.md
         # action 21bis) : bloque la cause racine d'un nom d'attribut déclaré
@@ -1179,7 +1179,7 @@ def write_class():
 
         with conn.cursor() as cur:
             cur.execute(
-                "UPDATE definition SET data = %s WHERE id = %s",
+                "UPDATE module SET data = %s WHERE id = %s",
                 (json.dumps(data), row["id"])
             )
         conn.commit()
@@ -1190,38 +1190,44 @@ def write_class():
         raise e
 
 
-@write_bp.route("/api/write/metaclass", methods=["POST"])
-def write_metaclass():
-    """Crée ou remplace une meta-classe entière.
+@write_bp.route("/api/write/module", methods=["POST"])
+def write_module():
+    """Crée ou remplace un module entier.
 
-    Body JSON attendu (même format que les fichiers model/*.json) :
+    Body JSON attendu (même format que les fichiers model/*.json, qui
+    utilisent encore la clé historique "meta_class" dans leur contenu tant
+    que la passe de renommage model/*.json n'est pas faite) :
     {
-        "meta_class": "personne",
+        "module": "personne",
         "classes": [...]
     }
     """
     body = request.get_json()
-    if not body or "meta_class" not in body or "classes" not in body:
-        abort(400, description="Champs 'meta_class' et 'classes' requis")
+    if not body or "module" not in body or "classes" not in body:
+        abort(400, description="Champs 'module' et 'classes' requis")
 
     ctx = app.get_auth_context()
     if ctx.is_tenant_readonly:
         abort(403, description="Rôle tenant-readonly : écriture de schéma interdite")
 
-    meta_class_name = body["meta_class"]
-    data = {"meta_class": meta_class_name, "classes": body["classes"]}
+    module_name = body["module"]
+    # "meta_class" reste la clé de `data` (contenu JSONB validé par
+    # model/schema.json, qui porte encore ce nom - renommage reporté à la
+    # passe model/*.json), même si le champ reçu/exposé par cette route
+    # s'appelle désormais "module".
+    data = {"meta_class": module_name, "classes": body["classes"]}
     data["version"] = body.get("version", 1)
 
     conn = app.get_db()
     try:
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur: # RealDictCursor pour la lecture
             cur.execute(
-                "SELECT id, data FROM definition WHERE meta_class = %s",
-                (meta_class_name,)
+                "SELECT id, data FROM module WHERE name = %s",
+                (module_name,)
             )
             existing = cur.fetchone()
 
-        # Un tenant-admin ne peut remplacer une meta-classe entière que si
+        # Un tenant-admin ne peut remplacer un module entier que si
         # toutes les classes déjà existantes y restent dans son périmètre
         # (sinon un remplacement complet pourrait effacer les classes d'un
         # autre tenant ou globales) ; chaque classe du nouveau contenu est
@@ -1243,7 +1249,7 @@ def write_metaclass():
         # 21bis) : bloque la cause racine qui permettait d'accepter une même
         # classe déclarée deux fois dans un seul POST (une occurrence
         # secrète, l'autre non) - distinct du contrôle ci-dessous (action 22),
-        # qui ne compare qu'aux AUTRES meta-classes déjà en base.
+        # qui ne compare qu'aux AUTRES modules déjà en base.
         _check_no_duplicate_class_names_in_payload(data["classes"])
 
         # Unicité du nom d'attribut au sein de chaque classe (plan-mark3.md
@@ -1253,10 +1259,10 @@ def write_metaclass():
 
         # Unicité du nom de classe (plan-mark3.md action 22, specifications/
         # 07-roadmap.md §10.19) : même contrôle que write_class, à l'échelle
-        # de toutes les classes remplacées ici. `meta_class_name` exclut déjà
-        # la meta-classe en cours d'édition (mise à jour légitime).
+        # de toutes les classes remplacées ici. `module_name` exclut déjà
+        # le module en cours d'édition (mise à jour légitime).
         class_names = {cls["class"] for cls in data["classes"] if cls.get("class")}
-        _check_class_name_unique(conn, meta_class_name, class_names)
+        _check_class_name_unique(conn, module_name, class_names)
 
         try:
             jsonschema.validate(instance=data, schema=load_schema())
@@ -1266,19 +1272,19 @@ def write_metaclass():
         with conn.cursor() as cur:
             if existing:
                 cur.execute(
-                    "UPDATE definition SET data = %s WHERE id = %s",
+                    "UPDATE module SET data = %s WHERE id = %s",
                     (json.dumps(data), existing["id"])
                 )
                 action = "updated"
             else:
                 cur.execute(
-                    "INSERT INTO definition (meta_class, data) VALUES (%s, %s)",
-                    (meta_class_name, json.dumps(data))
+                    "INSERT INTO module (name, data) VALUES (%s, %s)",
+                    (module_name, json.dumps(data))
                 )
                 action = "created"
         conn.commit()
 
-        return jsonify({"status": "ok", "action": action, "meta_class": meta_class_name}), 200 if action == "updated" else 201
+        return jsonify({"status": "ok", "action": action, "module": module_name}), 200 if action == "updated" else 201
     except Exception as e:
         conn.rollback()
         raise e

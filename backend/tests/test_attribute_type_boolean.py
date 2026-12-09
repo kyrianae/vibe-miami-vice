@@ -68,7 +68,7 @@ CLASSES = [
 
 
 def _seed(db):
-    db.seed_definition("cmdb_test", CLASSES)
+    db.seed_module("cmdb_test", CLASSES)
 
 
 def _value_rows(db, object_id, attr_name):
@@ -88,7 +88,7 @@ def test_write_object_boolean_true_accepted_and_stored_as_value_string(client, d
     _seed(db)
 
     resp = client.post("/api/write/object", json={
-        "meta_class": "cmdb_test", "class": "serveur",
+        "module": "cmdb_test", "class": "serveur",
         "attributes": {"actif": True},
     })
     assert resp.status_code == 201, resp.get_json()
@@ -111,7 +111,7 @@ def test_write_object_boolean_false_accepted_and_stored_as_value_string(client, 
     _seed(db)
 
     resp = client.post("/api/write/object", json={
-        "meta_class": "cmdb_test", "class": "serveur",
+        "module": "cmdb_test", "class": "serveur",
         "attributes": {"actif": False},
     })
     assert resp.status_code == 201, resp.get_json()
@@ -132,7 +132,7 @@ def test_write_object_boolean_invalid_value_rejected_400(client, db_and_ctx, bad
     _seed(db)
 
     resp = client.post("/api/write/object", json={
-        "meta_class": "cmdb_test", "class": "serveur",
+        "module": "cmdb_test", "class": "serveur",
         "attributes": {"actif": bad_value},
     })
     assert resp.status_code == 400
@@ -149,7 +149,7 @@ def test_write_attribute_value_boolean_string_true_false_accepted(client, db_and
     db = db_and_ctx
     _seed(db)
     resp = client.post("/api/write/object", json={
-        "meta_class": "cmdb_test", "class": "serveur", "attributes": {"actif": True},
+        "module": "cmdb_test", "class": "serveur", "attributes": {"actif": True},
     })
     object_id = resp.get_json()["id"]
 
@@ -165,7 +165,7 @@ def test_write_attribute_value_boolean_invalid_string_rejected_400(client, db_an
     db = db_and_ctx
     _seed(db)
     resp = client.post("/api/write/object", json={
-        "meta_class": "cmdb_test", "class": "serveur", "attributes": {"actif": True},
+        "module": "cmdb_test", "class": "serveur", "attributes": {"actif": True},
     })
     object_id = resp.get_json()["id"]
 
@@ -182,12 +182,12 @@ def test_write_object_boolean_same_value_resubmitted_no_new_row(client, db_and_c
     db = db_and_ctx
     _seed(db)
     resp = client.post("/api/write/object", json={
-        "meta_class": "cmdb_test", "class": "serveur", "attributes": {"actif": True},
+        "module": "cmdb_test", "class": "serveur", "attributes": {"actif": True},
     })
     object_id = resp.get_json()["id"]
 
     resp2 = client.post("/api/write/object", json={
-        "meta_class": "cmdb_test", "class": "serveur", "id": object_id,
+        "module": "cmdb_test", "class": "serveur", "id": object_id,
         "attributes": {"actif": True},
     })
     assert resp2.status_code == 200, resp2.get_json()

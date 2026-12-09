@@ -1,6 +1,6 @@
 """Tests ciblés plan-mark3.md action 20 : autosuggest (suggestions de
 valeurs apprises sur un attribut `string`), nouvelle route
-GET /api/suggest/<meta_class>/<class>/<attribute> (routes_read.py) et
+GET /api/suggest/<module>/<class>/<attribute> (routes_read.py) et
 model/schema.json (nouvelle propriété "autosuggest").
 
 Même convention que backend/test_attribute_type_datasource.py : pas de
@@ -27,9 +27,9 @@ from test_model_driven_typing import FakeDB, FakeConn, FakeCursor, FakeRealDictC
 
 class _SuggestCursor(FakeCursor):
     """Ajoute la seule requête que le socle commun ne connaît pas encore :
-    la jointure attribute_value/attribute/object sur (meta_class, class,
+    la jointure attribute_value/attribute/object sur (module, class,
     attribute name), valeurs actives uniquement, utilisée par
-    GET /api/suggest/<meta_class>/<class>/<attribute>."""
+    GET /api/suggest/<module>/<class>/<attribute>."""
 
     def execute(self, sql, params=None):
         sql_norm = " ".join(sql.split())
@@ -37,7 +37,7 @@ class _SuggestCursor(FakeCursor):
             self._result = None
             self._results = None
             self.rowcount = 0
-            meta_class, cls, attr_name = params[0], params[1], params[2]
+            module_name, cls, attr_name = params[0], params[1], params[2]
             actor_tenants = set(params[3]) if len(params) > 3 else None
             seen = []
             for attr in self.db.attributes.values():
@@ -46,7 +46,7 @@ class _SuggestCursor(FakeCursor):
                 owner = self.db.objects.get(attr["object_id"])
                 if owner is None or owner.get("deleted_at") is not None:
                     continue
-                if owner["meta_class"] != meta_class or owner["class"] != cls:
+                if owner["module"] != module_name or owner["class"] != cls:
                     continue
                 if actor_tenants is not None:
                     owner_tenants = owner.get("tenants")
@@ -90,7 +90,7 @@ CLASSES = [
 
 
 def _seed(db):
-    db.seed_definition("cmdb_test", CLASSES)
+    db.seed_module("cmdb_test", CLASSES)
 
 
 def _set_ctx(monkeypatch, **kwargs):
@@ -112,7 +112,7 @@ def _make_ctx_and_db(monkeypatch, **ctx_kwargs):
 
 
 def _create_site(client, ville, tenants=None):
-    body = {"meta_class": "cmdb_test", "class": "site", "attributes": {"ville": ville}}
+    body = {"module": "cmdb_test", "class": "site", "attributes": {"ville": ville}}
     if tenants is not None:
         body["tenants"] = tenants
     resp = client.post("/api/write/object", json=body)
@@ -133,10 +133,10 @@ def test_suggest_rejects_non_autosuggest_attribute_400(client, monkeypatch):
 
 
 # ---------------------------------------------------------------------
-# 2. Meta-classe/classe/attribut inconnu -> 404.
+# 2. Module/classe/attribut inconnu -> 404.
 # ---------------------------------------------------------------------
 
-def test_suggest_unknown_meta_class_404(client, monkeypatch):
+def test_suggest_unknown_module_404(client, monkeypatch):
     db = _make_ctx_and_db(monkeypatch, is_global_admin=True)
     _seed(db)
     resp = client.get("/api/suggest/inconnue/site/ville")

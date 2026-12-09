@@ -2,7 +2,7 @@
 post-arbitrage : couverture manquante pour `backend/routes/
 routes_overview.py` (gating global-admin de `GET /api/overview/
 object_counts/trend`, validation de `dimension`) et `backend/scheduler.py`
-(`_compute_object_counts`, agrégation meta_class/layer/domain).
+(`_compute_object_counts`, agrégation module/layer/domain).
 
 Étendu en plan-mark10.md action 1, correctif post-revue : label `_all_`
 (agrégat UNION sans double comptage, `scheduler._ALL_TENANT_LABEL`),
@@ -223,7 +223,7 @@ def test_other_overview_routes_open_to_any_authenticated_role(client, monkeypatc
 
 
 # ---------------------------------------------------------------------
-# scheduler._compute_object_counts : agrégation meta_class/layer/domain
+# scheduler._compute_object_counts : agrégation module/layer/domain
 # ---------------------------------------------------------------------
 
 class _CountsFakeCursor:
@@ -242,7 +242,7 @@ class _CountsFakeCursor:
         sql_norm = " ".join(sql.split())
         if "FROM object" in sql_norm:
             self._result = self._class_counts
-        elif "FROM definition" in sql_norm:
+        elif "FROM module" in sql_norm:
             self._result = self._definitions
         else:
             self._result = []
@@ -260,20 +260,20 @@ class _CountsFakeConn:
         return _CountsFakeCursor(self._class_counts, self._definitions)
 
 
-def test_compute_object_counts_aggregates_meta_class_layer_domain(monkeypatch):
+def test_compute_object_counts_aggregates_module_layer_domain(monkeypatch):
     # "tenants" (plan-mark10.md action 1) : None = objets globaux (non
     # tenantés), comptés sous le label dédié scheduler._GLOBAL_TENANT_LABEL -
     # ce test ne couvre que ce cas, voir
     # test_compute_object_counts_splits_by_tenant_label ci-dessous pour la
     # ventilation par tenant proprement dite.
     class_counts = [
-        {"meta_class": "infra", "class": "Server", "tenants": None, "count": 3},
-        {"meta_class": "infra", "class": "Switch", "tenants": None, "count": 2},
-        {"meta_class": "app", "class": "Service", "tenants": None, "count": 5},
+        {"module": "infra", "class": "Server", "tenants": None, "count": 3},
+        {"module": "infra", "class": "Switch", "tenants": None, "count": 2},
+        {"module": "app", "class": "Service", "tenants": None, "count": 5},
     ]
     definitions = [
         {
-            "meta_class": "infra",
+            "name": "infra",
             "data": {
                 "classes": [
                     {
@@ -290,7 +290,7 @@ def test_compute_object_counts_aggregates_meta_class_layer_domain(monkeypatch):
             },
         },
         {
-            "meta_class": "app",
+            "name": "app",
             "data": {
                 "classes": [
                     {
@@ -307,8 +307,8 @@ def test_compute_object_counts_aggregates_meta_class_layer_domain(monkeypatch):
     counts = scheduler._compute_object_counts()
     g = scheduler._GLOBAL_TENANT_LABEL
 
-    assert counts[("meta_class", "infra", g)] == 5
-    assert counts[("meta_class", "app", g)] == 5
+    assert counts[("module", "infra", g)] == 5
+    assert counts[("module", "app", g)] == 5
 
     # Server porte 2 layers (physical/virtual), Switch porte physical :
     # doublons acceptés, une classe contribue à chaque layer qu'elle porte.
@@ -327,12 +327,12 @@ def test_compute_object_counts_splits_by_tenant_label(monkeypatch):
     tagué pour plusieurs tenants compte sous CHACUN d'eux (overlap, même
     sémantique que `_tenant_read_filter`/`count_objects()`)."""
     class_counts = [
-        {"meta_class": "infra", "class": "Server", "tenants": "TenantA", "count": 2},
-        {"meta_class": "infra", "class": "Server", "tenants": "TenantA,TenantB", "count": 1},
-        {"meta_class": "infra", "class": "Server", "tenants": None, "count": 4},
+        {"module": "infra", "class": "Server", "tenants": "TenantA", "count": 2},
+        {"module": "infra", "class": "Server", "tenants": "TenantA,TenantB", "count": 1},
+        {"module": "infra", "class": "Server", "tenants": None, "count": 4},
     ]
     definitions = [
-        {"meta_class": "infra", "data": {"classes": [{"class": "Server", "layers": [], "attributes": []}]}},
+        {"name": "infra", "data": {"classes": [{"class": "Server", "layers": [], "attributes": []}]}},
     ]
     monkeypatch.setattr(miami_app, "get_db", lambda: _CountsFakeConn(class_counts, definitions))
 
@@ -340,16 +340,16 @@ def test_compute_object_counts_splits_by_tenant_label(monkeypatch):
     g = scheduler._GLOBAL_TENANT_LABEL
     a = scheduler._ALL_TENANT_LABEL
 
-    assert counts[("meta_class", "infra", "TenantA")] == 2 + 1
-    assert counts[("meta_class", "infra", "TenantB")] == 1
-    assert counts[("meta_class", "infra", g)] == 4
+    assert counts[("module", "infra", "TenantA")] == 2 + 1
+    assert counts[("module", "infra", "TenantB")] == 1
+    assert counts[("module", "infra", g)] == 4
 
     # Agrégat UNION "_all_" (correctif post-revue - double comptage) : la
     # ligne "TenantA,TenantB" (count=1) ne doit contribuer qu'UNE FOIS,
     # pas deux (une fois par tenant explosé) - total attendu 2 + 1 + 4 = 7,
     # PAS 2 + 1 + 1 + 4 = 8 (ce que donnerait à tort un sum by sur les
     # labels par-tenant déjà en chevauchement).
-    assert counts[("meta_class", "infra", a)] == 2 + 1 + 4
+    assert counts[("module", "infra", a)] == 2 + 1 + 4
 
 
 # ---------------------------------------------------------------------

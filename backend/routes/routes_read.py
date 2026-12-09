@@ -50,29 +50,29 @@ def list_classes():
     """Liste toutes les classes définies."""
     conn = app.get_db()
     with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
-        cur.execute("SELECT id, meta_class, data FROM definition ORDER BY meta_class")
+        cur.execute("SELECT id, name, data FROM module ORDER BY name")
         rows = cur.fetchall()
 
         # Id stable par classe (plan-mark11.md action 8) : une seule requête
-        # groupée sur toutes les definition_id en jeu, plutôt qu'une requête
+        # groupée sur tous les module_id en jeu, plutôt qu'une requête
         # par classe (évite le N+1) - construit un dict
-        # (definition_id, name) -> id de la table `class`.
+        # (module_id, name) -> id de la table `class`.
         stable_ids = {}
-        definition_ids = [row["id"] for row in rows]
-        if definition_ids:
+        module_ids = [row["id"] for row in rows]
+        if module_ids:
             cur.execute(
-                "SELECT definition_id, name, id FROM class WHERE definition_id = ANY(%s)",
-                (definition_ids,)
+                "SELECT module_id, name, id FROM class WHERE module_id = ANY(%s)",
+                (module_ids,)
             )
             for crow in cur.fetchall():
-                stable_ids[(crow["definition_id"], crow["name"])] = crow["id"]
+                stable_ids[(crow["module_id"], crow["name"])] = crow["id"]
 
         classes = []
         for row in rows:
             data = row["data"]
             for cls in data.get("classes", []):
                 classes.append({
-                    "meta_class": row["meta_class"],
+                    "module": row["name"],
                     "class": cls["class"],
                     # Id stable par classe (plan-mark11.md action 8), table
                     # `class` - distinct du champ "id" (index global 1-based)
@@ -85,7 +85,7 @@ def list_classes():
                     # Layers (plan-mark3.md action 14) : simple passthrough
                     # de lecture, même statut que "icon" ci-dessus - champ
                     # déjà stocké tel quel dans la colonne JSONB "data" par
-                    # write_metaclass/write_class (aucune validation ni
+                    # write_module/write_class (aucune validation ni
                     # RBAC dessus), seul ce projecteur de lecture l'omettait
                     # avant ce correctif, le rendant invisible côté frontend
                     # malgré sa présence en base.
@@ -99,21 +99,21 @@ def list_classes():
         return jsonify(classes)
 
 
-@read_bp.route("/api/read/meta_class", methods=["GET"])
-def list_meta_classes():
-    """Liste toutes les meta-classes."""
+@read_bp.route("/api/read/module", methods=["GET"])
+def list_modules():
+    """Liste tous les modules."""
     conn = app.get_db()
     with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
-        cur.execute("SELECT id, meta_class FROM definition ORDER BY meta_class")
+        cur.execute("SELECT id, name FROM module ORDER BY name")
         rows = cur.fetchall()
-    return jsonify([{"id": r["id"], "meta_class": r["meta_class"]} for r in rows])
+    return jsonify([{"id": r["id"], "module": r["name"]} for r in rows])
 
 
 @read_bp.route("/api/read/class/<int:class_id>", methods=["GET"])
 def get_class_by_id(class_id):
     """Récupère une classe par son ID (index global parmi toutes les classes)."""
     with app.get_db().cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
-        cur.execute("SELECT id, meta_class, data FROM definition ORDER BY meta_class")
+        cur.execute("SELECT id, name, data FROM module ORDER BY name")
         rows = cur.fetchall()
 
         index = 0
@@ -124,7 +124,7 @@ def get_class_by_id(class_id):
                 if index == class_id:
                     return jsonify({
                         "id": index,
-                        "meta_class": row["meta_class"],
+                        "module": row["name"],
                         "class": cls["class"],
                         "displayname": cls.get("displayname"),
                         "tenants": cls.get("tenants"),
@@ -140,22 +140,22 @@ def get_class_by_id(class_id):
         abort(404, description="Classe non trouvée")
 
 
-@read_bp.route("/api/read/<string:meta_class>", methods=["GET"])
-def get_classes_by_meta_class(meta_class):
-    """Récupère toutes les classes d'une meta-classe."""
+@read_bp.route("/api/read/<string:module>", methods=["GET"])
+def get_classes_by_module(module):
+    """Récupère toutes les classes d'un module."""
     with app.get_db().cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
         cur.execute(
-                "SELECT id, meta_class, data FROM definition WHERE meta_class = %s",
-                (meta_class,)
+                "SELECT id, name, data FROM module WHERE name = %s",
+                (module,)
             )
         row = cur.fetchone()
 
         if not row:
-            abort(404, description=f"Meta-classe '{meta_class}' non trouvée")
+            abort(404, description=f"Module '{module}' non trouvé")
 
         # Id stable par classe (plan-mark11.md action 8), une seule requête
-        # groupée par definition_id - cf. commentaire de list_classes.
-        cur.execute("SELECT name, id FROM class WHERE definition_id = %s", (row["id"],))
+        # groupée par module_id - cf. commentaire de list_classes.
+        cur.execute("SELECT name, id FROM class WHERE module_id = %s", (row["id"],))
         stable_ids = {crow["name"]: crow["id"] for crow in cur.fetchall()}
 
         data = row["data"]
@@ -168,7 +168,7 @@ def get_classes_by_meta_class(meta_class):
                 "tenants": cls.get("tenants"),
                 # Layers (plan-mark3.md action 14) : passthrough, cf.
                 # commentaire de list_classes ci-dessus. Lu/édité par
-                # ConfigurationPage.tsx via apiReadMetaClass - sans cette
+                # ConfigurationPage.tsx via apiReadModule - sans cette
                 # clé, les layers sauvegardés disparaissaient au rechargement
                 # de la page malgré leur présence en base.
                 "layers": cls.get("layers"),
@@ -178,7 +178,7 @@ def get_classes_by_meta_class(meta_class):
                 "card_visible_domains": cls.get("card_visible_domains"),
                 "attributes": cls["attributes"]
             })
-        return jsonify({"meta_class": row["meta_class"], "classes": classes})
+        return jsonify({"module": row["name"], "classes": classes})
 
 
 @read_bp.route("/api/read/objects", methods=["GET"])
@@ -204,10 +204,10 @@ def list_objects():
     tenants = tenant_read_filter_narrowed()
     with app.get_db().cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
         if tenants is None:
-            cur.execute("SELECT id, meta_class, class, tenants FROM object WHERE deleted_at IS NULL ORDER BY id")
+            cur.execute("SELECT id, module, class, tenants FROM object WHERE deleted_at IS NULL ORDER BY id")
         else:
             cur.execute(
-                """SELECT id, meta_class, class, tenants FROM object
+                """SELECT id, module, class, tenants FROM object
                    WHERE deleted_at IS NULL
                      AND (tenants IS NULL OR tenants = '' OR string_to_array(tenants, ',') && %s::text[])
                    ORDER BY id""",
@@ -221,9 +221,9 @@ def list_objects():
 
 @read_bp.route("/api/count/objects", methods=["GET"])
 def count_objects():
-    """Comptage d'objets groupé par (meta_class, class), pour alimenter les
+    """Comptage d'objets groupé par (module, class), pour alimenter les
     volumétries affichées dans Sidebar.tsx (plan-mark5.md action 9) : chips
-    de layers, arbre meta-class/class, arbre par layer (agrégation faite
+    de layers, arbre module/class, arbre par layer (agrégation faite
     côté frontend à partir de ce comptage par classe).
 
     Même filtrage RBAC multi-tenant que list_objects ci-dessus
@@ -237,16 +237,16 @@ def count_objects():
     with app.get_db().cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
         if tenants is None:
             cur.execute(
-                """SELECT meta_class, class, COUNT(*) AS count FROM object
+                """SELECT module, class, COUNT(*) AS count FROM object
                    WHERE deleted_at IS NULL
-                   GROUP BY meta_class, class"""
+                   GROUP BY module, class"""
             )
         else:
             cur.execute(
-                """SELECT meta_class, class, COUNT(*) AS count FROM object
+                """SELECT module, class, COUNT(*) AS count FROM object
                    WHERE deleted_at IS NULL
                      AND (tenants IS NULL OR tenants = '' OR string_to_array(tenants, ',') && %s::text[])
-                   GROUP BY meta_class, class""",
+                   GROUP BY module, class""",
                 (tenants,)
             )
         rows = cur.fetchall()
@@ -316,8 +316,8 @@ def _load_active_attributes_by_name(conn, object_id):
 def _resolve_attr_def(classes, cls, attr_name):
     """Résout l'attr_def utilisé pour une décision de sécurité (chiffrement à
     l'écriture ou masquage/typage à la lecture) sur un (classe, nom
-    d'attribut), à partir de la liste brute `classes` d'une meta-classe
-    (`definition.data["classes"]`) - jamais seulement de la PREMIÈRE
+    d'attribut), à partir de la liste brute `classes` d'un module
+    (`module.data["classes"]`) - jamais seulement de la PREMIÈRE
     occurrence rencontrée (plan-mark3.md action 21bis : fuite démontrée côté
     écriture - `routes_write.py`, `_coerce_typed_value` - et lecture -
     `GET /api/suggest/...` ci-dessous, `GET /api/read/object/<id>/secret/
@@ -327,7 +327,7 @@ def _resolve_attr_def(classes, cls, attr_name):
     `_load_secret_and_layers_index` (routes_search.py, action 21 revue 3) :
     - un nom d'attribut déclaré PLUSIEURS FOIS au sein d'une même classe
       (une fois `secret`, une fois non-secret) ;
-    - la classe elle-même déclarée PLUSIEURS FOIS dans la même meta-classe
+    - la classe elle-même déclarée PLUSIEURS FOIS dans le même module
       (cas que `_check_class_name_unique`/`_check_attribute_names_unique`,
       `routes_write.py`, bloquent désormais à l'écriture - mais qui peut
       encore exister dans des données déjà stockées avant ce correctif).
@@ -352,8 +352,8 @@ def _resolve_attr_def(classes, cls, attr_name):
     return candidates[0]
 
 
-def _secret_attribute_names(conn, meta_class, cls):
-    """Noms des attributs de type `secret` déclarés sur (meta_class, cls)
+def _secret_attribute_names(conn, module_name, cls):
+    """Noms des attributs de type `secret` déclarés sur (module_name, cls)
     (plan-mark3.md action 8) - utilisé par `_build_object_payload` pour
     masquer leur valeur, jamais pour la déchiffrer. Une requête dédiée par
     objet affiché (même coût qu'un lookup similaire dans routes_files.py,
@@ -361,12 +361,12 @@ def _secret_attribute_names(conn, meta_class, cls):
     mutualise pas ce genre de lookup entre deux appels.
 
     Accumulation sur TOUTES les occurrences de `cls` (plan-mark3.md action
-    21bis) : une classe déclarée deux fois dans la même meta-classe ne doit
+    21bis) : une classe déclarée deux fois dans le même module ne doit
     jamais laisser une déclaration `secret` de la 2e occurrence invisible au
     masquage sous prétexte que la 1re occurrence rencontrée ne la déclare
     pas (l'ancien `return` au premier match s'arrêtait là)."""
     with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
-        cur.execute("SELECT data FROM definition WHERE meta_class = %s", (meta_class,))
+        cur.execute("SELECT data FROM module WHERE name = %s", (module_name,))
         defn = cur.fetchone()
     if not defn:
         return set()
@@ -378,7 +378,7 @@ def _secret_attribute_names(conn, meta_class, cls):
 
 
 def _build_object_payload(object_id, conn, tenant_filter=None):
-    """Construit le dict {id, meta_class, class, tenants, attributes} d'un objet.
+    """Construit le dict {id, module, class, tenants, attributes} d'un objet.
 
     Retourne None si l'objet n'existe pas, ou s'il existe mais n'est pas
     visible pour le tenant_filter donné (None = pas de filtrage/global-admin,
@@ -389,10 +389,10 @@ def _build_object_payload(object_id, conn, tenant_filter=None):
     """
     with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
         if tenant_filter is None:
-            cur.execute("SELECT id, meta_class, class, tenants FROM object WHERE id = %s AND deleted_at IS NULL", (object_id,))
+            cur.execute("SELECT id, module, class, tenants FROM object WHERE id = %s AND deleted_at IS NULL", (object_id,))
         else:
             cur.execute(
-                """SELECT id, meta_class, class, tenants FROM object
+                """SELECT id, module, class, tenants FROM object
                    WHERE id = %s AND deleted_at IS NULL
                      AND (tenants IS NULL OR tenants = '' OR string_to_array(tenants, ',') && %s::text[])""",
                 (object_id, tenant_filter)
@@ -435,7 +435,7 @@ def _build_object_payload(object_id, conn, tenant_filter=None):
     # au frontend d'afficher le bouton toujours visible mais grisé/inerte
     # sans 403 surprise au clic, JAMAIS les règles brutes elles-mêmes
     # exposées ici (uniquement le résultat booléen par attribut).
-    secret_names = _secret_attribute_names(conn, obj["meta_class"], obj["class"])
+    secret_names = _secret_attribute_names(conn, obj["module"], obj["class"])
     if secret_names:
         for entry in attributes.values():
             if entry["name"] in secret_names:
@@ -722,10 +722,10 @@ def reveal_object_secret(object_id, attribute):
     tenant_filter = _tenant_read_filter()
     with conn.cursor() as cur:
         if tenant_filter is None:
-            cur.execute("SELECT id, class, meta_class, tenants, deleted_at FROM object WHERE id = %s AND deleted_at IS NULL", (object_id,))
+            cur.execute("SELECT id, class, module, tenants, deleted_at FROM object WHERE id = %s AND deleted_at IS NULL", (object_id,))
         else:
             cur.execute(
-                """SELECT id, class, meta_class, tenants, deleted_at FROM object
+                """SELECT id, class, module, tenants, deleted_at FROM object
                    WHERE id = %s AND deleted_at IS NULL
                      AND (tenants IS NULL OR tenants = '' OR string_to_array(tenants, ',') && %s::text[])""",
                 (object_id, tenant_filter)
@@ -733,7 +733,7 @@ def reveal_object_secret(object_id, attribute):
         obj = cur.fetchone()
     if not obj:
         abort(404, description="Objet non trouvé")
-    _, obj_class, obj_meta_class, obj_tenants_raw, _ = obj
+    _, obj_class, obj_module, obj_tenants_raw, _ = obj
 
     if not ctx.is_global_admin:
         obj_tenants = _tenants_db_to_list(obj_tenants_raw)
@@ -745,7 +745,7 @@ def reveal_object_secret(object_id, attribute):
             ))
 
     with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
-        cur.execute("SELECT data FROM definition WHERE meta_class = %s", (obj_meta_class,))
+        cur.execute("SELECT data FROM module WHERE name = %s", (obj_module,))
         defn = cur.fetchone()
 
     # Résolution deny-priority (plan-mark3.md action 21bis, voir
@@ -789,14 +789,14 @@ def reveal_object_secret(object_id, attribute):
     return jsonify({"object_id": object_id, "attribute": attribute, "value": plaintext})
 
 
-@read_bp.route("/api/suggest/<string:meta_class>/<string:cls>/<string:attribute>", methods=["GET"])
-def suggest_attribute_values(meta_class, cls, attribute):
+@read_bp.route("/api/suggest/<string:module>/<string:cls>/<string:attribute>", methods=["GET"])
+def suggest_attribute_values(module, cls, attribute):
     """Suggestions de valeurs apprises sur un attribut `string` marqué
     `autosuggest: true` (plan-mark3.md action 20 ; specifications/
     07-roadmap.md §10.17).
 
     Source des valeurs candidates : value_string ACTIF (valid_to IS NULL)
-    de tout attribute_value du triplet (meta_class, class, attribute),
+    de tout attribute_value du triplet (module, class, attribute),
     toutes instances confondues - pas tout l'historique (décision
     utilisateur : une faute de frappe corrigée depuis ne doit plus être
     suggérée). RBAC tenant identique aux autres routes de lecture
@@ -812,22 +812,22 @@ def suggest_attribute_values(meta_class, cls, attribute):
     de tri), les _SUGGEST_LIMIT premières valeurs distinctes sont
     renvoyées telles quelles.
 
-    404 : meta-classe/classe/attribut non déclaré dans le modèle - même
+    404 : module/classe/attribut non déclaré dans le modèle - même
     sémantique "ne pas distinguer les cas" que les autres routes de
     lecture ciblées de ce module (reveal_object_secret, get_class_by_id).
     400 : attribut existant mais pas de type 'string' ou sans
     autosuggest actif sur sa définition.
     """
     with app.get_db().cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
-        cur.execute("SELECT data FROM definition WHERE meta_class = %s", (meta_class,))
+        cur.execute("SELECT data FROM module WHERE name = %s", (module,))
         defn = cur.fetchone()
     if not defn:
-        abort(404, description=f"Meta-classe '{meta_class}' non trouvée")
+        abort(404, description=f"Module '{module}' non trouvé")
 
     all_classes = defn["data"].get("classes", [])
     class_exists = any(isinstance(c, dict) and c.get("class") == cls for c in all_classes)
     if not class_exists:
-        abort(404, description=f"Classe '{cls}' non trouvée dans la meta-classe '{meta_class}'")
+        abort(404, description=f"Classe '{cls}' non trouvée dans le module '{module}'")
 
     # Résolution deny-priority (plan-mark3.md action 21bis, voir
     # _resolve_attr_def) : un nom d'attribut dupliqué (dans la classe, ou via
@@ -851,10 +851,10 @@ def suggest_attribute_values(meta_class, cls, attribute):
                    FROM attribute_value av
                    JOIN attribute a ON a.id = av.attribute_id
                    JOIN object o ON o.id = a.object_id
-                   WHERE o.meta_class = %s AND o.class = %s AND a.name = %s
+                   WHERE o.module = %s AND o.class = %s AND a.name = %s
                      AND av.valid_to IS NULL AND av.value_string IS NOT NULL
                      AND o.deleted_at IS NULL""",
-                (meta_class, cls, attribute)
+                (module, cls, attribute)
             )
         else:
             cur.execute(
@@ -862,11 +862,11 @@ def suggest_attribute_values(meta_class, cls, attribute):
                    FROM attribute_value av
                    JOIN attribute a ON a.id = av.attribute_id
                    JOIN object o ON o.id = a.object_id
-                   WHERE o.meta_class = %s AND o.class = %s AND a.name = %s
+                   WHERE o.module = %s AND o.class = %s AND a.name = %s
                      AND av.valid_to IS NULL AND av.value_string IS NOT NULL
                      AND o.deleted_at IS NULL
                      AND (o.tenants IS NULL OR o.tenants = '' OR string_to_array(o.tenants, ',') && %s::text[])""",
-                (meta_class, cls, attribute, tenants)
+                (module, cls, attribute, tenants)
             )
         candidates = [row[0] for row in cur.fetchall()]
 
@@ -880,8 +880,8 @@ def suggest_attribute_values(meta_class, cls, attribute):
     return jsonify({"suggestions": suggestions})
 
 
-@read_bp.route("/api/class_icon/<string:meta_class>/<string:cls>", methods=["GET"])
-def get_class_fallback_icon(meta_class, cls):
+@read_bp.route("/api/class_icon/<string:module>/<string:cls>", methods=["GET"])
+def get_class_fallback_icon(module, cls):
     """Sert le SVG de secours généré localement pour une classe sans logo NI
     icône choisie manuellement (plan-mark3.md action 4, point 1bis ; détail
     de conception specifications/07-roadmap.md §10.8 ; génération :
@@ -900,18 +900,18 @@ def get_class_fallback_icon(meta_class, cls):
     Pas de filtrage tenant ici (contrairement aux routes de lecture
     d'objet) : cohérent avec les autres routes de lecture de schéma déjà
     non filtrées par tenant (list_classes, get_class_by_id,
-    get_classes_by_meta_class ci-dessus) - le SVG généré ne dépend que du
+    get_classes_by_module ci-dessus) - le SVG généré ne dépend que du
     NOM de la classe, jamais d'une donnée d'objet, donc aucune fuite
     possible. 404 si la classe n'existe pas dans le modèle, pour éviter de
     générer/cacher un SVG pour un nom de classe arbitraire non défini."""
     with app.get_db().cursor() as cur:
-        cur.execute("SELECT data FROM definition WHERE meta_class = %s", (meta_class,))
+        cur.execute("SELECT data FROM module WHERE name = %s", (module,))
         row = cur.fetchone()
     if not row:
-        abort(404, description=f"Meta-classe '{meta_class}' non trouvée")
+        abort(404, description=f"Module '{module}' non trouvé")
     class_def = next((c for c in row[0].get("classes", []) if c["class"] == cls), None)
     if class_def is None:
-        abort(404, description=f"Classe '{cls}' non trouvée dans la meta-classe '{meta_class}'")
+        abort(404, description=f"Classe '{cls}' non trouvée dans le module '{module}'")
 
     svg = generate_class_fallback_icon(cls)
     response = Response(svg, content_type="image/svg+xml")

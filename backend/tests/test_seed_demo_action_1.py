@@ -1,5 +1,5 @@
 """Tests ciblés action 1 (plan-mark9.md) : seed de données de démonstration
-(`POST /api/admin/seed_demo/<meta_class>`, `backend/routes/routes_admin.py`).
+(`POST /api/admin/seed_demo/<module>`, `backend/routes/routes_admin.py`).
 
 Même convention que `test_purge_action_6_2.py`/`test_model_driven_typing.py` :
 pas de vraie base Postgres, `get_db()`/`get_auth_context()` monkeypatchés.
@@ -61,7 +61,7 @@ class SeedFakeCursor(FakeCursor):
             self._result = None
             self._results = None
             self.rowcount = 0
-            stable_attr, meta_class, class_name, stable_value = params
+            stable_attr, module_name, class_name, stable_value = params
             matching_obj_ids = []
             for attr in self.db.attributes.values():
                 if attr["name"] != stable_attr:
@@ -69,7 +69,7 @@ class SeedFakeCursor(FakeCursor):
                 obj = self.db.objects.get(attr["object_id"])
                 if obj is None or obj["deleted_at"] is not None:
                     continue
-                if obj["meta_class"] != meta_class or obj["class"] != class_name:
+                if obj["module"] != module_name or obj["class"] != class_name:
                     continue
                 for v in self.db.attribute_values.values():
                     if (
@@ -127,7 +127,7 @@ def seed_db(monkeypatch):
 
 @pytest.fixture
 def seed_db_with_schema(seed_db):
-    seed_db.seed_definition("demo_vin", _DEMO_VIN_SCHEMA["classes"])
+    seed_db.seed_module("demo_vin", _DEMO_VIN_SCHEMA["classes"])
     return seed_db
 
 
@@ -194,9 +194,9 @@ def test_seed_rbac_rejected_for_non_global_admin(client, seed_db_with_schema, mo
     assert resp.status_code == 403, resp.get_data(as_text=True)
 
 
-# --- meta_class inconnu ---
+# --- module inconnu ---
 
-def test_seed_unknown_meta_class_404(client, seed_db_with_schema):
+def test_seed_unknown_module_404(client, seed_db_with_schema):
     resp = client.post("/api/admin/seed_demo/demo_bidon")
     assert resp.status_code == 404, resp.get_data(as_text=True)
 
@@ -211,7 +211,7 @@ def test_seed_path_traversal_404(client, seed_db_with_schema):
 # --- schéma non chargé : erreur unique, pas N erreurs redondantes ---
 
 def test_seed_schema_not_loaded_single_global_error(client, seed_db):
-    # seed_db (sans seed_definition) : fichier .objects.json réel présent
+    # seed_db (sans seed_module) : fichier .objects.json réel présent
     # (MODEL_DIR pointe vers le vrai model/), mais aucun schéma "demo_vin"
     # en base - court-circuit attendu (point 2), pas une erreur par objet.
     resp = client.post("/api/admin/seed_demo/demo_vin")

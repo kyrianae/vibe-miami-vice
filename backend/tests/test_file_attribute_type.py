@@ -59,7 +59,7 @@ class FileFakeCursor(FakeCursor):
         # ignorée par le FakeCursor partagé (jamais exercée par ses propres
         # tests) - réimplémentée ici correctement pour pouvoir vérifier
         # qu'un tenant hors périmètre ne peut pas lire un objet/fichier.
-        if sql_norm.startswith("SELECT id, meta_class, class, tenants FROM object WHERE id = %s AND deleted_at IS NULL"):
+        if sql_norm.startswith("SELECT id, module, class, tenants FROM object WHERE id = %s AND deleted_at IS NULL"):
             self._result = None
             self._results = None
             self.rowcount = 0
@@ -244,7 +244,7 @@ def client(monkeypatch):
 @pytest.fixture
 def db_and_ctx(monkeypatch):
     db = FakeDB()
-    db.seed_definition("classeur", CLASSES)
+    db.seed_module("classeur", CLASSES)
     monkeypatch.setattr(miami_app, "get_db", lambda: FileFakeConn(db))
     monkeypatch.setattr(miami_app, "get_auth_context", lambda: make_ctx(is_global_admin=True))
     return db
@@ -257,7 +257,7 @@ def isolated_storage_root(tmp_path, monkeypatch):
 
 
 def _create_dossier(client, tenants=None):
-    body = {"meta_class": "classeur", "class": "dossier", "attributes": {"titre": "x"}}
+    body = {"module": "classeur", "class": "dossier", "attributes": {"titre": "x"}}
     if tenants is not None:
         body["tenants"] = tenants
     resp = client.post("/api/write/object", json=body)
@@ -505,7 +505,7 @@ def test_write_rejected_for_tenant_readonly(client, db_and_ctx, monkeypatch):
 
 def test_write_object_json_rejected_on_file_type_attribute(client, db_and_ctx):
     resp = client.post("/api/write/object", json={
-        "meta_class": "classeur", "class": "dossier",
+        "module": "classeur", "class": "dossier",
         "attributes": {"titre": "x", "piece_jointe": "1:fake.txt"},
     })
     assert resp.status_code == 400
@@ -605,7 +605,7 @@ def test_svg_billion_laughs_rejected_400_not_crash_or_timeout(client, db_and_ctx
 
 def test_create_object_with_file_single_multipart_request(client, db_and_ctx):
     from io import BytesIO
-    metadata = {"meta_class": "classeur", "class": "dossier", "attributes": {"titre": "x"}}
+    metadata = {"module": "classeur", "class": "dossier", "attributes": {"titre": "x"}}
     resp = client.post(
         "/api/write/object",
         data={"metadata": json.dumps(metadata), "photo": (BytesIO(JPEG_BYTES), "avatar.jpg")},
@@ -620,7 +620,7 @@ def test_create_object_with_file_single_multipart_request(client, db_and_ctx):
 
 
 def test_create_object_multipart_without_any_file_still_works(client, db_and_ctx):
-    metadata = {"meta_class": "classeur", "class": "dossier", "attributes": {"titre": "sans fichier"}}
+    metadata = {"module": "classeur", "class": "dossier", "attributes": {"titre": "sans fichier"}}
     resp = client.post(
         "/api/write/object",
         data={"metadata": json.dumps(metadata)},
@@ -641,7 +641,7 @@ def test_create_object_multipart_missing_metadata_field_400(client, db_and_ctx):
 
 def test_create_object_multipart_rejects_id_field(client, db_and_ctx):
     object_id = _create_dossier(client)
-    metadata = {"id": object_id, "meta_class": "classeur", "class": "dossier", "attributes": {"titre": "y"}}
+    metadata = {"id": object_id, "module": "classeur", "class": "dossier", "attributes": {"titre": "y"}}
     resp = client.post(
         "/api/write/object",
         data={"metadata": json.dumps(metadata)},
@@ -652,7 +652,7 @@ def test_create_object_multipart_rejects_id_field(client, db_and_ctx):
 
 def test_create_object_multipart_rejects_file_attribute_value_in_metadata(client, db_and_ctx):
     metadata = {
-        "meta_class": "classeur", "class": "dossier",
+        "module": "classeur", "class": "dossier",
         "attributes": {"titre": "x", "piece_jointe": "1:fake.txt"},
     }
     resp = client.post(
@@ -665,7 +665,7 @@ def test_create_object_multipart_rejects_file_attribute_value_in_metadata(client
 
 def test_create_object_multipart_invalid_image_content_rejects_without_creating_object(client, db_and_ctx):
     from io import BytesIO
-    metadata = {"meta_class": "classeur", "class": "dossier", "attributes": {"titre": "x"}}
+    metadata = {"module": "classeur", "class": "dossier", "attributes": {"titre": "x"}}
     resp = client.post(
         "/api/write/object",
         data={"metadata": json.dumps(metadata), "photo": (BytesIO(b"not a real image"), "fake.png")},
@@ -710,7 +710,7 @@ def test_second_upload_on_logo_attribute_replaces_single_active_value(client, db
 def test_write_object_json_accepts_url_pointer_on_image_attribute_without_active_value(client, db_and_ctx):
     object_id = _create_dossier(client)
     resp = client.post("/api/write/object", json={
-        "id": object_id, "meta_class": "classeur", "class": "dossier",
+        "id": object_id, "module": "classeur", "class": "dossier",
         "attributes": {"titre": "x", "photo": ["url:https://exemple.test/a.jpg"]},
     })
     assert resp.status_code == 200, resp.get_json()
@@ -723,13 +723,13 @@ def test_write_object_json_accepts_url_pointer_on_image_attribute_without_active
 def test_write_object_json_rejects_invalid_url_pointer_on_image_attribute(client, db_and_ctx):
     object_id = _create_dossier(client)
     resp = client.post("/api/write/object", json={
-        "id": object_id, "meta_class": "classeur", "class": "dossier",
+        "id": object_id, "module": "classeur", "class": "dossier",
         "attributes": {"titre": "x", "photo": ["url:ftp://exemple.test/a.jpg"]},
     })
     assert resp.status_code == 400
 
     resp2 = client.post("/api/write/object", json={
-        "id": object_id, "meta_class": "classeur", "class": "dossier",
+        "id": object_id, "module": "classeur", "class": "dossier",
         "attributes": {"titre": "x", "photo": ["url:pas-une-url"]},
     })
     assert resp2.status_code == 400
@@ -738,7 +738,7 @@ def test_write_object_json_rejects_invalid_url_pointer_on_image_attribute(client
 def test_write_object_json_rejects_fabricated_internal_pointer_not_already_active(client, db_and_ctx):
     object_id = _create_dossier(client)
     resp = client.post("/api/write/object", json={
-        "id": object_id, "meta_class": "classeur", "class": "dossier",
+        "id": object_id, "module": "classeur", "class": "dossier",
         "attributes": {"titre": "x", "photo": ["1:fake.jpg"]},
     })
     assert resp.status_code == 400
@@ -750,7 +750,7 @@ def test_write_object_json_accepts_reorder_of_already_active_internal_pointer_no
     pointer = upload_resp.get_json()["value"]
 
     resp = client.post("/api/write/object", json={
-        "id": object_id, "meta_class": "classeur", "class": "dossier",
+        "id": object_id, "module": "classeur", "class": "dossier",
         "attributes": {"titre": "x", "photo": [pointer]},
     })
     assert resp.status_code == 200, resp.get_json()
@@ -766,7 +766,7 @@ def test_write_object_json_omitting_image_attribute_does_not_close_active_upload
     pointer = upload_resp.get_json()["value"]
 
     resp = client.post("/api/write/object", json={
-        "id": object_id, "meta_class": "classeur", "class": "dossier",
+        "id": object_id, "module": "classeur", "class": "dossier",
         "attributes": {"titre": "titre modifie sans mentionner photo"},
     })
     assert resp.status_code == 200, resp.get_json()
@@ -788,7 +788,7 @@ def test_write_object_json_rejects_logo_via_generic_image_path(client, db_and_ct
     pointer = upload_resp.get_json()["value"]
 
     resp = client.post("/api/write/object", json={
-        "id": object_id, "meta_class": "classeur", "class": "dossier",
+        "id": object_id, "module": "classeur", "class": "dossier",
         "attributes": {"titre": "x", "logo": [pointer, "url:https://exemple.test/x.png"]},
     })
     assert resp.status_code == 400
@@ -810,7 +810,7 @@ def test_write_object_json_combines_existing_pointer_and_new_url_without_loss(cl
     pointer = upload_resp.get_json()["value"]
 
     resp = client.post("/api/write/object", json={
-        "id": object_id, "meta_class": "classeur", "class": "dossier",
+        "id": object_id, "module": "classeur", "class": "dossier",
         "attributes": {"titre": "x", "photo": [pointer, "url:https://exemple.test/b.jpg"]},
     })
     assert resp.status_code == 200, resp.get_json()
@@ -841,7 +841,7 @@ def test_create_object_multipart_failure_after_file_write_cleans_up_disk(client,
     from files.file_storage import LocalFileStorage
 
     metadata = {
-        "meta_class": "classeur", "class": "dossier_strict",
+        "module": "classeur", "class": "dossier_strict",
         "attributes": {"titre": "x", "age": "not-an-integer"},
     }
     resp = client.post(

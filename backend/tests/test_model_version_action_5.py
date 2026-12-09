@@ -1,8 +1,8 @@
 """Tests ciblés sur plan-mark3.md action 5 : champ "version" (optionnel,
 entier >= 1, défaut 1) sur un document modèle (meta_class/classes),
 propagé par /api/init (deux branches RBAC : fusion tenant-admin et
-remplacement intégral global-admin) et /api/write/metaclass, et exposé
-dans la réponse de /api/init sous "versions" (dict meta_class -> version)
+remplacement intégral global-admin) et /api/write/module, et exposé
+dans la réponse de /api/init sous "versions" (dict module -> version)
 sans changer la forme de "loaded" (liste de noms).
 
 Même convention que backend/test_rbac_class_tenant_scope.py : pas de
@@ -28,8 +28,8 @@ def make_ctx(is_global_admin=False, is_tenant_admin=False, is_tenant_readonly=Fa
 
 
 class FakeCursor:
-    """Simule juste assez de l'API psycopg2 pour write_metaclass /
-    init_from_model_files sur la table `definition` (id, meta_class, data)."""
+    """Simule juste assez de l'API psycopg2 pour write_module /
+    init_from_model_files sur la table `module` (id, name, data)."""
 
     def __init__(self, store):
         self.store = store
@@ -43,41 +43,41 @@ class FakeCursor:
 
     def execute(self, sql, params=None):
         sql_norm = " ".join(sql.split())
-        if sql_norm.startswith("SELECT id, data FROM definition WHERE meta_class"):
+        if sql_norm.startswith("SELECT id, data FROM module WHERE name"):
             row = self.store.get(params[0])
             self._result = {"id": row["id"], "data": row["data"]} if row else None
-        elif sql_norm.startswith("SELECT data FROM definition WHERE meta_class"):
+        elif sql_norm.startswith("SELECT data FROM module WHERE name"):
             row = self.store.get(params[0])
             self._result = {"data": row["data"]} if row else None
-        elif sql_norm.startswith("UPDATE definition SET data"):
+        elif sql_norm.startswith("UPDATE module SET data"):
             data_json, row_id = params
             for row in self.store.values():
                 if row["id"] == row_id:
                     row["data"] = json.loads(data_json)
                     break
-        elif sql_norm.startswith("INSERT INTO definition"):
-            meta_class, data_json = params
-            if meta_class in self.store:
-                self.store[meta_class]["data"] = json.loads(data_json)
+        elif sql_norm.startswith("INSERT INTO module"):
+            module_name, data_json = params
+            if module_name in self.store:
+                self.store[module_name]["data"] = json.loads(data_json)
             else:
                 new_id = max([r["id"] for r in self.store.values()], default=0) + 1
-                self.store[meta_class] = {"id": new_id, "data": json.loads(data_json)}
+                self.store[module_name] = {"id": new_id, "data": json.loads(data_json)}
             # RETURNING id (plan-mark11.md action 8) : récupéré par
             # init_from_model_files pour synchroniser la table `class`.
-            self._result = {"id": self.store[meta_class]["id"]}
+            self._result = {"id": self.store[module_name]["id"]}
         elif sql_norm.startswith("INSERT INTO class"):
             # Synchronisation de la table `class` (plan-mark11.md action 8) :
             # non couverte par ce fichier (voir
             # test_class_table_action_8.py dédié), simple no-op ici pour ne
             # pas casser ces tests de "version" qui ne vérifient pas `class`.
             pass
-        elif sql_norm.startswith("SELECT meta_class, data FROM definition WHERE meta_class !="):
-            # Unicité du nom de classe entre meta-classes (plan-mark3.md
+        elif sql_norm.startswith("SELECT name, data FROM module WHERE name !="):
+            # Unicité du nom de classe entre modules (plan-mark3.md
             # action 22, specifications/07-roadmap.md §10.19), scan de
             # _check_class_name_unique dans routes_write.py.
             (excluded,) = params
             self._results = [
-                {"meta_class": mc, "data": row["data"]}
+                {"name": mc, "data": row["data"]}
                 for mc, row in self.store.items() if mc != excluded
             ]
         else:
@@ -246,16 +246,16 @@ def test_init_preserves_explicit_version_tenant_admin_merge_branch(client, monke
 
 
 # ---------------------------------------------------------------------
-# 4. Version explicite conservée après chargement, /api/write/metaclass
+# 4. Version explicite conservée après chargement, /api/write/module
 # ---------------------------------------------------------------------
 
-def test_write_metaclass_preserves_explicit_version(client, monkeypatch):
+def test_write_module_preserves_explicit_version(client, monkeypatch):
     store = {}
     monkeypatch.setattr(miami_app, "get_db", lambda: FakeConn(store))
     monkeypatch.setattr(miami_app, "get_auth_context", lambda: make_ctx(is_global_admin=True))
 
-    resp = client.post("/api/write/metaclass", json={
-        "meta_class": "personne",
+    resp = client.post("/api/write/module", json={
+        "module": "personne",
         "version": 5,
         "classes": [
             {"class": "personne_physique", "attributes": [{"domain": "d", "name": "nom", "type": "string"}]},
@@ -266,13 +266,13 @@ def test_write_metaclass_preserves_explicit_version(client, monkeypatch):
     assert store["personne"]["data"]["version"] == 5
 
 
-def test_write_metaclass_defaults_version_to_1_when_absent(client, monkeypatch):
+def test_write_module_defaults_version_to_1_when_absent(client, monkeypatch):
     store = {}
     monkeypatch.setattr(miami_app, "get_db", lambda: FakeConn(store))
     monkeypatch.setattr(miami_app, "get_auth_context", lambda: make_ctx(is_global_admin=True))
 
-    resp = client.post("/api/write/metaclass", json={
-        "meta_class": "personne",
+    resp = client.post("/api/write/module", json={
+        "module": "personne",
         "classes": [
             {"class": "personne_physique", "attributes": [{"domain": "d", "name": "nom", "type": "string"}]},
         ],
@@ -284,18 +284,18 @@ def test_write_metaclass_defaults_version_to_1_when_absent(client, monkeypatch):
 
 # ---------------------------------------------------------------------
 # 5. Correction croisée : un float à valeur entière ("version": 2.0) est
-#    rejeté, /api/write/metaclass et /api/init (jsonschema.validate accepte
+#    rejeté, /api/write/module et /api/init (jsonschema.validate accepte
 #    un float sans partie fractionnaire comme "integer" au sens JSON Schema,
 #    donc check explicite requis en plus du schéma).
 # ---------------------------------------------------------------------
 
-def test_write_metaclass_rejects_float_version(client, monkeypatch):
+def test_write_module_rejects_float_version(client, monkeypatch):
     store = {}
     monkeypatch.setattr(miami_app, "get_db", lambda: FakeConn(store))
     monkeypatch.setattr(miami_app, "get_auth_context", lambda: make_ctx(is_global_admin=True))
 
-    resp = client.post("/api/write/metaclass", json={
-        "meta_class": "personne",
+    resp = client.post("/api/write/module", json={
+        "module": "personne",
         "version": 2.0,
         "classes": [
             {"class": "personne_physique", "attributes": [{"domain": "d", "name": "nom", "type": "string"}]},
@@ -327,7 +327,7 @@ def test_init_skips_file_with_float_version(client, monkeypatch, tmp_path):
     assert body["loaded"] == []
     assert "personne" not in body["versions"]
     assert len(body["skipped"]) == 1
-    assert body["skipped"][0]["meta_class"] == "personne"
+    assert body["skipped"][0]["module"] == "personne"
     assert "personne" not in store
 
 

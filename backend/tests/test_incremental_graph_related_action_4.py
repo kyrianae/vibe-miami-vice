@@ -134,7 +134,7 @@ CLASSES = [
 
 
 def _create_serveur(client, nom, hebergeur_id=None, tenants=None):
-    body = {"meta_class": "cmdb_rel", "class": "serveur", "attributes": {"nom": nom}}
+    body = {"module": "cmdb_rel", "class": "serveur", "attributes": {"nom": nom}}
     if hebergeur_id is not None:
         body["attributes"]["hebergeur"] = {"joint_id": hebergeur_id}
     if tenants is not None:
@@ -146,7 +146,7 @@ def _create_serveur(client, nom, hebergeur_id=None, tenants=None):
 
 def test_outgoing_and_incoming_on_three_linked_objects(client, monkeypatch):
     db = _make_db(monkeypatch, is_global_admin=True)
-    db.seed_definition("cmdb_rel", CLASSES)
+    db.seed_module("cmdb_rel", CLASSES)
 
     a = _create_serveur(client, "A")
     b = _create_serveur(client, "B", hebergeur_id=a)
@@ -171,7 +171,7 @@ def test_outgoing_and_incoming_on_three_linked_objects(client, monkeypatch):
 
 def test_deleted_target_excluded_from_outgoing(client, monkeypatch):
     db = _make_db(monkeypatch, is_global_admin=True)
-    db.seed_definition("cmdb_rel", CLASSES)
+    db.seed_module("cmdb_rel", CLASSES)
 
     a = _create_serveur(client, "A")
     b = _create_serveur(client, "B", hebergeur_id=a)
@@ -186,7 +186,7 @@ def test_deleted_target_excluded_from_outgoing(client, monkeypatch):
 
 def test_404_when_object_out_of_tenant_scope(client, monkeypatch):
     db = _make_db(monkeypatch, is_global_admin=True)
-    db.seed_definition("cmdb_rel", CLASSES)
+    db.seed_module("cmdb_rel", CLASSES)
 
     a = _create_serveur(client, "A", tenants=["tenant2"])
 
@@ -209,7 +209,7 @@ def test_related_truncated_at_max_per_direction(client, monkeypatch):
     from routes.routes_read import MAX_RELATED_PER_DIRECTION
 
     db = _make_db(monkeypatch, is_global_admin=True)
-    db.seed_definition("cmdb_rel", CLASSES)
+    db.seed_module("cmdb_rel", CLASSES)
 
     hub = _create_serveur(client, "hub")
     extra = MAX_RELATED_PER_DIRECTION + 7

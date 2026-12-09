@@ -37,7 +37,7 @@ def _require_write_access():
 
 
 def _validate_binding_fields(body):
-    for key in ("name", "target_meta_class", "target_class"):
+    for key in ("name", "target_module", "target_class"):
         if not isinstance(body[key], str) or not body[key]:
             abort(400, description=f"'{key}' doit être une chaîne non vide")
 
@@ -58,7 +58,7 @@ def _serialize_binding(row):
     return {
         "id": row["id"],
         "name": row["name"],
-        "target_meta_class": row["target_meta_class"],
+        "target_module": row["target_module"],
         "target_class": row["target_class"],
         "mapping": row["mapping"],
         "created_at": row["created_at"].isoformat(),
@@ -71,7 +71,7 @@ def list_bindings():
     conn = app.get_db()
     with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
         cur.execute(
-            "SELECT id, name, target_meta_class, target_class, mapping, created_at "
+            "SELECT id, name, target_module, target_class, mapping, created_at "
             "FROM ingestion_binding ORDER BY id"
         )
         rows = cur.fetchall()
@@ -82,8 +82,8 @@ def list_bindings():
 def create_binding():
     _require_write_access()
     body = request.get_json()
-    if not body or not all(k in body for k in ("name", "target_meta_class", "target_class", "mapping")):
-        abort(400, description="Champs 'name', 'target_meta_class', 'target_class', 'mapping' requis")
+    if not body or not all(k in body for k in ("name", "target_module", "target_class", "mapping")):
+        abort(400, description="Champs 'name', 'target_module', 'target_class', 'mapping' requis")
     _validate_binding_fields(body)
     _validate_mapping(body["mapping"])
 
@@ -91,9 +91,9 @@ def create_binding():
     try:
         with conn.cursor() as cur:
             cur.execute(
-                "INSERT INTO ingestion_binding (name, target_meta_class, target_class, mapping) "
+                "INSERT INTO ingestion_binding (name, target_module, target_class, mapping) "
                 "VALUES (%s, %s, %s, %s) RETURNING id",
-                (body["name"], body["target_meta_class"], body["target_class"], json.dumps(body["mapping"]))
+                (body["name"], body["target_module"], body["target_class"], json.dumps(body["mapping"]))
             )
             binding_id = cur.fetchone()[0]
         conn.commit()
@@ -107,8 +107,8 @@ def create_binding():
 def update_binding(binding_id):
     _require_write_access()
     body = request.get_json()
-    if not body or not all(k in body for k in ("name", "target_meta_class", "target_class", "mapping")):
-        abort(400, description="Champs 'name', 'target_meta_class', 'target_class', 'mapping' requis")
+    if not body or not all(k in body for k in ("name", "target_module", "target_class", "mapping")):
+        abort(400, description="Champs 'name', 'target_module', 'target_class', 'mapping' requis")
     _validate_binding_fields(body)
     _validate_mapping(body["mapping"])
 
@@ -119,9 +119,9 @@ def update_binding(binding_id):
             if cur.fetchone() is None:
                 abort(404, description=f"Binding {binding_id} non trouvé")
             cur.execute(
-                "UPDATE ingestion_binding SET name = %s, target_meta_class = %s, target_class = %s, mapping = %s "
+                "UPDATE ingestion_binding SET name = %s, target_module = %s, target_class = %s, mapping = %s "
                 "WHERE id = %s",
-                (body["name"], body["target_meta_class"], body["target_class"], json.dumps(body["mapping"]), binding_id)
+                (body["name"], body["target_module"], body["target_class"], json.dumps(body["mapping"]), binding_id)
             )
         conn.commit()
         return jsonify({"status": "ok", "id": binding_id})
@@ -178,7 +178,7 @@ def run_binding(binding_id):
     conn = app.get_db()
     with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
         cur.execute(
-            "SELECT id, target_meta_class, target_class, mapping FROM ingestion_binding WHERE id = %s",
+            "SELECT id, target_module, target_class, mapping FROM ingestion_binding WHERE id = %s",
             (binding_id,)
         )
         binding = cur.fetchone()
@@ -223,7 +223,7 @@ def run_binding(binding_id):
             }
 
             body = {
-                "meta_class": binding["target_meta_class"],
+                "module": binding["target_module"],
                 "class": binding["target_class"],
                 "attributes": attributes,
             }
