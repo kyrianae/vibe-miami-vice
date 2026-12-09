@@ -1149,3 +1149,190 @@ tr:hover {
     transform: rotate(360deg);
   }
 }
+
+/* Segmented control (plan-mark13.md action 9, Groupe 2) */
+.segmented-control {
+  display: inline-flex;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.segmented-control-option {
+  background: var(--color-bg);
+  color: var(--color-text);
+  border: none;
+  border-right: 1px solid var(--color-border);
+  padding: 6px 14px;
+  font-size: 13px;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.segmented-control-option:last-child {
+  border-right: none;
+}
+
+.segmented-control-option:hover:not(:disabled) {
+  background: var(--color-primary);
+}
+
+.segmented-control-option-active {
+  background: var(--color-accent);
+  color: #fff;
+}
+
+.segmented-control-option-active:hover:not(:disabled) {
+  background: var(--color-accent);
+  opacity: 0.9;
+}
+
+.segmented-control-option:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.segmented-control-option:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -2px;
+}
+
+/* Checkable filter list (plan-mark13.md action 9, Groupe 2) */
+.checkable-filter-list {
+  position: relative;
+  display: inline-block;
+  min-width: 180px;
+}
+
+.checkable-filter-list-trigger {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  min-height: 30px;
+  padding: 4px 8px;
+  background: var(--color-bg);
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  cursor: pointer;
+  text-align: left;
+}
+
+.checkable-filter-list-placeholder {
+  color: var(--color-text-muted);
+  font-size: 12px;
+}
+
+.checkable-filter-list-chip {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 10px;
+  font-size: 11px;
+  font-weight: 600;
+  background: color-mix(in srgb, var(--color-accent) 20%, transparent);
+  color: var(--color-accent);
+}
+
+.checkable-filter-list-popover {
+  position: fixed;
+  z-index: 150;
+  min-width: 240px;
+  max-width: 360px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+  padding: 10px;
+}
+
+.checkable-filter-list-search-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.checkable-filter-list-search-input {
+  flex: 1;
+  padding: 5px 8px;
+  background: var(--color-bg);
+  border: 1px solid var(--color-border);
+  border-radius: 4px;
+  color: var(--color-text);
+  font-size: 12px;
+}
+
+.checkable-filter-list-flag-btn {
+  background: var(--color-bg);
+  border: 1px solid var(--color-border);
+  border-radius: 4px;
+  color: var(--color-text-muted);
+  font-size: 11px;
+  font-weight: 600;
+  padding: 5px 8px;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.checkable-filter-list-flag-btn-active {
+  background: var(--color-accent);
+  border-color: var(--color-accent);
+  color: #fff;
+}
+
+.checkable-filter-list-error {
+  font-size: 11px;
+  color: #e74c3c;
+  margin-bottom: 6px;
+}
+
+.checkable-filter-list-bulk-actions {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.checkable-filter-list-bulk-btn {
+  background: var(--color-primary);
+  border: none;
+  border-radius: 4px;
+  color: var(--color-text);
+  font-size: 11px;
+  padding: 4px 10px;
+  cursor: pointer;
+}
+
+.checkable-filter-list-bulk-btn:hover {
+  opacity: 0.85;
+}
+
+.checkable-filter-list-options {
+  max-height: 220px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.checkable-filter-list-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 6px;
+  border-radius: 4px;
+  font-size: 12px;
+  color: var(--color-text);
+  cursor: pointer;
+}
+
+.checkable-filter-list-option:hover {
+  background: var(--color-bg);
+}
+
+.checkable-filter-list-no-match {
+  color: var(--color-text-muted);
+  font-size: 12px;
+  padding: 6px;
+  text-align: center;
+}

@@ -2500,19 +2500,19 @@ Issu de l'audit UX (`doc/audit-ux-2026-12-09.md`, points 9.9/9.15/8.5/
 4.2/9.3/9.10) : socle construit standalone d'abord **sans adoption**
 (décision explicite de l'utilisateur de démarrer par le socle plutôt
 que de le faire naître à l'occasion d'une autre action), livré en 3
-groupes séparés. Cette section documente uniquement le **Groupe 1**
-(Toast + état vide/chargement standardisé). Aucune page existante
+groupes séparés. Cette section documente le **Groupe 1** (Toast + état
+vide/chargement standardisé) et le **Groupe 2** (segmented control +
+liste à cocher avec recherche). Aucune page existante
 (`NavigationPage.tsx`, `DashboardPage.tsx`, `OverviewPage.tsx`,
 `ConfigurationPage.tsx`, `Sidebar.tsx`, `Navbar.tsx`, `DiagramPage.tsx`)
 ne les importe encore. Adoption prévue par les actions 1/2/6/10 de
 `plan-mark13.md`, qui documenteront alors les points d'usage réels
 (comme déjà fait pour `Tabs.tsx`/`DualListModal.tsx`, §6.2/§6.13).
 
-> `SegmentedControl.tsx`, `CheckableFilterList.tsx` (Groupe 2) et
 > `Modal.tsx`, `FileField.tsx` (Groupe 3) existent déjà dans l'arbre
-> (écrits par anticipation lors du même passage que le Groupe 1) mais
-> ne sont pas encore validés ni adoptés : ils seront documentés ici
-> lors de leurs cycles dédiés respectifs, à venir.
+> (écrits par anticipation lors d'un passage antérieur) mais ne sont
+> pas encore validés ni adoptés : ils seront documentés ici lors de
+> leur cycle dédié, à venir.
 
 - **`Toast.tsx`** (affichage pur, `ToastItem[]`) + **`ToastProvider.tsx`**
   (`ToastProvider`/`useToast()`) : remplace le pattern dupliqué
@@ -2526,9 +2526,49 @@ ne les importe encore. Adoption prévue par les actions 1/2/6/10 de
   standardisés (point 9.9), classe `.card` existante + un spinner CSS
   neuf (`.loading-spinner`, `styles.css`), à la place des libellés texte
   dupliqués (« Aucun objet trouvé », etc.).
+- **`SegmentedControl.tsx`** (point 9.3) : sélecteur à N options
+  mutuellement exclusives, contrôlé (`options`/`value`/`onChange`),
+  destiné à remplacer les 5 implémentations ad-hoc relevées par l'audit
+  (`Tabs.tsx`, Navbar view-mode-switch, DiagramPage layout-btn, Sidebar
+  badges, Dashboard/Navigation btn-group — aucune touchée dans ce
+  cycle). `role="radiogroup"`/`role="radio"` + `aria-checked`, roving
+  tabindex (une seule option tabbable, flèches ←→↑↓ + Home/End pour
+  naviguer, Entrée/Espace pour sélectionner). Classes CSS
+  `.segmented-control`/`.segmented-control-option`/
+  `.segmented-control-option-active` dans `styles.css`.
+- **`CheckableFilterList.tsx`** : liste à cocher avec recherche, pattern
+  précisé par l'utilisateur dans l'action 1 de `plan-mark13.md`
+  (2026-12-08), corrigé lors de l'arbitrage croisé du Groupe 2
+  (2026-12-09) — affichage compact par défaut (chips des éléments
+  sélectionnés uniquement), popover combo-list au survol/clic listant
+  tous les éléments (`<input type="checkbox">` + `<label>` associé),
+  boutons « Tout »/« Rien » opérant sur la liste actuellement filtrée
+  (pas sur la liste complète), recherche texte avec bascules « regex »
+  et « case-sensitive » indépendantes et cumulables (regex compilée une
+  seule fois par rendu via `useMemo`, erreur absorbée : dernier filtre
+  regex valide conservé, indicateur d'erreur discret, jamais de crash).
+  Popover rendu via un portail React (`createPortal` vers
+  `document.body`), positionné en `fixed` à partir du rect du
+  déclencheur (recalculé à l'ouverture, au resize et au scroll, avec
+  clamp de collision horizontale sur le bord droit du viewport) pour
+  éviter le clipping dans un parent `overflow:auto`. Distinction
+  d'origine d'ouverture (`openedBy: 'hover' | 'click'`) : le focus
+  automatique du champ de recherche et la fermeture auto au survol
+  sortant (délai ~180ms) ne s'appliquent qu'à l'ouverture par survol ;
+  une ouverture par clic ou clavier (Enter/Espace sur le déclencheur)
+  reste ouverte indépendamment de la souris et ne se ferme que par
+  Escape, clic extérieur ou re-clic sur le déclencheur. Composant
+  contrôlé (`items`/`selectedValues`/`onChange`), générique : destiné à
+  être réutilisé tel quel par le futur multi-sélecteur
+  layers/classes/objets de la Sidebar (action 1) et par le filtre de
+  colonne de `NavigationPage.tsx` (action 2) — non adopté dans ce
+  cycle. Classes CSS `.checkable-filter-list*` dans `styles.css` ;
+  fond des chips dérivé de `var(--color-accent)` via `color-mix()`
+  (theme-aware sur les 3 thèmes, plus de couleur codée en dur).
 
 **Fichiers** : `frontend/src/components/Toast.tsx`,
-`ToastProvider.tsx`, `EmptyState.tsx`, `LoadingState.tsx` (nouveaux) ;
+`ToastProvider.tsx`, `EmptyState.tsx`, `LoadingState.tsx`,
+`SegmentedControl.tsx`, `CheckableFilterList.tsx` (nouveaux) ;
 `frontend/src/styles.css` (`.toast-info`, `.toast-warning`,
-`.loading-spinner`, `@keyframes spin`, à la suite des sections
-existantes).
+`.loading-spinner`, `@keyframes spin`, `.segmented-control*`,
+`.checkable-filter-list*`, à la suite des sections existantes).

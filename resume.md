@@ -44,5 +44,5 @@
 | 6 | Modale/carte objet : grouper les attributs par domaine (« sub-card ») | 🔲 à faire |
 | 7 | État de la vue encodé dans l'URL (liens partageables) | 🔲 à faire — démarche interactive à ouvrir |
 | 8 | Rendre l'état actif visible (barre de contexte partagée) | 🔲 à faire — démarche interactive à ouvrir, lié à l'action 7 |
-| 9 | Socle de composants partagés (IHM) | 🔁 en cours — Groupe 1/3 livré (Toast+états vide/chargement), Groupes 2/3 restants (voir plan-mark13.md) |
+| 9 | Socle de composants partagés (IHM) | 🔁 en cours — Groupe 1 ✅, Groupe 2 ✅, Groupe 3 restant (voir plan-mark13.md) |
 | 10 | Contrat d'erreur unifié | 🔲 à faire — après l'action 9 (toast partagé) |

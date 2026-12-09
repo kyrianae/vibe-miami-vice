@@ -428,8 +428,18 @@
     stack docker saine, aucune régression). 4 fichiers livrés.
   - **Groupe 2** — segmented control / toggle à N options + liste à
     cocher avec recherche (`SegmentedControl.tsx`,
-    `CheckableFilterList.tsx`) : 🔲 écrits par anticipation, non
-    validés, cycle dédié à venir.
+    `CheckableFilterList.tsx`) : ✅ fait — testeur, candide et
+    pessimiste passés ; 6 correctifs appliqués (popover via portail +
+    position fixed + clamp collision droite ; autofocus réservé à
+    l'ouverture par clic/clavier, plus de vol de focus au survol ;
+    fermeture différée 180ms au survol sortant, uniquement pour
+    ouverture par hover ; « Tout »/« Rien » opèrent sur la liste
+    filtrée visible ; regex compilée une seule fois par rendu, perf ;
+    chip de sélection passé en `color-mix()` theme-aware, 3 thèmes) ;
+    testeur-global vert (build frontend OK, stack docker 12/12
+    services sains, aucune régression sur les pages existantes). 2
+    fichiers livrés (`SegmentedControl.tsx`,
+    `CheckableFilterList.tsx`) + CSS + specs.
   - **Groupe 3** — modale avec contrat commun + champ fichier unifié
     (`Modal.tsx`, `FileField.tsx`) : 🔲 écrits par anticipation, non
     validés, cycle dédié à venir (pourra s'appuyer sur Toast/
