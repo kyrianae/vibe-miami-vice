@@ -65,6 +65,21 @@ CREATE TABLE definition (
     data JSONB NOT NULL
 );
 
+-- Id stable par classe (plan-mark11.md action 8) : table d'IDENTITÉ pure,
+-- ne duplique PAS le contenu de la classe (attributs/layers/icon restent
+-- exclusivement dans definition.data). Synchronisée à chaque /api/init par
+-- upsert ON CONFLICT DO NOTHING (jamais de DO UPDATE : un renommage de
+-- classe = une nouvelle ligne, par conception). Une ligne orpheline (classe
+-- retirée du fichier model/*.json rechargé) n'est jamais supprimée
+-- physiquement, cohérent avec l'historisation déjà pratiquée pour
+-- attribute_value.
+CREATE TABLE class (
+    id SERIAL PRIMARY KEY,
+    definition_id INTEGER NOT NULL REFERENCES definition(id),
+    name TEXT NOT NULL,
+    UNIQUE(definition_id, name)
+);
+
 -- Configuration applicative générique clé/valeur (plan-mark2.md action 6.2) :
 -- une colonne dédiée par paramètre futur serait moins cohérent avec la
 -- philosophie dynamique du reste du projet.

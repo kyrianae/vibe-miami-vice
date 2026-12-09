@@ -107,8 +107,24 @@ class FakeCursor:
 
         elif sql_norm.startswith("INSERT INTO definition"):
             meta_class, data_json = params
-            self.db.definitions[meta_class] = {"id": self.db._next_def_id, "data": json.loads(data_json)}
-            self.db._next_def_id += 1
+            if meta_class in self.db.definitions:
+                def_id = self.db.definitions[meta_class]["id"]
+                self.db.definitions[meta_class]["data"] = json.loads(data_json)
+            else:
+                def_id = self.db._next_def_id
+                self.db.definitions[meta_class] = {"id": def_id, "data": json.loads(data_json)}
+                self.db._next_def_id += 1
+            # RETURNING id (plan-mark11.md action 8) : récupéré par
+            # init_from_model_files pour synchroniser la table `class`.
+            self._result = {"id": def_id} if self._is_dict_cursor() else (def_id,)
+
+        elif sql_norm.startswith("INSERT INTO class"):
+            # Synchronisation de la table `class` (plan-mark11.md action 8) :
+            # non simulée par ce FakeCursor générique (voir
+            # test_class_table_action_8.py pour la couverture dédiée),
+            # simple no-op ici pour les tests qui réutilisent ce socle sans
+            # vérifier `class`.
+            pass
 
         elif sql_norm.startswith("DELETE FROM definition WHERE meta_class"):
             (meta_class,) = params

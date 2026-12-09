@@ -32,13 +32,20 @@ Réponse `200` : `[{"id": int, "meta_class": str}, ...]` (triées par nom).
 
 **`GET /api/read/class`**
 Liste toutes les classes de toutes les meta-classes (à plat).
-Réponse `200` : `[{"meta_class": str, "class": str, "displayname": str|None,
-"tenants": ..., "layers": ..., "icon": ..., "attributes": [...]}, ...]`.
+Réponse `200` : `[{"meta_class": str, "class": str, "class_db_id": int|None,
+"displayname": str|None, "tenants": ..., "layers": ..., "icon": ...,
+"attributes": [...]}, ...]`.
 Le champ `displayname` défini dans `definition.data` **est bien renvoyé**
 par cet endpoint (`cls.get("displayname")` recopié dans l'objet JSON de
 sortie, `backend/routes/routes_read.py:39`), et le frontend (`ClassInfo`,
 `types.ts`) le lit effectivement ici pour résoudre l'affichage des objets
 (voir §6.7).
+`class_db_id` (plan-mark11.md action 8, ajout 2026-12-09) : id stable de la
+table `class` (`definition_id`, `name`), résolu par une requête groupée sur
+toutes les `definition_id` en jeu (évite le N+1). `None` si la classe n'a
+jamais été synchronisée par `POST /api/init`. **Distinct** du champ `"id"`
+(index global 1-based) renvoyé par `GET /api/read/class/<int:class_id>`
+ci-dessous — deux concepts différents, ne pas confondre.
 
 **`GET /api/read/class/<int:class_id>`**
 Récupère une classe par un **index global** 1-based calculé en parcourant
@@ -55,9 +62,13 @@ Réponse `404` si l'index dépasse le nombre total de classes (`"Classe non trou
 **`GET /api/read/<string:meta_class>`**
 Récupère toutes les classes d'une meta-classe donnée (correspondance exacte
 et sensible à la casse sur la colonne `meta_class`).
-Réponse `200` : `{"meta_class": str, "classes": [{"class": str, "displayname":
-str|None, "tenants": ..., "layers": ..., "icon": ..., "attributes": [...]},
-...]}` (`displayname` inclus, `backend/routes/routes_read.py:111`).
+Réponse `200` : `{"meta_class": str, "classes": [{"class": str, "class_db_id":
+int|None, "displayname": str|None, "tenants": ..., "layers": ..., "icon": ...,
+"attributes": [...]}, ...]}` (`displayname` inclus, `backend/routes/
+routes_read.py:111`). `class_db_id` : même id stable de la table `class` que
+`GET /api/read/class` ci-dessus (résolu par une seule requête groupée sur
+`definition_id` = celui de cette meta-classe), même sémantique `None`/
+distinction vis-à-vis du champ `"id"`-index de `/api/read/class/<id>`.
 Réponse `404` si la meta-classe n'existe pas (`"Meta-classe '<x>' non trouvée"`).
 ⚠️ **C'est dans le corps de cette fonction que se trouve l'erreur de syntaxe
 décrite en §0** — dans l'état actuel du dépôt, non seulement cette route est
@@ -271,6 +282,18 @@ modifier le code ni la config. Pour chaque fichier `*.json` **sauf
   alphabétique) pour ne pas casser le frontend existant
   (`ConfigurationPage.tsx` fait `res.loaded.join(', ')`) ; `versions` est
   additif, une entrée par meta-classe effectivement chargée.
+- Id stable par classe (plan-mark11.md action 8, ajout 2026-12-09) : après
+  l'upsert `definition` ci-dessus (`RETURNING id`), pour **chaque** classe
+  de `store_data["classes"]` (la liste finale déjà mergée, meta-classe
+  tenant-admin incluse) : `INSERT INTO class (definition_id, name) VALUES
+  (%s, %s) ON CONFLICT (definition_id, name) DO NOTHING` — jamais de `DO
+  UPDATE` (`name` fait partie de la clé, un renommage crée une nouvelle
+  ligne). Une classe en base mais absente du fichier rechargé n'est jamais
+  supprimée (ligne orpheline conservée). Pas de champ supplémentaire dans
+  la réponse JSON de cette route ; l'id est exposé en lecture via
+  `class_db_id` sur `GET /api/read/class`/`GET /api/read/<meta_class>`
+  (§4.1). Voir aussi `sql/init.sql` et specifications/03-modele-donnees.md
+  §3.4 pour le détail de la table `class`.
 
 ## 4.6 Fichiers (`file`/`image`/`csv`), logos et icônes de classe (ajout 2026-11-21, `plan-mark3.md` actions 3-4)
 

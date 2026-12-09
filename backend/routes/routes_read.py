@@ -53,6 +53,20 @@ def list_classes():
         cur.execute("SELECT id, meta_class, data FROM definition ORDER BY meta_class")
         rows = cur.fetchall()
 
+        # Id stable par classe (plan-mark11.md action 8) : une seule requête
+        # groupée sur toutes les definition_id en jeu, plutôt qu'une requête
+        # par classe (évite le N+1) - construit un dict
+        # (definition_id, name) -> id de la table `class`.
+        stable_ids = {}
+        definition_ids = [row["id"] for row in rows]
+        if definition_ids:
+            cur.execute(
+                "SELECT definition_id, name, id FROM class WHERE definition_id = ANY(%s)",
+                (definition_ids,)
+            )
+            for crow in cur.fetchall():
+                stable_ids[(crow["definition_id"], crow["name"])] = crow["id"]
+
         classes = []
         for row in rows:
             data = row["data"]
@@ -60,6 +74,12 @@ def list_classes():
                 classes.append({
                     "meta_class": row["meta_class"],
                     "class": cls["class"],
+                    # Id stable par classe (plan-mark11.md action 8), table
+                    # `class` - distinct du champ "id" (index global 1-based)
+                    # exposé par GET /api/read/class/<int:class_id> ci-dessous.
+                    # None si jamais la classe n'a pas encore été synchronisée
+                    # (aucun /api/init n'a encore chargé ce fichier).
+                    "class_db_id": stable_ids.get((row["id"], cls["class"])),
                     "displayname": cls.get("displayname"),
                     "tenants": cls.get("tenants"),
                     # Layers (plan-mark3.md action 14) : simple passthrough
@@ -133,11 +153,17 @@ def get_classes_by_meta_class(meta_class):
         if not row:
             abort(404, description=f"Meta-classe '{meta_class}' non trouvée")
 
+        # Id stable par classe (plan-mark11.md action 8), une seule requête
+        # groupée par definition_id - cf. commentaire de list_classes.
+        cur.execute("SELECT name, id FROM class WHERE definition_id = %s", (row["id"],))
+        stable_ids = {crow["name"]: crow["id"] for crow in cur.fetchall()}
+
         data = row["data"]
         classes = []
         for cls in data.get("classes", []):
             classes.append({
                 "class": cls["class"],
+                "class_db_id": stable_ids.get(cls["class"]),
                 "displayname": cls.get("displayname"),
                 "tenants": cls.get("tenants"),
                 # Layers (plan-mark3.md action 14) : passthrough, cf.

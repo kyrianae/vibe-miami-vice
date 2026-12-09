@@ -25,5 +25,5 @@
 | 5 | Icônes œil de la Sidebar : incohérence meta-classe/layer vs classe | 🔲 à faire — démarche interactive à ouvrir (groupée avec l'action 3) |
 | 6 | Vue tableau (Navigation) : groupes dépliés par défaut | 🔲 à faire — dispatch différé après l'action 2 |
 | 7 | Palette de couleurs configurable pour les classes | 🔲 à faire — dispatch différé après l'action 2, point à clarifier (id de classe) |
-| 8 | Normaliser les classes en lignes DB avec id stable | 🔲 **PRIORITÉ** — dispatch différé après l'action 2, avant 3/5/6/7 |
+| 8 | Normaliser les classes en lignes DB avec id stable | ✅ fait |
 | 9 | Notion de classe dérivée (héritage) | 🔲 à faire — démarche interactive différée, explicitement pas maintenant |

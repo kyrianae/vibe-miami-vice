@@ -421,8 +421,13 @@
   `backend/routes/routes_init.py` (upsert à chaque chargement),
   `backend/routes/routes_read.py` (exposer l'id si nécessaire côté
   lecture), tests associés.
-- **Statut** : 🔲 à faire — PRIORITÉ, dispatch différé jusqu'à la
-  clôture de l'action 2 (puis dispatché avant 3/5/6/7).
+- **Statut** : ✅ fait — table `class` (id stable par classe,
+  definition_id+name UNIQUE), synchronisée par upsert ON CONFLICT DO
+  NOTHING à chaque POST /api/init, orphelins conservés, exposée en
+  lecture sous `class_db_id` (GET /api/read/class, GET
+  /api/read/<meta_class>). 2 itérations (ajout test tenant-admin + note
+  limitation specs en itération 2). Validé par testeur-global (392/392
+  tests backend), 2026-12-09.
 
 ## 9. Notion de classe dérivée (héritage) — conception à ouvrir plus tard
 

@@ -163,9 +163,28 @@ def init_from_model_files():
 
                     cur.execute(
                             """INSERT INTO definition (meta_class, data) VALUES (%s, %s)
-                               ON CONFLICT (meta_class) DO UPDATE SET data = EXCLUDED.data""",
+                               ON CONFLICT (meta_class) DO UPDATE SET data = EXCLUDED.data
+                               RETURNING id""",
                             (meta_class_name, json.dumps(store_data))
                         )
+                    definition_id = cur.fetchone()["id"]
+
+                    # Id stable par classe (plan-mark11.md action 8) : upsert
+                    # d'une ligne `class` par classe de store_data["classes"]
+                    # (liste finale déjà mergée - meta-classe tenant-admin
+                    # incluse). ON CONFLICT DO NOTHING uniquement : `name` fait
+                    # partie de la clé (definition_id, name), un renommage
+                    # crée une nouvelle ligne plutôt que de mettre à jour
+                    # l'existante. Classe en base mais absente de
+                    # store_data["classes"] (supprimée/renommée côté JSON) :
+                    # jamais supprimée ici, ligne orpheline conservée.
+                    for cls in store_data["classes"]:
+                        cur.execute(
+                            """INSERT INTO class (definition_id, name) VALUES (%s, %s)
+                               ON CONFLICT (definition_id, name) DO NOTHING""",
+                            (definition_id, cls["class"])
+                        )
+
                     loaded.append(meta_class_name)
                     versions[meta_class_name] = version
 

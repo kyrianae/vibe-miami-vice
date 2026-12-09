@@ -65,6 +65,14 @@ class FakeCursor:
             else:
                 new_id = max([r["id"] for r in self.store.values()], default=0) + 1
                 self.store[meta_class] = {"id": new_id, "data": json.loads(data_json)}
+            # RETURNING id (plan-mark11.md action 8) : récupéré par
+            # init_from_model_files pour synchroniser la table `class`.
+            self._result = {"id": self.store[meta_class]["id"]}
+        elif sql_norm.startswith("INSERT INTO class"):
+            # Synchronisation de la table `class` (plan-mark11.md action 8) :
+            # non couverte par ce fichier (voir
+            # test_class_table_action_8.py dédié), simple no-op ici.
+            pass
         elif sql_norm.startswith("SELECT meta_class, data FROM definition WHERE meta_class !="):
             # Unicité du nom de classe entre meta-classes (plan-mark3.md
             # action 22, specifications/07-roadmap.md §10.19), scan de

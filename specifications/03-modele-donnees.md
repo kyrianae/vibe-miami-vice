@@ -674,6 +674,9 @@ attribute_value(id SERIAL PK, attribute_id INT NOT NULL REFERENCES attribute(id)
 
 definition(id SERIAL PK, meta_class TEXT NOT NULL UNIQUE, data JSONB NOT NULL)
 
+class(id SERIAL PK, definition_id INT NOT NULL REFERENCES definition(id),
+      name TEXT NOT NULL, UNIQUE(definition_id, name))
+
 ingestion_binding(id SERIAL PK, name TEXT NOT NULL, target_meta_class TEXT NOT NULL,
                    target_class TEXT NOT NULL, mapping JSONB NOT NULL,
                    created_at TIMESTAMPTZ NOT NULL DEFAULT now())
@@ -704,3 +707,29 @@ Points clés :
   porte le schéma ; `object`/`attribute`/`attribute_value` ne référencent
   jamais `definition` par clé étrangère — la cohérence entre schéma déclaré
   et objets stockés n'est pas imposée par la base.
+- `class` (plan-mark11.md action 8, ajout 2026-12-09) : table d'IDENTITÉ
+  pure, un **id stable par classe**, indépendant de `definition.data`
+  — elle ne duplique PAS le contenu de la classe (attributs, layers, icon,
+  etc. restent exclusivement dans `definition.data`). Synchronisée à
+  chaque (re)chargement d'un `model/*.json` par `POST /api/init` (seul
+  point d'écriture) : `INSERT INTO class (definition_id, name) VALUES (%s,
+  %s) ON CONFLICT (definition_id, name) DO NOTHING` pour chaque classe du
+  fichier rechargé — jamais de `DO UPDATE` (`name` fait partie de la clé,
+  renommer une classe dans le JSON crée une **nouvelle** ligne `class`,
+  id différent). Une classe présente en base mais absente du fichier
+  rechargé (supprimée ou renommée côté JSON) n'est **jamais** supprimée
+  physiquement — ligne orpheline conservée, cohérent avec l'historisation
+  déjà pratiquée pour `attribute_value` (jamais de suppression physique).
+  Exposée en lecture sous le nom `class_db_id` par `GET /api/read/class`
+  et `GET /api/read/<meta_class>` (`backend/routes/routes_read.py`) —
+  distinct du champ `"id"` (index global 1-based parmi toutes les
+  classes) déjà exposé par `GET /api/read/class/<int:class_id>`, un
+  concept préexistant et différent.
+  Limite connue : la synchronisation de `class` ne se déclenche QUE lors
+  du passage par `POST /api/init`. `write_class`/`write_metaclass`
+  (`backend/routes/routes_write.py`) écrivent aussi `definition`
+  directement (`UPDATE`) sans jamais upserter `class` — pas un bug,
+  actuellement sans impact réel car aucun appelant frontend n'utilise ces
+  deux routes aujourd'hui (`apiWriteClass` n'a aucun call site dans
+  `frontend/src/`), mais à garder en tête si ces routes sont un jour
+  branchées à l'UI.
