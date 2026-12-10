@@ -653,17 +653,50 @@
     — à vérifier si `tenant-admin` doit aussi y avoir accès, probable
     vu que `ConfigurationPage.tsx` gère déjà des permissions par rôle
     en interne ; à trancher au dispatch si ambigu).
-  - Reste de `Navbar.tsx` (theme, tenant de travail, RO/RW, vue
-    carte/tableau, déconnexion) : portée NON précisée par la demande —
-    à clarifier au dispatch si ça reste dans une Navbar résiduelle (bandeau
-    horizontal réduit aux réglages transverses) ou si ça migre aussi
-    dans la Sidebar/ailleurs. Ne pas supposer un périmètre plus large
-    que « la navigation entre pages » sans confirmation.
+  - Configuration visible pour `global-admin` ET `tenant-admin`
+    (tranché 2026-12-10) — `ConfigurationPage.tsx` gère déjà ses
+    propres permissions fines en interne, cohérent de laisser l'icône
+    accessible aux deux et de laisser la page restreindre ce qui est
+    réellement modifiable.
+  - **Reste de `Navbar.tsx` (tranché 2026-12-10)** : theme, tenant de
+    travail, RO/RW, vue carte/tableau, déconnexion — TOUT migre dans la
+    Sidebar (`Navbar.tsx` ne garde plus ces contrôles). `Navbar.tsx`
+    lui-même n'est PAS supprimé : il sera repensé en Mark 14 comme
+    bandeau de recherche (zone de texte) — **mais cette reconversion
+    recherche est hors périmètre de l'action 11, à traiter en Mark 14**.
+    Pour cette action 11, se limiter à : (a) vider `Navbar.tsx` des
+    contrôles qui migrent, (b) les faire atterrir dans la Sidebar (ex.
+    en bas du rail près de Configuration, ou un panneau dédié — à la
+    discrétion du worker, pas de pattern UI imposé ici), (c) ne pas
+    casser le rendu de `Navbar.tsx` qui doit rester un composant valide
+    (même vide de ces contrôles) pour que Mark 14 puisse le reconvertir
+    ensuite sans repartir de zéro.
 - **Effort** : moyen/élevé — restructuration de la navigation
   principale, touche `Sidebar.tsx`, `Navbar.tsx`, `App.tsx` (state
   `page`), RBAC d'affichage de l'icône Configuration.
 - **Fichiers** : `frontend/src/components/Sidebar.tsx`,
   `frontend/src/components/Navbar.tsx`, `frontend/src/App.tsx`.
-- **Statut** : 🔲 à faire — spec actée (mapping icônes confirmé
-  2026-12-10), prête pour dispatch ; clarifier au dispatch le devenir
-  du reste de Navbar et le rôle exact autorisé pour Configuration.
+- **Statut** : ✅ fait (2026-12-10) — rail d'icônes = Navigation
+  (œil)/Dashboard (fenêtre)/Diagramme (tree)/Overview (thermomètre), +
+  Configuration en bas du rail (gating `global-admin`/`tenant-admin`,
+  `ConfigurationPage.tsx` restreint ensuite finement). Theme, tenant de
+  travail, RO/RW, vue carte/tableau, déconnexion migrés dans un
+  panneau Réglages dédié de la Sidebar. `Navbar.tsx` vidé de ces
+  contrôles mais conservé tel quel (composant valide) pour sa
+  reconversion en bandeau de recherche à Mark 14. 4 itérations de
+  correctifs : chevauchement visuel panneau Réglages/panneau Filtres,
+  puis migration des tests e2e cassés par le changement de navigation
+  (`navbar-affichage.spec.ts` remplacé par `sidebar-reglages.spec.ts`,
+  `test-column-sort-filter.spec.ts` et
+  `navigation_multiclass_regression.spec.ts` mis à jour). Testeur-global
+  vert : 391/392 backend, 13/14 e2e frontend — les 2 échecs restants
+  préexistants et non liés à cette action (upload filename backslash
+  côté backend ; sélecteur checkbox ambigu latent dans
+  `test-column-sort-filter.spec.ts`, voir point hors périmètre
+  ci-dessous).
+- **Hors périmètre resté ouvert** : le test "Filter button opens Modal
+  with CheckableFilterList" de `test-column-sort-filter.spec.ts` a un
+  sélecteur checkbox ambigu préexistant (27 checkboxes sur la page),
+  masqué jusqu'ici par un échec antérieur du même test qui l'empêchait
+  d'être atteint. Pas corrigé ici (hors scope action 11) — à traiter
+  dans une action future si besoin.

@@ -9,10 +9,7 @@ import DashboardPage from './pages/DashboardPage';
 import OverviewPage from './pages/OverviewPage';
 import { getValidAuthToken, setOnForcedLogout, setWorkingTenant as setWorkingTenantInApi, WORKING_TENANT_DEFAULT_SENTINEL } from './api';
 import { getAuthInfo, type AuthInfo } from './auth';
-import type { ViewMode, CardsPerRow } from './types';
-
-type Page = 'configuration' | 'navigation' | 'diagramme' | 'dashboard' | 'overview';
-type Theme = 'dark' | 'midnight' | 'light';
+import type { ViewMode, CardsPerRow, Page, Theme } from './types';
 
 // Filtre layers (plan-mark3.md action 14, point 2) : multi-sélection,
 // orthogonale à selectedModule/selectedClass (mono-sélection) -
@@ -66,9 +63,10 @@ function loadCardsPerRow(): CardsPerRow {
 // Gating RO/RW réel (plan-mark10.md action 1, point B) : un droit d'écriture
 // affiché côté UI qui échouerait systématiquement côté backend
 // (`_check_class_tenant_write_permission`, `backend/auth/rbac.py`) ne doit
-// jamais être suggéré par le toggle RO/RW de la Navbar - calculé ici plutôt
-// que dans Navbar.tsx pour rester au même endroit que authInfo/workingTenant
-// déjà détenus par App.tsx.
+// jamais être suggéré par le toggle RO/RW (migré vers Sidebar.tsx par
+// plan-mark13.md action 11) - calculé ici plutôt que côté composant, pour
+// rester au même endroit que authInfo/workingTenant déjà détenus par
+// App.tsx.
 // - tenant-readonly : jamais d'écriture, quel que soit le tenant de travail.
 // - global-admin : toujours libre (aucune ambiguïté, même sur "Tous"/
 //   "Défaut").
@@ -88,7 +86,6 @@ function computeWriteAllowed(authInfo: AuthInfo, workingTenant: string | null): 
 
 export default function App() {
   const [page, setPage] = useState<Page>('navigation');
-  const [sidebarOpen, setSidebarOpen] = useState(true);
   const [readOnly, setReadOnly] = useState(false);
   const [theme, setTheme] = useState<Theme>('dark');
   // selectedModule/selectedClass (mono) : conservés UNIQUEMENT pour l'UI
@@ -133,8 +130,9 @@ export default function App() {
   const [authenticated, setAuthenticated] = useState<boolean | null>(null);
   const [workingTenant, setWorkingTenant] = useState<string | null>(() => loadWorkingTenant());
   // Vue tableau/carte + cartes par ligne (plan-mark10.md action 1, point D) :
-  // état global, groupe "Affichage" de la Navbar - voir computeWriteAllowed
-  // ci-dessus pour le même traitement appliqué au RO/RW.
+  // état global, panneau Réglages de Sidebar.tsx (migré depuis Navbar.tsx
+  // par plan-mark13.md action 11) - voir computeWriteAllowed ci-dessus pour
+  // le même traitement appliqué au RO/RW.
   const [viewMode, setViewMode] = useState<ViewMode>(() => loadViewMode());
   const [cardsPerRow, setCardsPerRow] = useState<CardsPerRow>(() => loadCardsPerRow());
 
@@ -239,8 +237,9 @@ export default function App() {
 
   // RBAC multi-tenant (plan.md action 11) : si la page Configuration est
   // affichée et que l'utilisateur devient (ou est) tenant-readonly, on la
-  // quitte automatiquement - l'entrée de menu correspondante est elle-même
-  // masquée côté Navbar, donc cette page ne doit jamais rester accessible.
+  // quitte automatiquement - l'icône correspondante est elle-même masquée
+  // côté rail Sidebar (plan-mark13.md action 11), donc cette page ne doit
+  // jamais rester accessible.
   useEffect(() => {
     if (page === 'configuration' && authInfo.isTenantReadonly) {
       setPage('navigation');
@@ -258,61 +257,50 @@ export default function App() {
     );
   }
 
+  const handleAuthChange = (info: AuthInfo | null) => {
+    if (info === null) {
+      setAuthenticated(false);
+      setAuthInfo(getAuthInfo(null));
+    } else {
+      setAuthInfo(info);
+    }
+  };
+
   return (
     <>
-      <Navbar
-        page={page}
-        onPageChange={setPage}
-        readOnly={effectiveReadOnly}
-        onToggleReadOnly={setReadOnly}
-        writeAllowed={writeAllowed}
-        theme={theme}
-        onThemeChange={setTheme}
-        workingTenant={workingTenant}
-        onWorkingTenantChange={setWorkingTenant}
-        viewMode={viewMode}
-        onViewModeChange={setViewMode}
-        cardsPerRow={cardsPerRow}
-        onCardsPerRowChange={setCardsPerRow}
-        onAuthChange={(info) => {
-          if (info === null) {
-            setAuthenticated(false);
-            setAuthInfo(getAuthInfo(null));
-          } else {
-            setAuthInfo(info);
-          }
-        }}
-      />
+      <Navbar />
       <div className="layout">
-        {/* Dashboard (plan-mark3.md action 15, point 2) : ni Sidebar ni
-            bouton toggle, absence complète du DOM (pas juste open=false) -
-            DashboardPage ne consomme ni module/class/layers. Overview
-            (plan-mark5.md action 7) : même traitement, page de lecture
-            seule sans notion de module/class/layers sélectionnée.
-            Recherche (action 21) : page retirée (plan-mark6.md action 9),
-            absorbée par NavigationPage.tsx (garde son Sidebar normal). */}
-        {page !== 'dashboard' && page !== 'overview' && (
-          <button
-            className={`sidebar-toggle ${sidebarOpen ? 'shifted' : ''}`}
-            onClick={() => setSidebarOpen(!sidebarOpen)}
-          >
-            {sidebarOpen ? '◀' : '▶'}
-          </button>
-        )}
-        {page !== 'dashboard' && page !== 'overview' && (
-          <Sidebar
-            open={sidebarOpen}
-            selectedLayers={selectedLayers}
-            onSelectedLayersChange={setSelectedLayers}
-            selectedModules={selectedModules}
-            onSelectedModulesChange={setSelectedModules}
-            selectedClasses={selectedClasses}
-            onSelectedClassesChange={setSelectedClasses}
-            hiddenObjectIds={hiddenObjectIds}
-            onHiddenObjectIdsChange={setHiddenObjectIds}
-            workingTenant={workingTenant}
-          />
-        )}
+        {/* Sidebar toujours montée (plan-mark13.md action 11) : le rail
+            d'icônes est désormais le point d'entrée de navigation entre les
+            5 pages (remplace Navbar pour cette fonction), y compris
+            Dashboard/Overview qui n'avaient auparavant aucune Sidebar - son
+            panneau de tunnel Filtres (classes/modules/objets), lui, reste
+            masqué sur ces deux pages (prop `page`, non pertinent). */}
+        <Sidebar
+          page={page}
+          onPageChange={setPage}
+          authInfo={authInfo}
+          onAuthChange={handleAuthChange}
+          readOnly={effectiveReadOnly}
+          onToggleReadOnly={setReadOnly}
+          writeAllowed={writeAllowed}
+          theme={theme}
+          onThemeChange={setTheme}
+          viewMode={viewMode}
+          onViewModeChange={setViewMode}
+          cardsPerRow={cardsPerRow}
+          onCardsPerRowChange={setCardsPerRow}
+          selectedLayers={selectedLayers}
+          onSelectedLayersChange={setSelectedLayers}
+          selectedModules={selectedModules}
+          onSelectedModulesChange={setSelectedModules}
+          selectedClasses={selectedClasses}
+          onSelectedClassesChange={setSelectedClasses}
+          hiddenObjectIds={hiddenObjectIds}
+          onHiddenObjectIdsChange={setHiddenObjectIds}
+          workingTenant={workingTenant}
+          onWorkingTenantChange={setWorkingTenant}
+        />
         <div className="main-content">
           {page === 'configuration' ? (
             <ConfigurationPage

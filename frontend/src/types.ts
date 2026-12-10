@@ -8,6 +8,13 @@
 export type ViewMode = 'table' | 'card';
 export type CardsPerRow = 2 | 3 | 4 | 6;
 
+// Page courante + thème (plan-mark13.md action 11) : remontés dans ce
+// fichier partagé (auparavant dupliqués en types locaux à App.tsx/
+// Navbar.tsx) - désormais aussi consommés par Sidebar.tsx (rail d'icônes
+// de navigation, remplace Navbar.tsx pour cette fonction).
+export type Page = 'configuration' | 'navigation' | 'diagramme' | 'dashboard' | 'overview';
+export type Theme = 'dark' | 'midnight' | 'light';
+
 export interface AttributeDefinition {
   domain: string;
   name: string;

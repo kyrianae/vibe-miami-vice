@@ -26,11 +26,12 @@
 > agents seulement si forme structurellement nouvelle ET ship en prod —
 > sinon agents seuls.
 
-## Mark 14 — préparé (reporté de Mark 12 action 1)
+## Mark 14 — préparé (reporté de Mark 12 action 1 + Mark 13 action 11)
 
 | # | Action | Statut |
 |---|--------|--------|
 | 1 | Notion de classe dérivée (héritage) | 🔲 à faire — démarche interactive différée, explicitement pas maintenant |
+| 2 | Reconvertir Navbar en bandeau de recherche (zone de texte) | 🔲 à faire — reporté explicitement de Mark 13 action 11 (2026-12-10), une fois ses contrôles migrés vers la Sidebar |
 
 ## Mark 13 — en cours (démarré 2026-12-09, par l'action 9 — décision explicite utilisateur)
 
@@ -46,4 +47,4 @@
 | 8 | Rendre l'état actif visible (barre de contexte partagée) | 🔲 à faire — démarche interactive à ouvrir, lié à l'action 7 |
 | 9 | Socle de composants partagés (IHM) | ✅ fait — 3/3 groupes livrés, socle complet (voir plan-mark13.md) |
 | 10 | Contrat d'erreur unifié | 🔲 à faire — après l'action 9 (toast partagé) |
-| 11 | Basculer la Navbar dans la Sidebar (rail d'icônes par page) | 🔲 à faire — spec actée, prête pour dispatch |
+| 11 | Basculer la Navbar dans la Sidebar (rail d'icônes par page) | ✅ fait — rail Navigation/Dashboard/Diagramme/Overview + Configuration (gating admin) en bas, panneau Réglages (theme/tenant/RO-RW/vue/déconnexion), Navbar.tsx vidé mais conservé pour Mark 14 ; 4 itérations de correctifs ; testeur-global vert |

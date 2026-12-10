@@ -2959,3 +2959,112 @@ filtres Sidebar/layers.
 de filtre). Pas de changement backend, pas de nouvelle classe CSS (icônes
 en style inline, cohérent avec le reste du fichier — ex. `isExpanded ?
 '▲' : '▼'` déjà présent).
+
+## 6.31 Navbar basculée dans la Sidebar : rail = point d'entrée de navigation (`components/Sidebar.tsx`/`components/Navbar.tsx`/`App.tsx`, 2026-12-10, `plan-mark13.md` action 11)
+
+Le rail d'icônes de `Sidebar.tsx` (§6.29) ne porte plus une seule icône
+(limitation assumée à la clôture de l'action 1) : il remplace intégralement
+`Navbar.tsx` comme point d'entrée de navigation entre les 5 pages, et
+absorbe aussi tous les autres groupes de l'ex-Navbar (thème, tenant de
+travail, RO/RW, vue tableau/carte, déconnexion).
+
+**Rail (haut en bas)** :
+1. 4 icônes de page toujours visibles : Navigation (👁), Dashboard (🪟),
+   Diagramme (🌳), Overview (🌡️) — `aria-label` = nom de page (inchangé par
+   rapport aux anciens libellés de bouton Navbar, `gotoPage()` des tests
+   e2e reste compatible).
+2. Icône Filtres (🧭, tunnel §6.29) — **masquée** sur Dashboard/Overview
+   (`showFilterTunnel = page !== 'dashboard' && page !== 'overview'`,
+   seule branche de rendu de `Sidebar.tsx` qui dépend de `page` en dehors
+   de la navigation elle-même — le tunnel lui-même reste invariant par
+   page, cf. §6.29).
+3. Séparateur visuel (`.sidebar-rail-separator`), espaceur flexible
+   (`.sidebar-rail-spacer`), puis en bas du rail : icône Configuration
+   (⚙️, visible si `authInfo.isGlobalAdmin || authInfo.isTenantAdmin`,
+   jamais `tenant-readonly` — `ConfigurationPage.tsx` continue de gérer ses
+   propres permissions fines en interne, inchangé), icône Réglages (🎛️,
+   ouvre `.sidebar-settings-panel`), icône Déconnexion (🚪, action directe
+   sans panneau).
+
+**Panneau Réglages** (`.sidebar-settings-panel`, overlay ancré en bas du
+rail, purement piloté par un state React `settingsOpen` — PAS par
+`:hover`/`:focus-within` CSS comme `.sidebar-panel`, pour ne jamais se
+révéler en même temps que le panneau Filtres) : regroupe Thème
+(`<select>`, `.theme-select`), Tenant de travail (`<select>`,
+`.tenant-select`, options "Tous"/"Défaut"/tenants connus — logique
+`apiGetKnownTenants()` migrée telle quelle depuis `Navbar.tsx`), Écriture
+(RO/RW), Vue (Tableau/Carte, grisée hors Navigation) et Cartes par ligne
+(`<select>`, désactivé hors vue Carte/hors Navigation). RO/RW et Vue
+utilisent désormais `components/SegmentedControl.tsx` (§6.28) au lieu des
+switches ad-hoc `.rw-switch`/`.view-mode-switch` de l'ex-Navbar (CSS
+retiré) — remarque de l'audit UX (`doc/audit-ux-2026-12-09.md` point 9.3,
+citée dans la doc de `SegmentedControl.tsx`) enfin appliquée à ces deux
+cas à l'occasion de cette migration.
+
+**Correctif chevauchement Réglages/Filtres (arbitrage 2026-12-10)** :
+`.sidebar-settings-panel` étant un descendant DOM de `<aside
+className="sidebar">`, le survoler déclenchait AUSSI la règle CSS
+`.sidebar:hover .sidebar-panel { display: flex }` (§6.29), faisant
+réapparaître le panneau Filtres (z-index 60) sous Réglages (z-index 70)
+et rendant les boutons du tunnel (`Suivant`/`Précédent`/`Terminer`)
+invisibles/incliquables dès que la souris restait sur Réglages ouvert.
+Corrigé par une classe `settings-open` posée sur `<aside>` quand
+`settingsOpen` est vrai (`Sidebar.tsx`) et une règle CSS dédiée,
+`.sidebar.settings-open .sidebar-panel { display: none !important; }`
+(`styles.css`), qui force le masquage du panneau Filtres indépendamment
+de `:hover`/`:focus-within`/`.pinned` tant que Réglages est ouvert — les
+deux panneaux ne peuvent plus jamais coexister à l'écran.
+
+**`Sidebar` toujours montée par `App.tsx`** (changement de layout) :
+auparavant exclue sur Dashboard/Overview (`page !== 'dashboard' && page
+!== 'overview'`, §6.23/§6.11), elle est désormais systématiquement rendue
+— c'est la seule façon d'atteindre ces deux pages depuis le rail. Le
+mécanisme de repli complet à largeur 0 (`sidebarOpen` dans `App.tsx`, prop
+`open` de `Sidebar`, bouton flottant `.sidebar-toggle`, classe CSS
+`.sidebar.collapsed`) est **retiré** : le rail (52px fixes,
+`--sidebar-rail-width`) est désormais une infrastructure de navigation
+permanente, non réductible — seuls les panneaux Filtres/Réglages (overlay
+`position: absolute`, ne poussent jamais `.main-content`) peuvent être
+masqués. Coût réel de ce choix : les 52px du rail ne sont plus
+récupérables pour l'espace horizontal des pages tableau/carte/diagramme —
+non challengé explicitement par l'utilisateur, tranché par le worker à
+l'implémentation (à réévaluer si signalé gênant en usage réel).
+
+**`Navbar.tsx` vidée** (pas supprimée) : ne garde que le `<h1>Miami
+Vice</h1>`, plus aucun bouton/groupe — sera repensée en Mark 14 comme
+bandeau de recherche (zone de texte), hors périmètre de cette action.
+`App.tsx` ne lui passe plus aucune prop (`<Navbar />`).
+
+**Types partagés** : `Page`/`Theme` (auparavant des types locaux dupliqués
+dans `App.tsx`/`Navbar.tsx`) déplacés vers `types.ts`, importés par
+`App.tsx`/`Sidebar.tsx`.
+
+**Fichiers** : `frontend/src/components/Sidebar.tsx` (rail étendu, panneau
+Réglages, props `page`/`onPageChange`/`authInfo`/`onAuthChange`/
+`readOnly`/`onToggleReadOnly`/`writeAllowed`/`theme`/`onThemeChange`/
+`viewMode`/`onViewModeChange`/`cardsPerRow`/`onCardsPerRowChange`/
+`onWorkingTenantChange` ajoutées, prop `open` retirée),
+`frontend/src/components/Navbar.tsx` (vidée), `frontend/src/App.tsx`
+(Sidebar toujours montée, `sidebarOpen`/`.sidebar-toggle` retirés,
+`handleAuthChange` factorisé), `frontend/src/types.ts` (`Page`/`Theme`
+ajoutés), `frontend/src/styles.css` (`.sidebar-rail-separator`/
+`.sidebar-rail-spacer`/`.sidebar-settings-panel` ajoutées ;
+`.sidebar.collapsed`/`.sidebar-toggle*`/`.rw-switch*`/`.view-mode-switch*`
+retirées, plus aucune utilisation).
+
+**Test e2e repris (arbitrage 2026-12-10)** :
+`frontend/tests/e2e/navbar-affichage.spec.ts` (menu déroulant "Affichage",
+`.navbar-dropdown-panel`, bouton "Quitter", `.sidebar-rail-icon` supposé
+unique — cassé par cette action) est remplacé par
+`frontend/tests/e2e/sidebar-reglages.spec.ts` : mêmes intentions
+fonctionnelles (accès thème/tenant/RO-RW/vue carte-tableau/déconnexion,
+vue carte sur une classe mono-sélectionnée) portées par la nouvelle
+structure (icône Réglages 🎛️ `aria-label`, `.sidebar-settings-panel`,
+`SegmentedControl` en `role="radiogroup"`/`role="radio"`), plus un test
+de non-régression dédié du correctif chevauchement Réglages/Filtres
+ci-dessus. Le test de débordement viewport de l'ex-fichier (panneau
+`fixed` positionné depuis le rect du bouton sans clamp, plan-mark12.md
+action 7) n'est pas reconduit : `.sidebar-settings-panel` est désormais
+ancré par CSS (`left: var(--sidebar-rail-width)`), plus par un calcul de
+rect — le mécanisme de régression d'origine n'existe plus
+structurellement.

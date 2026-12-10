@@ -1,8 +1,23 @@
 import { useEffect, useRef, useState } from 'react';
-import { apiReadClasses, apiGetDefaultLayers, apiReadObjects, apiCountObjects } from '../api';
-import type { ClassInfo, ObjectCountEntry, ObjectSummary } from '../types';
+import {
+  apiReadClasses, apiGetDefaultLayers, apiReadObjects, apiCountObjects,
+  clearTokens, apiGetKnownTenants, WORKING_TENANT_DEFAULT_SENTINEL,
+} from '../api';
+import type { AuthInfo } from '../auth';
+import type { ClassInfo, ObjectCountEntry, ObjectSummary, Page, Theme, ViewMode, CardsPerRow } from '../types';
 import SegmentedControl from './SegmentedControl';
 import CheckableFilterList, { type CheckableFilterListItem } from './CheckableFilterList';
+
+const THEME_LABELS: Record<Theme, string> = {
+  dark: '🌑 Dark',
+  midnight: '🌙 Midnight',
+  light: '☀️ Light',
+};
+
+// Valeur spéciale de l'option "Tous" dans le <select> HTML (qui ne peut
+// porter que des chaînes) - traduite en `null` vers onWorkingTenantChange
+// (reprise telle quelle de l'ex-Navbar.tsx, plan-mark13.md action 11).
+const WORKING_TENANT_ALL_OPTION = '__all__';
 
 /**
  * Sidebar (plan-mark13.md action 1, refonte complète — démarche
@@ -13,6 +28,29 @@ import CheckableFilterList, { type CheckableFilterListItem } from './CheckableFi
  * (`.sidebar-panel`, absolute, ne pousse jamais `.main-content`) au survol
  * ou au focus clavier d'un descendant (CSS `:hover`/`:focus-within`), ou
  * épinglé via le bouton du rail (`pinned`, state local).
+ *
+ * Rail = point d'entrée de navigation entre pages (plan-mark13.md action
+ * 11, remplace `Navbar.tsx` pour cette fonction) : 4 icônes de page
+ * toujours visibles en haut du rail (Navigation = œil, Dashboard =
+ * fenêtre, Diagramme = arbre, Overview = thermomètre), suivies de l'icône
+ * Filtres (🧭, tunnel ci-dessous, visible seulement sur les pages qui le
+ * consomment — Navigation/Diagramme/Configuration). En bas du rail,
+ * séparée visuellement (`.sidebar-rail-separator`) : l'icône Configuration
+ * (gear), visible uniquement `global-admin`/`tenant-admin` (jamais
+ * `tenant-readonly` — même RBAC que l'ex-bouton Navbar, cf.
+ * `ConfigurationPage.tsx` qui gère déjà ses propres permissions fines en
+ * interne), puis l'icône Réglages (🎛️, panneau thème/tenant de
+ * travail/RO-RW/vue tableau-carte, ex-groupes Navbar) et l'icône
+ * Déconnexion (🚪, action directe sans panneau, fidèle à l'ex-bouton
+ * "Quitter" toujours visible en un clic). `Sidebar` est désormais TOUJOURS
+ * montée par `App.tsx`, quelle que soit la page (y compris Dashboard/
+ * Overview, qui n'avaient auparavant aucune Sidebar) - le mécanisme de
+ * repli complet à largeur 0 (`open`/`.sidebar.collapsed`,
+ * `sidebar-toggle`) a été retiré : le rail est une infrastructure de
+ * navigation permanente, elle ne peut plus être masquée entièrement (seul
+ * le panneau de tunnel/réglages, lui, reste un simple overlay qui ne
+ * pousse jamais `.main-content` - le coût réel de ce choix est la largeur
+ * fixe du rail, 52px, désormais non réductible).
  *
  * Tunnel séquentiel 3 niveaux, un seul niveau "ouvert" (grand, scrollable,
  * recherche `CheckableFilterList` en mode `inline`) à la fois - les niveaux
@@ -54,14 +92,30 @@ import CheckableFilterList, { type CheckableFilterListItem } from './CheckableFi
  *   effet quand `selectedModules`/`selectedClasses` du tunnel ne contient
  *   qu'un seul élément (voir App.tsx) - Sidebar ne les reçoit plus et ne
  *   les pilote plus directement.
- * - `page` retiré des props : plus aucune branche de rendu ne dépend de la
- *   page affichée (l'œil Objets est désormais universel, même précédent
- *   que l'ancien `hiddenClasses` déjà partagé sans effet visible hors
- *   Diagramme) - portée unique §3 du dispatch.
+ * - `page` avait été retiré des props par l'action 1 (aucune branche du
+ *   TUNNEL ne dépendait de la page affichée, l'œil Objets étant universel)
+ *   - réintroduit par l'action 11 (plan-mark13.md), mais UNIQUEMENT pour
+ *   piloter la navigation entre pages (icônes actives, grisage Vue/Cartes
+ *   par ligne hors Navigation dans le panneau Réglages) et l'affichage
+ *   conditionnel de l'icône Filtres (tunnel non pertinent sur Dashboard/
+ *   Overview) - le tunnel lui-même ne branche toujours sur aucune valeur
+ *   de `page`, invariant inchangé.
  */
 
 export interface SidebarProps {
-  open: boolean;
+  page: Page;
+  onPageChange: (page: Page) => void;
+  authInfo: AuthInfo;
+  onAuthChange: (info: AuthInfo | null) => void;
+  readOnly: boolean;
+  onToggleReadOnly: (v: boolean) => void;
+  writeAllowed: boolean;
+  theme: Theme;
+  onThemeChange: (t: Theme) => void;
+  viewMode: ViewMode;
+  onViewModeChange: (v: ViewMode) => void;
+  cardsPerRow: CardsPerRow;
+  onCardsPerRowChange: (n: CardsPerRow) => void;
   selectedLayers: Set<string>;
   onSelectedLayersChange: (layers: Set<string>) => void;
   selectedModules: Set<string>;
@@ -71,6 +125,7 @@ export interface SidebarProps {
   hiddenObjectIds: Set<number>;
   onHiddenObjectIdsChange: (ids: Set<number>) => void;
   workingTenant: string | null;
+  onWorkingTenantChange: (tenant: string | null) => void;
 }
 
 type TunnelAxis = 'layer' | 'module';
@@ -79,7 +134,19 @@ type TunnelLevel = 1 | 2 | 3;
 const classKey = (c: { module: string; class: string }) => `${c.module}::${c.class}`;
 
 export default function Sidebar({
-  open,
+  page,
+  onPageChange,
+  authInfo,
+  onAuthChange,
+  readOnly,
+  onToggleReadOnly,
+  writeAllowed,
+  theme,
+  onThemeChange,
+  viewMode,
+  onViewModeChange,
+  cardsPerRow,
+  onCardsPerRowChange,
   selectedLayers,
   onSelectedLayersChange,
   selectedModules,
@@ -89,9 +156,52 @@ export default function Sidebar({
   hiddenObjectIds,
   onHiddenObjectIdsChange,
   workingTenant,
+  onWorkingTenantChange,
 }: SidebarProps) {
   const [classes, setClasses] = useState<ClassInfo[]>([]);
   const [defaultLayers, setDefaultLayers] = useState<string[]>([]);
+  // Registre des tenants connus (plan-mark5.md action 12, migré depuis
+  // Navbar.tsx par plan-mark13.md action 11) : uniquement nécessaire pour
+  // un global-admin.
+  const [knownTenants, setKnownTenants] = useState<string[]>([]);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const settingsToggleRef = useRef<HTMLButtonElement>(null);
+  const settingsPanelRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!authInfo.isGlobalAdmin) return;
+    apiGetKnownTenants().then((res) => setKnownTenants(res.value)).catch(() => {});
+  }, [authInfo.isGlobalAdmin]);
+
+  useEffect(() => {
+    if (!settingsOpen) return;
+    const handleClickOutside = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (settingsToggleRef.current?.contains(target)) return;
+      if (settingsPanelRef.current?.contains(target)) return;
+      setSettingsOpen(false);
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setSettingsOpen(false);
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [settingsOpen]);
+
+  const selectableTenants = authInfo.isGlobalAdmin ? knownTenants : authInfo.tenants;
+  const showFilterTunnel = page !== 'dashboard' && page !== 'overview';
+  const showConfigurationIcon = authInfo.isGlobalAdmin || authInfo.isTenantAdmin;
+
+  const handleLogout = () => {
+    // Nettoyage complet (access_token ET refresh_token), identique à
+    // forceLogout() (api.ts) - reprise telle quelle de l'ex-Navbar.tsx.
+    clearTokens();
+    onAuthChange(null);
+  };
   // Comptages (apiCountObjects, léger) : alimentent les libellés niveaux 1/2
   // (ex. "Module (12)"), chargés au montage sans dépendre du tunnel.
   // Correctif post revue croisée (2026-12-10) : la liste complète des objets
@@ -308,21 +418,165 @@ export default function Sidebar({
     }
   };
 
+  const pageIcons: { value: Page; icon: string; label: string }[] = [
+    { value: 'navigation', icon: '👁', label: 'Navigation' },
+    { value: 'dashboard', icon: '🪟', label: 'Dashboard' },
+    { value: 'diagramme', icon: '🌳', label: 'Diagramme' },
+    { value: 'overview', icon: '🌡️', label: 'Overview' },
+  ];
+
   return (
-    <aside className={`sidebar ${open ? '' : 'collapsed'} ${pinned ? 'pinned' : ''}`}>
+    <aside className={`sidebar ${pinned ? 'pinned' : ''} ${settingsOpen ? 'settings-open' : ''}`}>
       <div className="sidebar-rail">
+        {pageIcons.map((p) => (
+          <button
+            key={p.value}
+            type="button"
+            className={`sidebar-rail-icon${page === p.value ? ' sidebar-rail-icon-active' : ''}`}
+            aria-pressed={page === p.value}
+            aria-label={p.label}
+            title={p.label}
+            onClick={() => onPageChange(p.value)}
+          >
+            {p.icon}
+          </button>
+        ))}
+
+        {showFilterTunnel && (
+          <>
+            <div className="sidebar-rail-separator" />
+            <button
+              type="button"
+              className={`sidebar-rail-icon${pinned ? ' sidebar-rail-icon-active' : ''}`}
+              aria-pressed={pinned}
+              aria-label={pinned ? 'Panneau de filtres épinglé (cliquer pour détacher)' : 'Afficher le panneau de filtres'}
+              title="Filtres (Layer/Module → Classes → Objets)"
+              onClick={() => setPinned((p) => !p)}
+            >
+              🧭
+            </button>
+          </>
+        )}
+
+        <div className="sidebar-rail-spacer" />
+
+        {showConfigurationIcon && (
+          <>
+            <div className="sidebar-rail-separator" />
+            <button
+              type="button"
+              className={`sidebar-rail-icon${page === 'configuration' ? ' sidebar-rail-icon-active' : ''}`}
+              aria-pressed={page === 'configuration'}
+              aria-label="Configuration"
+              title="Configuration"
+              onClick={() => onPageChange('configuration')}
+            >
+              ⚙️
+            </button>
+          </>
+        )}
+
+        <button
+          ref={settingsToggleRef}
+          type="button"
+          className={`sidebar-rail-icon${settingsOpen ? ' sidebar-rail-icon-active' : ''}`}
+          aria-pressed={settingsOpen}
+          aria-haspopup="true"
+          aria-expanded={settingsOpen}
+          aria-label="Réglages (thème, tenant de travail, lecture/écriture, affichage)"
+          title="Réglages"
+          onClick={() => setSettingsOpen((o) => !o)}
+        >
+          🎛️
+        </button>
         <button
           type="button"
-          className={`sidebar-rail-icon${pinned ? ' sidebar-rail-icon-active' : ''}`}
-          aria-pressed={pinned}
-          aria-label={pinned ? 'Panneau de filtres épinglé (cliquer pour détacher)' : 'Afficher le panneau de filtres'}
-          title="Filtres (Layer/Module → Classes → Objets)"
-          onClick={() => setPinned((p) => !p)}
+          className="sidebar-rail-icon"
+          aria-label="Déconnexion"
+          title="Déconnexion"
+          onClick={handleLogout}
         >
-          🧭
+          🚪
         </button>
       </div>
 
+      {settingsOpen && (
+        <div ref={settingsPanelRef} className="sidebar-settings-panel">
+          <div className="navbar-dropdown-row">
+            <span className="navbar-dropdown-label">Thème</span>
+            <select
+              className="theme-select"
+              value={theme}
+              onChange={(e) => onThemeChange(e.target.value as Theme)}
+            >
+              {(Object.keys(THEME_LABELS) as Theme[]).map((t) => (
+                <option key={t} value={t}>{THEME_LABELS[t]}</option>
+              ))}
+            </select>
+          </div>
+
+          <div className="navbar-dropdown-row">
+            <span className="navbar-dropdown-label">Tenant de travail</span>
+            <select
+              className="tenant-select"
+              value={workingTenant ?? WORKING_TENANT_ALL_OPTION}
+              onChange={(e) => onWorkingTenantChange(e.target.value === WORKING_TENANT_ALL_OPTION ? null : e.target.value)}
+              title="Tenant de travail"
+            >
+              <option value={WORKING_TENANT_ALL_OPTION}>Tous</option>
+              <option value={WORKING_TENANT_DEFAULT_SENTINEL}>Défaut (sans tenant)</option>
+              {selectableTenants.map((t) => <option key={t} value={t}>{t}</option>)}
+            </select>
+          </div>
+
+          <div className="navbar-dropdown-row">
+            <span className="navbar-dropdown-label">Écriture</span>
+            <SegmentedControl
+              options={[
+                { value: 'ro', label: 'RO', disabled: !writeAllowed },
+                { value: 'rw', label: 'RW', disabled: !writeAllowed },
+              ]}
+              value={readOnly ? 'ro' : 'rw'}
+              onChange={(v) => onToggleReadOnly(v === 'ro')}
+              ariaLabel="Lecture seule / Lecture-écriture"
+            />
+          </div>
+
+          <div
+            className={`navbar-dropdown-row ${page === 'navigation' ? '' : 'navbar-dropdown-row-disabled'}`}
+            title={page === 'navigation' ? undefined : 'Vue : disponible uniquement sur la page Navigation'}
+          >
+            <span className="navbar-dropdown-label">Vue</span>
+            <SegmentedControl
+              options={[
+                { value: 'table', label: 'Tableau', disabled: page !== 'navigation' },
+                { value: 'card', label: 'Carte', disabled: page !== 'navigation' },
+              ]}
+              value={viewMode}
+              onChange={(v) => onViewModeChange(v as ViewMode)}
+              ariaLabel="Vue tableau ou carte"
+            />
+          </div>
+
+          <div
+            className={`navbar-dropdown-row ${page === 'navigation' ? '' : 'navbar-dropdown-row-disabled'}`}
+            title={page === 'navigation' ? undefined : 'Cartes par ligne : disponible uniquement sur la page Navigation'}
+          >
+            <span className="navbar-dropdown-label">Cartes par ligne</span>
+            <select
+              className="cards-per-row-select"
+              value={cardsPerRow}
+              disabled={viewMode === 'table' || page !== 'navigation'}
+              onChange={(e) => onCardsPerRowChange(Number(e.target.value) as CardsPerRow)}
+              title="Cartes par ligne"
+            >
+              {[2, 3, 4, 6].map((n) => <option key={n} value={n}>{n}/ligne</option>)}
+            </select>
+          </div>
+        </div>
+      )}
+
+      {showFilterTunnel && (
       <div className="sidebar-panel">
         <div className="sidebar-panel-header">
           <h3>Filtres</h3>
@@ -488,6 +742,7 @@ export default function Sidebar({
           )}
         </div>
       </div>
+      )}
     </aside>
   );
 }

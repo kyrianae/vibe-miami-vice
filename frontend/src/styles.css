@@ -209,53 +209,10 @@ body {
   font-size: 0.85em;
 }
 
-.rw-switch {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  cursor: pointer;
-  user-select: none;
-}
-
-.rw-label {
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.5px;
-  color: var(--color-text-muted);
-  transition: color 0.2s;
-}
-
-.rw-label.rw-active {
-  color: var(--color-accent);
-}
-
-.rw-toggle {
-  width: 36px;
-  height: 20px;
-  border-radius: 10px;
-  background: rgba(255,255,255,0.15);
-  position: relative;
-  transition: background 0.25s;
-}
-
-.rw-toggle.rw-toggle-on {
-  background: var(--color-accent);
-}
-
-.rw-thumb {
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  background: white;
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  transition: left 0.25s;
-}
-
-.rw-toggle.rw-toggle-on .rw-thumb {
-  left: 18px;
-}
+/* RO/RW remplacé par un `SegmentedControl` (plan-mark13.md action 11,
+   migration du groupe RO/RW ex-Navbar vers le panneau Réglages de
+   Sidebar.tsx) : `.rw-switch`/`.rw-toggle`/`.rw-thumb`/`.rw-label`
+   ad-hoc retirés, plus aucune utilisation. */
 
 .theme-select {
   background: rgba(255,255,255,0.1);
@@ -380,40 +337,12 @@ body {
   pointer-events: none;
 }
 
-/* Toggle RO/RW réellement non-cliquable (pas juste grisé) quand le contexte
-   ne donne aucun droit d'écriture réel (plan-mark10.md action 1, point B). */
-.rw-switch.disabled {
-  opacity: 0.4;
-  pointer-events: none;
-  cursor: not-allowed;
-}
+/* Vue tableau/carte : `SegmentedControl` désormais (plan-mark13.md action
+   11) - `.view-mode-switch`/`.view-mode-option` ad-hoc retirés, idem
+   `.rw-switch.disabled` (RO/RW non-cliquable géré nativement par
+   `SegmentedControl` via `disabled` sur chaque option).
 
-/* Vue tableau/carte (point D), même esprit visuel que .rw-switch/.rw-label
-   ci-dessus mais 2 options textuelles plutôt qu'un simple booléen. */
-.view-mode-switch {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  cursor: pointer;
-  user-select: none;
-}
-
-.view-mode-option {
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.3px;
-  color: var(--color-text-muted);
-  padding: 4px 8px;
-  border-radius: 4px;
-  transition: all 0.2s;
-}
-
-.view-mode-option.view-mode-active {
-  background: var(--color-accent);
-  color: white;
-}
-
-/* Cartes par ligne (point D) - même style que .tenant-select/.theme-select,
+   Cartes par ligne (point D) - même style que .tenant-select/.theme-select,
    grisé nativement via :disabled quand la vue tableau est active. */
 .cards-per-row-select {
   background: rgba(255, 255, 255, 0.1);
@@ -456,33 +385,11 @@ body {
   transition: width 0.15s;
 }
 
-.sidebar.collapsed {
-  width: 0;
-  border-right: none;
-  overflow: hidden;
-}
-
-.sidebar-toggle {
-  position: fixed;
-  top: calc(var(--navbar-height) + 8px);
-  left: 8px;
-  z-index: 50;
-  background: var(--color-surface);
-  border: 1px solid var(--color-border);
-  color: var(--color-text);
-  width: 28px;
-  height: 28px;
-  border-radius: 4px;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 14px;
-}
-
-.sidebar-toggle.shifted {
-  left: calc(var(--sidebar-rail-width) + 8px);
-}
+/* Repli complet du rail à largeur 0 (`.sidebar.collapsed`) et bouton
+   flottant `.sidebar-toggle` retirés par plan-mark13.md action 11 : le
+   rail est désormais le point d'entrée de navigation entre pages (Sidebar
+   toujours montée par App.tsx, y compris Dashboard/Overview), il ne peut
+   plus être masqué entièrement. */
 
 .sidebar h3 {
   padding: 0 0 8px;
@@ -527,6 +434,45 @@ body {
   color: var(--color-accent);
 }
 
+/* Rail = navigation entre pages (plan-mark13.md action 11, remplace
+   Navbar.tsx pour cette fonction) : séparateur léger entre groupes
+   d'icônes (pages / Filtres / Configuration-Réglages-Déconnexion),
+   espaceur flexible pour pousser le groupe bas (Configuration/Réglages/
+   Déconnexion) en bas du rail, séparé visuellement des 4 icônes de page. */
+.sidebar-rail-separator {
+  width: 28px;
+  height: 1px;
+  background: var(--color-border);
+  flex-shrink: 0;
+}
+
+.sidebar-rail-spacer {
+  flex: 1;
+}
+
+/* Panneau Réglages (ex-groupes Navbar : thème, tenant de travail, RO/RW,
+   vue tableau/carte, cartes par ligne) - overlay purement piloté par
+   state React (settingsOpen), pas de révélation CSS :hover/:focus-within
+   (contrairement à .sidebar-panel ci-dessous) pour ne jamais entrer en
+   conflit avec le panneau de tunnel Filtres, les deux pouvant exister sur
+   la même page. Ancré en bas du rail (bottom: 0), même largeur/ombre que
+   .sidebar-panel. */
+.sidebar-settings-panel {
+  position: absolute;
+  bottom: 0;
+  left: var(--sidebar-rail-width);
+  width: min(28vw, 360px);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 0 8px 8px 0;
+  box-shadow: 4px 0 20px rgba(0, 0, 0, 0.35);
+  z-index: 70;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+}
+
 /* Panneau déplié (tunnel) : overlay absolute, ne pousse jamais
    `.main-content` (layout §4 du dispatch) - révélé au survol ou au focus
    clavier d'un descendant (accessibilité), ou épinglé via le rail. */
@@ -550,6 +496,19 @@ body {
 .sidebar:focus-within .sidebar-panel,
 .sidebar.pinned .sidebar-panel {
   display: flex;
+}
+
+/* Correctif chevauchement panneau Réglages / panneau Filtres (arbitrage
+   post action 11, 2026-12-10) : `.sidebar-settings-panel` est un
+   descendant de `.sidebar`, donc le survoler déclenche aussi
+   `.sidebar:hover .sidebar-panel` ci-dessus, faisant réapparaître le
+   tunnel Filtres (z-index 60) sous Réglages (z-index 70). `settings-open`
+   est posé par React (state `settingsOpen`, pas par :hover) : tant que
+   Réglages est ouvert, le panneau Filtres reste forcé masqué, quel que
+   soit le survol/focus/pin - les deux panneaux ne peuvent plus jamais
+   coexister à l'écran. */
+.sidebar.settings-open .sidebar-panel {
+  display: none !important;
 }
 
 .sidebar-panel-header {
