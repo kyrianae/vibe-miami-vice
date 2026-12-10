@@ -550,6 +550,15 @@ function CascadeJointSelect({
 interface NavigationPageProps {
   selectedModule: string | null;
   selectedClass: string | null;
+  // selectedModules/selectedClasses (vrais Set du tunnel Sidebar, correctif
+  // post-plan-mark13.md action 1 itération 2) : seule source fiable de
+  // narrowing réel pour filtered/grouped ci-dessous - selectedModule/
+  // selectedClass (mono, dérivés par App.tsx) redeviennent tous les deux
+  // null dès que 0 OU 2+ sont cochés, cas indistinguables sans ces Sets.
+  // selectedClasses : clés composites "<module>::<class>" (même format que
+  // DiagramPage.tsx), jamais la classe nue.
+  selectedModules: Set<string>;
+  selectedClasses: Set<string>;
   readOnly: boolean;
   authInfo: AuthInfo;
   // Filtre layers (plan-mark3.md action 14, point 6) : multi-sélection,
@@ -617,9 +626,12 @@ function getObjectEffectiveLayers(
 
 // Vue tableau/carte (plan-mark5.md action 1/2, fusionnée dans Navigation par
 // plan-mark6.md action 8, section 8 - consolidation de deux pages en une
-// seule) : réservée à la classe actuellement sélectionnée (`selectedClass`)
-// — Navigation reste mono-classe pour ce mode, pas de sélection
-// multi-classe simultanée (tranché explicitement). `viewMode`/`cardsPerRow`
+// seule). Correctif régression post plan-mark13.md action 1 (tunnel
+// multi-sélection Sidebar) : la vue carte était réservée à la classe
+// mono-sélectionnée (`selectedClass`), devenue rare avec le nouveau tunnel
+// multi-classe — généralisée pour itérer sur `grouped` (même source que la
+// vue tableau juste au-dessus), une grille card-view-grid par groupe
+// (module, class) effectivement sélectionné. `viewMode`/`cardsPerRow`
 // remontés en état global d'App.tsx (plan-mark10.md action 1, point D),
 // voir import de `../types` ci-dessus - NavigationPage ne possède plus ni
 // l'état ni la persistance localStorage de ces deux réglages.
@@ -657,7 +669,7 @@ interface JointEdit {
   selected: number[];
 }
 
-export default function NavigationPage({ selectedModule, selectedClass, readOnly, authInfo, selectedLayers, selectedObjectId, onSelectObject, viewMode, cardsPerRow, workingTenant }: NavigationPageProps) {
+export default function NavigationPage({ selectedModule, selectedClass, selectedModules, selectedClasses, readOnly, authInfo, selectedLayers, selectedObjectId, onSelectObject, viewMode, cardsPerRow, workingTenant }: NavigationPageProps) {
   const [objects, setObjects] = useState<ObjectSummary[]>([]);
   const [detailCache, setDetailCache] = useState<Record<number, ObjectDetail>>({});
   const [loadingIds, setLoadingIds] = useState<Set<number>>(new Set());
@@ -690,9 +702,6 @@ export default function NavigationPage({ selectedModule, selectedClass, readOnly
       }, 400);
     }, 5000);
   }, []);
-
-  // Filtres par classe (toggle buttons)
-  const [visibleClasses, setVisibleClasses] = useState<Set<string>>(new Set());
 
   // Form state (create + edit modal)
   const [newModule, setNewModule] = useState('');
@@ -780,21 +789,14 @@ export default function NavigationPage({ selectedModule, selectedClass, readOnly
     apiGetKnownTenants().then((res) => setKnownTenants(res.value)).catch(() => {});
   }, [authInfo.isGlobalAdmin]);
 
-  // Quand la sélection sidebar change
+  // Quand la sélection sidebar change (dépend des vrais Set, pas seulement
+  // du mono dérivé : un 1->2 classes doit redéclencher le reset de l'UI
+  // d'édition même si selectedModule/selectedClass restent tous deux null).
   useEffect(() => {
     if (selectedModule) {
-      const classesOfModule = classes
-        .filter((c) => c.module === selectedModule)
-        .map((c) => c.class);
-      if (selectedClass) {
-        setVisibleClasses(new Set([selectedClass]));
-      } else {
-        setVisibleClasses(new Set(classesOfModule));
-      }
       setNewModule(selectedModule);
       setNewClass(selectedClass || '');
     } else {
-      setVisibleClasses(new Set());
       setNewModule('');
       setNewClass('');
     }
@@ -806,18 +808,18 @@ export default function NavigationPage({ selectedModule, selectedClass, readOnly
     setJointEdit(null);
     setGroupFilters({});
     setSearchText('');
-  }, [selectedModule, selectedClass, classes]);
+  }, [selectedModules, selectedClasses, selectedModule, selectedClass, classes]);
 
-  const availableClasses = selectedModule
-    ? classes.filter((c) => c.module === selectedModule)
-    : [];
-
+  // Scoping réel (correctif post-plan-mark13.md action 1 itération 2) :
+  // selectedModules/selectedClasses (vrais Set du tunnel Sidebar) priment
+  // sur selectedModule/selectedClass (mono, qui serait indistinguable entre
+  // "0 sélection" et "2+ sélections") - même pattern que DiagramPage.tsx
+  // (selectedClasses en clés composites "<module>::<class>").
   const filtered = useMemo(
     () =>
       objects.filter((o) => {
-        if (selectedModule && o.module !== selectedModule) return false;
-        if (selectedModule && visibleClasses.size > 0 && !visibleClasses.has(o.class)) return false;
-        if (!selectedModule && selectedClass && o.class !== selectedClass) return false;
+        if (selectedModules.size > 0 && !selectedModules.has(o.module)) return false;
+        if (selectedClasses.size > 0 && !selectedClasses.has(`${o.module}::${o.class}`)) return false;
         const def = classes.find((c) => c.module === o.module && c.class === o.class);
         // Layer effectif par objet (action 18) : remplace classDef.layers
         // statique seul par le calcul union, repli automatique si le détail
@@ -826,18 +828,29 @@ export default function NavigationPage({ selectedModule, selectedClass, readOnly
         if (!isClassVisibleForLayers({ layers: effectiveLayers }, selectedLayers)) return false;
         return true;
       }),
-    [objects, selectedModule, selectedClass, visibleClasses, classes, selectedLayers, detailCache],
+    [objects, selectedModules, selectedClasses, classes, selectedLayers, detailCache],
   );
 
   const grouped: Record<string, { module: string; class: string; objects: ObjectSummary[] }> = {};
-  // Ajouter les groupes vides pour les classes visibles (pour pouvoir créer des objets)
-  if (selectedModule) {
-    const classesToShow = selectedClass ? [selectedClass] : [...visibleClasses];
-    for (const cls of classesToShow) {
-      const def = classes.find((c) => c.module === selectedModule && c.class === cls);
-      if (def) {
-        const key = `${selectedModule}::${cls}`;
-        grouped[key] = { module: selectedModule, class: cls, objects: [] };
+  // Ajouter les groupes vides pour les classes visibles (pour pouvoir créer
+  // des objets, même sans encore aucun objet en base) : selectedClasses
+  // prime (classes précisément cochées), sinon selectedModules (toutes les
+  // classes des modules cochés). Si les deux sont vides (0 sélection,
+  // tunnel au repos) : pas de groupe vide ajouté ici, `grouped` reste
+  // peuplé uniquement par la boucle sur `filtered` ci-dessous (qui, dans ce
+  // cas, n'est elle-même pas scopée - voir filtered - donc égal au
+  // comportement vue tableau déjà correct en itération 1 : tout visible).
+  if (selectedClasses.size > 0) {
+    for (const key of selectedClasses) {
+      const [mod, cls] = key.split('::');
+      const def = classes.find((c) => c.module === mod && c.class === cls);
+      if (def) grouped[key] = { module: mod, class: cls, objects: [] };
+    }
+  } else if (selectedModules.size > 0) {
+    for (const mod of selectedModules) {
+      for (const def of classes.filter((c) => c.module === mod)) {
+        const key = `${mod}::${def.class}`;
+        grouped[key] = { module: mod, class: def.class, objects: [] };
       }
     }
   }
@@ -873,14 +886,6 @@ export default function NavigationPage({ selectedModule, selectedClass, readOnly
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filtered.map((o) => o.id).join(',')]);
-
-  const toggleClassFilter = (cls: string) => {
-    setVisibleClasses((prev) => {
-      const next = new Set(prev);
-      next.has(cls) ? next.delete(cls) : next.add(cls);
-      return next;
-    });
-  };
 
   const toggleGroup = async (groupKey: string) => {
     const next = new Set(expandedGroups);
@@ -1692,6 +1697,115 @@ export default function NavigationPage({ selectedModule, selectedClass, readOnly
     );
   };
 
+  // Vue carte pour UN groupe (module, class) - factorisé pour être appelé
+  // une fois par classe sélectionnée (correctif régression multi-classe,
+  // cf. commentaire plus bas sur la vue carte). Reprend telle quelle la
+  // logique de l'ex-bloc mono-classe : recherche, troncature MAX_OBJECTS,
+  // card_visible_domains, double-clic édition. Collapse par groupe
+  // (correctif itération 2) : partage `expandedGroups`/`toggleGroup` avec
+  // la vue tableau - même format de clé ("<module>::<class>"), repliée par
+  // défaut (voir reset de expandedGroups dans l'effet de sélection
+  // sidebar ci-dessus) - évite de déplier des dizaines de grilles entières
+  // sur une sélection ambiguë (2+ classes/modules).
+  const renderCardGroup = (groupKey: string, group: { module: string; class: string; objects: ObjectSummary[] }) => {
+    const classDef = getClassDef(group.module, group.class);
+    if (!classDef) return null;
+    const isExpanded = expandedGroups.has(groupKey);
+    const cardSearchNeedle = searchText.trim().toLowerCase();
+    const classObjects = cardSearchNeedle
+      ? group.objects.filter((o) => rowMatchesFilter(o, classDef.attributes.map((a) => a.name), classDef.attributes, cardSearchNeedle))
+      : group.objects;
+    const allCardObjects = classObjects
+      .map((o) => detailCache[o.id])
+      .filter((d): d is ObjectDetail => d != null);
+    const truncated = allCardObjects.length > MAX_OBJECTS;
+    const cardObjects = truncated ? allCardObjects.slice(0, MAX_OBJECTS) : allCardObjects;
+
+    return (
+      <div key={groupKey} style={{ marginBottom: 20 }}>
+        <div className="card" style={{ marginBottom: 8, cursor: 'pointer' }} onClick={() => toggleGroup(groupKey)}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <h2 style={{ margin: 0 }}>
+              {!selectedModule && <span className="badge badge-module" style={{ marginRight: 8 }}>{group.module}</span>}
+              <span className="badge badge-class">{group.class}</span>
+              <span style={{ fontSize: 13, color: 'var(--color-text-muted)', fontWeight: 400, marginLeft: 12 }}>({group.objects.length})</span>
+            </h2>
+            <span style={{ fontSize: 14, color: 'var(--color-text-muted)' }}>{isExpanded ? '▲' : '▼'}</span>
+          </div>
+        </div>
+        {isExpanded && (
+          cardObjects.length === 0 ? (
+            classObjects.length === 0 ? (
+              <div className="card">
+                <p style={{ textAlign: 'center', color: 'var(--color-text-muted)', margin: 0 }}>Aucun objet trouvé</p>
+              </div>
+            ) : (
+              <div className="card">
+                <p style={{ textAlign: 'center', color: 'var(--color-text-muted)', margin: 0 }}>
+                  {classObjects.some((o) => loadingIds.has(o.id)) ? 'Chargement des objets…' : 'Objet(s) indisponible(s) — échec du chargement.'}
+                </p>
+              </div>
+            )
+          ) : (
+            <div className={`card-view-grid card-view-grid-${cardsPerRow}`}>
+              {truncated && (
+                <div className="card" style={{ gridColumn: '1 / -1' }}>
+                  <p style={{ textAlign: 'center', margin: 0 }}>
+                    Affichage limité à {MAX_OBJECTS} objets sur {allCardObjects.length} — passez en vue tableau pour tout voir.
+                  </p>
+                </div>
+              )}
+              {cardObjects.map((o) => {
+                const rowValues = objectDetailToValues(o);
+                return (
+                  <div className="card-view-card" key={o.id} onDoubleClick={() => { if (!readOnly) handleEditObject(o); }}>
+                    <h4>
+                      <span className="badge badge-class">{o.class}</span>
+                      <span style={{ marginLeft: 6, fontSize: 11, color: 'var(--color-text-muted)' }}>#{o.id}</span>
+                    </h4>
+                    {o.attributes.map((a) => {
+                      const attrDef = classDef.attributes.find((x) => x.name === a.name);
+                      if (attrDef && !isFieldVisible(attrDef, rowValues)) return null;
+                      // Domaines visibles dans les cartes (plan-mark5.md action 2) :
+                      // filtre d'affichage propre à cette vue carte, jamais la vue
+                      // tableau ci-dessus ni le formulaire modal.
+                      if (classDef.card_visible_domains && classDef.card_visible_domains.length > 0
+                        && attrDef && !classDef.card_visible_domains.map((d) => d.trim()).includes(attrDef.domain.trim())) {
+                        return null;
+                      }
+                      if (attrDef?.type === 'boolean') {
+                        return (
+                          <div className="card-view-card-attr" key={a.name}>
+                            <span className="attr-name">{a.name}</span>
+                            <input type="checkbox" checked={a.values[0] === 'true'} disabled />
+                          </div>
+                        );
+                      }
+                      const placeholder = attrDef?.type === 'image' && a.values.length > 1
+                        ? `(${a.values.length} images — voir fiche objet)`
+                        : formatCardPlaceholder(attrDef?.type);
+                      const displayValue = placeholder !== null
+                        ? (a.values.length > 0 ? placeholder : '')
+                        : attrDef?.type === 'datasource'
+                          ? a.values.map((v) => formatValue({ joint_id: Number(v) })).join(', ')
+                          : a.values.map((v) => formatValue(v)).join(', ');
+                      return (
+                        <div className="card-view-card-attr" key={a.name}>
+                          <span className="attr-name">{a.name}</span>
+                          <span className="attr-value">{displayValue || '—'}</span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                );
+              })}
+            </div>
+          )
+        )}
+      </div>
+    );
+  };
+
   const moduleOptions = [...new Set(classes.map((c) => c.module))];
   const classOptions = classes.filter((c) => c.module === newModule);
 
@@ -1717,20 +1831,14 @@ export default function NavigationPage({ selectedModule, selectedClass, readOnly
           </h2>
         </div>
 
-        {selectedModule && availableClasses.length > 0 && (
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 16 }}>
-            {availableClasses.map((c) => (
-              <button
-                key={c.class}
-                className={`btn ${visibleClasses.has(c.class) ? 'btn-primary' : 'btn-secondary'}`}
-                style={{ fontSize: 12, padding: '4px 14px' }}
-                onClick={() => toggleClassFilter(c.class)}
-              >
-                {c.class}
-              </button>
-            ))}
-          </div>
-        )}
+        {/* Toggle buttons internes par classe (visibleClasses) retirés
+            (correctif post-plan-mark13.md action 1 itération 2) : le tunnel
+            Sidebar (niveau 2 "Classes", selectedClasses) est maintenant la
+            seule source de scoping réelle, câblée directement sur
+            filtered/grouped ci-dessus - garder ce second mécanisme interne
+            en parallèle aurait recréé la même ambiguïté (deux sources de
+            vérité pour "quelles classes sont affichées", dont une seule
+            était effective). */}
 
         {/* Recherche (plan-mark6.md action 9) : dernière étape d'affinage du
             panneau de filtre (Layer -> Classe -> Recherche), après la
@@ -2296,10 +2404,8 @@ export default function NavigationPage({ selectedModule, selectedClass, readOnly
         </div>
       )}
 
-      {/* Tableaux groupés par classe (vue tableau, défaut - ou vue carte non
-          disponible car pas de classe mono-sélectionnée, cf. toolbar
-          ci-dessus) */}
-      {(viewMode === 'table' || !selectedClass) && Object.entries(grouped).map(([groupKey, group]) => {
+      {/* Tableaux groupés par classe (vue tableau) */}
+      {viewMode === 'table' && Object.entries(grouped).map(([groupKey, group]) => {
         const classDef = getClassDef(group.module, group.class);
         const attrDefs = classDef ? classDef.attributes : [];
         const attrNames = attrDefs.map((a) => a.name);
@@ -2632,96 +2738,13 @@ export default function NavigationPage({ selectedModule, selectedClass, readOnly
         );
       })}
 
-      {/* Vue carte (plan-mark6.md action 8) : lecture seule, réservée à la
-          classe actuellement sélectionnée - réutilise `filtered`/
-          `detailCache` déjà chargés pour la vue tableau ci-dessus, pas de
-          fetch dédié. */}
-      {viewMode === 'card' && selectedClass && selectedModule && (() => {
-        const classDef = getClassDef(selectedModule, selectedClass);
-        if (!classDef) return null;
-        const rawClassObjects = filtered.filter((o) => o.class === selectedClass);
-        const cardSearchNeedle = searchText.trim().toLowerCase();
-        const classObjects = cardSearchNeedle
-          ? rawClassObjects.filter((o) => rowMatchesFilter(o, classDef.attributes.map((a) => a.name), classDef.attributes, cardSearchNeedle))
-          : rawClassObjects;
-        const allCardObjects = classObjects
-          .map((o) => detailCache[o.id])
-          .filter((d): d is ObjectDetail => d != null);
-        const truncated = allCardObjects.length > MAX_OBJECTS;
-        const cardObjects = truncated ? allCardObjects.slice(0, MAX_OBJECTS) : allCardObjects;
-        if (cardObjects.length === 0) {
-          if (classObjects.length === 0) {
-            return (
-              <div className="card">
-                <p style={{ textAlign: 'center', color: 'var(--color-text-muted)', margin: 0 }}>Aucun objet trouvé</p>
-              </div>
-            );
-          }
-          const stillLoading = classObjects.some((o) => loadingIds.has(o.id));
-          return (
-            <div className="card">
-              <p style={{ textAlign: 'center', color: 'var(--color-text-muted)', margin: 0 }}>
-                {stillLoading ? 'Chargement des objets…' : 'Objet(s) indisponible(s) — échec du chargement.'}
-              </p>
-            </div>
-          );
-        }
-        return (
-          <div className={`card-view-grid card-view-grid-${cardsPerRow}`}>
-            {truncated && (
-              <div className="card" style={{ gridColumn: '1 / -1' }}>
-                <p style={{ textAlign: 'center', margin: 0 }}>
-                  Affichage limité à {MAX_OBJECTS} objets sur {allCardObjects.length} — passez en vue tableau pour tout voir.
-                </p>
-              </div>
-            )}
-            {cardObjects.map((o) => {
-              const rowValues = objectDetailToValues(o);
-              return (
-                <div className="card-view-card" key={o.id} onDoubleClick={() => { if (!readOnly) handleEditObject(o); }}>
-                  <h4>
-                    <span className="badge badge-class">{o.class}</span>
-                    <span style={{ marginLeft: 6, fontSize: 11, color: 'var(--color-text-muted)' }}>#{o.id}</span>
-                  </h4>
-                  {o.attributes.map((a) => {
-                    const attrDef = classDef.attributes.find((x) => x.name === a.name);
-                    if (attrDef && !isFieldVisible(attrDef, rowValues)) return null;
-                    // Domaines visibles dans les cartes (plan-mark5.md action 2) :
-                    // filtre d'affichage propre à cette vue carte, jamais la vue
-                    // tableau ci-dessus ni le formulaire modal.
-                    if (classDef.card_visible_domains && classDef.card_visible_domains.length > 0
-                      && attrDef && !classDef.card_visible_domains.map((d) => d.trim()).includes(attrDef.domain.trim())) {
-                      return null;
-                    }
-                    if (attrDef?.type === 'boolean') {
-                      return (
-                        <div className="card-view-card-attr" key={a.name}>
-                          <span className="attr-name">{a.name}</span>
-                          <input type="checkbox" checked={a.values[0] === 'true'} disabled />
-                        </div>
-                      );
-                    }
-                    const placeholder = attrDef?.type === 'image' && a.values.length > 1
-                      ? `(${a.values.length} images — voir fiche objet)`
-                      : formatCardPlaceholder(attrDef?.type);
-                    const displayValue = placeholder !== null
-                      ? (a.values.length > 0 ? placeholder : '')
-                      : attrDef?.type === 'datasource'
-                        ? a.values.map((v) => formatValue({ joint_id: Number(v) })).join(', ')
-                        : a.values.map((v) => formatValue(v)).join(', ');
-                    return (
-                      <div className="card-view-card-attr" key={a.name}>
-                        <span className="attr-name">{a.name}</span>
-                        <span className="attr-value">{displayValue || '—'}</span>
-                      </div>
-                    );
-                  })}
-                </div>
-              );
-            })}
-          </div>
-        );
-      })()}
+      {/* Vue carte (plan-mark6.md action 8, généralisée au multi-classe par
+          le correctif ci-dessus) : une grille card-view-grid par groupe
+          (module, class) de `grouped` - même source que la vue tableau,
+          réutilise `filtered`/`detailCache` déjà chargés, pas de fetch
+          dédié. renderCardGroup factorise le rendu "une grille pour une
+          classe", appelé une fois par groupe sélectionné. */}
+      {viewMode === 'card' && Object.entries(grouped).map(([groupKey, group]) => renderCardGroup(groupKey, group))}
 
       {filtered.length === 0 && Object.keys(grouped).length === 0 && (
         <div className="card">

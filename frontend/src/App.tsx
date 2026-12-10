@@ -336,9 +336,17 @@ export default function App() {
           ) : page === 'overview' ? (
             <OverviewPage authInfo={authInfo} workingTenant={workingTenant} />
           ) : (
+            // selectedModules/selectedClasses (vrais Set, correctif post-
+            // plan-mark13.md action 1 itération 2) : NavigationPage scope
+            // réellement filtered/grouped dessus, même pattern que
+            // DiagramPage ci-dessus - selectedModule/selectedClass (mono)
+            // restent transmis pour l'UI d'édition ciblée (modal création,
+            // badge "Tous les objets"), inchangés.
             <NavigationPage
               selectedModule={selectedModule}
               selectedClass={selectedClass}
+              selectedModules={selectedModules}
+              selectedClasses={selectedClasses}
               readOnly={effectiveReadOnly}
               authInfo={authInfo}
               selectedLayers={selectedLayers}

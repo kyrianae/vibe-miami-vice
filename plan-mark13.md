@@ -141,6 +141,17 @@
   regex et une option case-sensitive (cumulables).
   </details>
 
+  **Suivi post-clôture (2026-12-10, commit 0a604aa déjà clos)** :
+  régression constatée en usage réel — vue carte perdue dès 2+ classes
+  cochées dans le nouveau tunnel multi-sélection. Corrigée en 2
+  itérations : généralisation de la vue carte au multi-classe
+  (réutilise `grouped`, factorisation `renderCardGroup`) + câblage de
+  `App.tsx` pour passer les vrais Sets `selectedModules`/
+  `selectedClasses` à `NavigationPage` (scoping réel, retrait de
+  l'ancien mécanisme interne `visibleClasses` devenu redondant) +
+  collapse par groupe en vue carte (replié par défaut, comme la vue
+  tableau). Testeur-global vert, 3 scénarios navigateur réels validés.
+
 ## 2. Tri et filtrage des colonnes en vue tableau (Navigation)
 
 > Demande utilisateur (2026-12-07) : « sur les noms de colonne ajouter

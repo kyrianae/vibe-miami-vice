@@ -207,8 +207,21 @@ dépliables par groupe.
     `apiReadObject(res.id)` qui suit pour peupler le cache de détail échoue,
     déclenchant un toast « Erreur création » qui est un **faux négatif** :
     l'objet existe bel et bien en base malgré le message d'erreur affiché.
-- Filtres par classe (boutons à bascule) quand un module est
-  sélectionné dans la sidebar ; depuis l'action 14, filtre supplémentaire
+- **Filtrage par module/classe (réécrit 2026-12-10, correctif itération 2
+  post-régression du tunnel multi-sélection)** : scope directement sur les
+  vrais `Set` reçus du tunnel Sidebar, `selectedModules`/`selectedClasses`
+  (mêmes props qu'`App.tsx` passe à `DiagramPage.tsx`, §6.21,
+  `selectedClasses` en clés composites `"<module>::<class>"`) — ni
+  `selectedModule`/`selectedClass` seuls (mono, dérivés par `App.tsx`
+  §6.29, redevenant `null` dès que 0 **ou** 2+ éléments sont cochés, donc
+  indistinguables) ni l'ancien état interne `visibleClasses` (boutons à
+  bascule par classe, **retiré** à cette occasion : source de vérité
+  concurrente désormais redondante avec le niveau 2 du tunnel Sidebar,
+  seul ce dernier scope réellement `filtered`/`grouped`). `selectedClasses`
+  prime sur `selectedModules` quand les deux sont non vides ; les deux
+  vides = aucun narrowing (tout visible, comportement historique
+  inchangé). Partagé entre vue tableau et vue carte (`filtered`/`grouped`
+  communs aux deux). Filtre supplémentaire
   orthogonal par `layers` (`isClassVisibleForLayers`, §6.12), mémoïsé via
   `useMemo`. Depuis l'action 15 (§6.13) : un champ texte filtre
   supplémentaire par card de classe (groupe), purement d'affichage (ne
@@ -317,23 +330,52 @@ dépliables par groupe.
   dans le groupe « Affichage » de `Navbar.tsx`, **consolidé en menu
   déroulant par `plan-mark12.md` action 7 (2026-12-09)** (voir §6.27, point
   D mis à jour ci-dessous pour le détail), toujours visible (grisé,
-  jamais masqué, quand la page active n'est pas Navigation). Navigation
-  **reste mono-classe** pour ce mode, pas de sélection multi-classe
-  simultanée ajoutée (tranché explicitement, conformément à la remise en
-  cause de la sidebar à facettes de l'ex-page Affichage, voir ci-dessous) ;
-  quand aucune classe n'est sélectionnée (ou en vue tableau), le rendu
-  groupé par classe existant (ci-dessus) s'applique sans changement.
-- **Vue carte** : une carte (`.card-view-card`) par objet de la classe
-  sélectionnée, grille CSS `display: grid` à `cardsPerRow` colonnes
-  (classes utilitaires `.card-view-grid-{2,3,4,6}`), réutilise directement
-  `filtered`/`detailCache` déjà chargés pour la vue tableau (pas de fetch
-  dédié). Affiche les attributs de l'objet (`ObjectDetail.attributes`,
-  name/value), `isFieldVisible`/`objectDetailToValues` appliqués comme en
-  vue tableau (`visible_if`, §6.16) — rendu volontairement plat (pas de
-  sous-groupement visuel par `domain`). **Lecture seule sauf ouverture de la
-  modale d'édition** : aucune édition inline en carte (pas de champ modifiable
-  directement sur `.card-view-card`, comportement hérité à l'identique de
-  l'ex-page Affichage), mais **double-clic sur la carte** (`onDoubleClick`,
+  jamais masqué, quand la page active n'est pas Navigation). **Généralisée
+  au multi-classe (correctif régression, 2026-12-10, itération 1)**, **puis
+  scopée réellement sur le tunnel Sidebar (itération 2, même jour)** : la
+  contrainte mono-classe initiale (tranchée pour la vue carte lors de la
+  fusion de l'ex-page Affichage) est devenue une régression une fois le
+  tunnel Sidebar multi-sélection introduit (`plan-mark13.md` action 1,
+  Sets `selectedModules`/`selectedClasses` dans `App.tsx`) —
+  `selectedClass`/`selectedModule` (mono, dérivés par `App.tsx`, §6.29)
+  redevenant `null` dès que 0 **ou** 2+ classes/modules sont cochés,
+  indistinguables en l'état. Itération 1 avait généralisé le rendu
+  (`grouped`) sans corriger la source du scoping (toujours
+  `selectedModule`/`visibleClasses`, donc une sélection 2+ classes
+  retombait sur « toutes les classes du module ») ; itération 2 câble
+  `filtered`/`grouped` directement sur les vrais `Set`
+  `selectedModules`/`selectedClasses` (cf. filtrage réécrit ci-dessus),
+  reçus en props additionnelles par `NavigationPage.tsx` exactement comme
+  `DiagramPage.tsx` (§6.21). La vue carte itère sur `grouped` (même
+  source que la vue tableau, cf. ci-dessus), une grille par groupe
+  `(module, class)` effectivement présent — fonction interne
+  `renderCardGroup(groupKey, group)` factorisant le rendu d'une grille (pas
+  de duplication de la logique recherche/troncature/`card_visible_domains`/
+  double-clic). La vue tableau n'a plus de repli automatique sur `!selectedClass`
+  (ex-condition `viewMode === 'table' || !selectedClass`, retirée : la vue
+  carte gère désormais elle-même tous les cas de sélection). Cas 0 classe
+  sélectionnée : comportement calqué sur la vue tableau (même `grouped`,
+  tous les objets chargés, aucun narrowing). **Collapse par groupe en vue
+  carte (itération 2)** : chaque grille est désormais repliée par défaut,
+  déplacement au clic sur son en-tête (flèche ▲/▼) — partage l'état
+  `expandedGroups`/la fonction `toggleGroup` déjà utilisés par la vue
+  tableau (même format de clé `"<module>::<class>"`, pas de duplication
+  d'état), repliement systématique à chaque changement de sélection
+  Sidebar (même effet de reset que la vue tableau). Objectif : éviter de
+  déplier d'un coup des dizaines de grilles potentiellement volumineuses
+  sur une sélection large/ambiguë (2+ modules ou classes).
+- **Vue carte** : une carte (`.card-view-card`) par objet de chaque groupe
+  `(module, class)` sélectionné, grille CSS `display: grid` à `cardsPerRow`
+  colonnes par groupe (classes utilitaires `.card-view-grid-{2,3,4,6}`),
+  réutilise directement `filtered`/`detailCache` déjà chargés pour la vue
+  tableau (pas de fetch dédié). Affiche les attributs de l'objet
+  (`ObjectDetail.attributes`, name/value), `isFieldVisible`/
+  `objectDetailToValues` appliqués comme en vue tableau (`visible_if`,
+  §6.16) — rendu volontairement plat (pas de sous-groupement visuel par
+  `domain`). **Lecture seule sauf ouverture de la modale d'édition** :
+  aucune édition inline en carte (pas de champ modifiable directement sur
+  `.card-view-card`, comportement hérité à l'identique de l'ex-page
+  Affichage), mais **double-clic sur la carte** (`onDoubleClick`,
   `plan-mark10.md` action 2) ouvre la même modale d'édition que le
   double-clic sur une ligne de la vue tableau (`handleEditObject`, `readOnly`
   respecté) — cohérence d'interaction entre les deux vues. **Filtre par
@@ -1128,11 +1170,14 @@ orthogonal au filtre `module`/`class` existant (mono-sélection) :
   Fonction dupliquée verbatim dans les deux fichiers
   (pas de module partagé, aucune convention établie dans le projet pour ce
   cas). Dans `NavigationPage.tsx`, le filtre est enveloppé dans un
-  `useMemo` (deps `objects`/`selectedModule`/`selectedClass`/
-  `visibleClasses`/`classes`/`selectedLayers`) — ajouté en itération 2
-  suite à une régression de performance trouvée en revue croisée
-  (`classes.find()` par objet dans le filtre, recalculé à chaque rendu
-  sans mémoïsation).
+  `useMemo` (deps `objects`/`selectedModules`/`selectedClasses`/`classes`/
+  `selectedLayers` — historiquement `selectedModule`/`selectedClass`/
+  `visibleClasses`, remplacés par les vrais `Set`
+  `selectedModules`/`selectedClasses` par le correctif post-régression
+  tunnel multi-sélection, §6.2 ci-dessus, qui retire `visibleClasses`) —
+  mémoïsation ajoutée à l'origine (action 15, itération 2) suite à une
+  régression de performance trouvée en revue croisée (`classes.find()`
+  par objet dans le filtre, recalculé à chaque rendu sans mémoïsation).
 - **Fix backend imprévu** (non prévu par la conception initiale, qui
   annonçait « aucun changement backend ») : `backend/routes/
   routes_read.py` — les 3 routes de lecture de schéma (`list_classes`,
@@ -1648,24 +1693,27 @@ Affichage a été **repris partiellement**, en deux temps distincts
 (correctif après arbitrage) :
 - **`MAX_OBJECTS` (= 300) : repris**, mais appliqué uniquement au **rendu
   vue carte** de `NavigationPage.tsx` (jamais à la vue tableau, qui reste
-  sans plafond comme avant la fusion) — si les objets de la classe
-  sélectionnée dépassent ce plafond, l'affichage carte est tronqué à 300 et
-  une bannière de troncature apparaît (« Affichage limité à 300 objets sur
-  N — passez en vue tableau pour tout voir »). Le même bloc distingue
-  aussi, pour les objets absents du cache de détail (`detailCache`),
-  « Chargement des objets… » (tant qu'au moins un objet de la classe est
-  encore dans `loadingIds`) d'un message distinct d'échec permanent
-  (« Objet(s) indisponible(s) — échec du chargement. »), pour ne jamais
-  rester bloqué indéfiniment sur un message de chargement ni faire
+  sans plafond comme avant la fusion) — si les objets d'un groupe
+  `(module, class)` affiché en carte dépassent ce plafond, sa grille est
+  tronquée à 300 et une bannière de troncature apparaît (« Affichage limité
+  à 300 objets sur N — passez en vue tableau pour tout voir »). Le même
+  bloc distingue aussi, pour les objets absents du cache de détail
+  (`detailCache`), « Chargement des objets… » (tant qu'au moins un objet du
+  groupe est encore dans `loadingIds`) d'un message distinct d'échec
+  permanent (« Objet(s) indisponible(s) — échec du chargement. »), pour ne
+  jamais rester bloqué indéfiniment sur un message de chargement ni faire
   disparaître silencieusement des cartes en échec.
 - **`distributeFairly` (répartition équitable entre classes) : non repris**,
   pour une raison différente de la précédente, pas par simple oubli :
   cette fonction résolvait un problème propre à l'ancienne sélection
-  multi-module d'Affichage (répartir un quota commun entre plusieurs
-  classes représentées simultanément). Navigation reste **mono-classe** en
-  vue carte (une seule classe affichée à la fois, §6.2 ci-dessus) : il n'y
-  a qu'une seule classe à plafonner, donc aucune répartition entre classes
-  n'a de sens ici — un simple `slice(0, MAX_OBJECTS)` suffit.
+  multi-module d'Affichage (répartir un **quota commun unique** entre
+  plusieurs classes représentées simultanément dans une seule grille). La
+  vue carte de Navigation plafonne désormais `MAX_OBJECTS` **par groupe**
+  (une grille par classe sélectionnée, correctif régression du
+  2026-12-10 généralisant la vue carte au multi-classe, cf. §6.2) : chaque
+  classe a son propre plafond indépendant, pas de quota partagé à répartir
+  entre classes — un simple `slice(0, MAX_OBJECTS)` par groupe suffit
+  toujours, `distributeFairly` reste hors sujet.
 
 ## 6.21 Mini-graphe incrémental par objet (`components/ObjectGraphExplorer.tsx`, ajout 2026-12-01, `plan-mark5.md` action 4)
 
@@ -2755,15 +2803,21 @@ et popover.
   ciblée) ne sont PLUS pilotés par `Sidebar.tsx` — choix conservateur :
   `App.tsx` les DÉRIVE lui-même par un effet dès que
   `selectedModules`/`selectedClasses` ne contient qu'un seul élément
-  (`[...set][0]`, singleton), sinon `null`. Préserve le comportement
-  existant de ces deux pages (édition d'une classe à la fois) sans aucune
-  modification de leur code : quand le tunnel retient exactement un
-  module et une classe, Navigation/Configuration se comportent comme
-  avant (vue dédiée de cette classe) ; 0 ou plusieurs = `null` (vue "rien
-  sélectionné", déjà gérée par ces pages). Direction unique tunnel ->
+  (`[...set][0]`, singleton), sinon `null`. Direction unique tunnel ->
   mono : `ConfigurationPage.tsx` continue d'appeler
   `setSelectedModule(null)`/`setSelectedClass(null)` directement après une
   suppression, sans passer par `selectedModules`/`selectedClasses`.
+  **Correctif itération 2 (2026-12-10)** : ce mono dérivé s'est révélé
+  **insuffisant seul** pour `NavigationPage.tsx` — `selectedModule`/
+  `selectedClass` redeviennent tous deux `null` aussi bien pour "0
+  sélection" que pour "2+ sélections", deux cas pourtant à traiter
+  différemment pour le scoping réel de la vue (§6.2). `App.tsx` transmet
+  donc désormais AUSSI `selectedModules`/`selectedClasses` (les vrais
+  `Set`) à `NavigationPage.tsx`, exactement comme déjà fait pour
+  `DiagramPage.tsx` ci-dessous — `selectedModule`/`selectedClass` (mono)
+  restent transmis en parallèle, seulement pour l'UI d'édition ciblée
+  (modale de création, libellé "classe fixée"), pas pour le scoping de
+  `filtered`/`grouped`.
 - `workingTenant` : rôle inchangé (narrow des comptes/listes) — `Sidebar`
   recharge `apiCountObjects()` (comptages niveaux 1/2) sur changement de
   tenant au montage, et `apiReadObjects()` (niveau 3, paresseux — voir
@@ -2788,6 +2842,10 @@ assumée, à challenger si le volume d'objets par classe le justifie).
 (état `selectedModules`/`selectedClasses`/`hiddenObjectIds` + effets de
 dérivation), `frontend/src/styles.css` (`.sidebar*` réécrites,
 `.checkable-filter-list-inline`, `--sidebar-rail-width` remplace
-`--sidebar-width`). `NavigationPage.tsx`/`ConfigurationPage.tsx` non
-modifiés (consomment toujours `selectedModule`/`selectedClass` mono,
-désormais dérivés — voir mapping ci-dessus).
+`--sidebar-width`). `ConfigurationPage.tsx` non modifié (consomme
+toujours `selectedModule`/`selectedClass` mono, désormais dérivés — voir
+mapping ci-dessus). **`NavigationPage.tsx`/`App.tsx` modifiés par le
+correctif itération 2 (2026-12-10)** : reçoit désormais AUSSI
+`selectedModules`/`selectedClasses` (voir mapping ci-dessus et §6.2),
+`selectedModule`/`selectedClass` mono conservés en parallèle pour l'UI
+d'édition ciblée uniquement.
