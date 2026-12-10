@@ -30,19 +30,21 @@ const WORKING_TENANT_ALL_OPTION = '__all__';
  * épinglé via le bouton du rail (`pinned`, state local).
  *
  * Rail = point d'entrée de navigation entre pages (plan-mark13.md action
- * 11, remplace `Navbar.tsx` pour cette fonction) : 4 icônes de page
+ * 11, remplace `Navbar.tsx` pour cette fonction) : 3 icônes de page
  * toujours visibles en haut du rail (Navigation = œil, Dashboard =
- * fenêtre, Diagramme = arbre, Overview = thermomètre), suivies de l'icône
- * Filtres (🧭, tunnel ci-dessous, visible seulement sur les pages qui le
- * consomment — Navigation/Diagramme/Configuration). En bas du rail,
- * séparée visuellement (`.sidebar-rail-separator`) : l'icône Configuration
- * (gear), visible uniquement `global-admin`/`tenant-admin` (jamais
+ * fenêtre, Diagramme = arbre), suivies de l'icône Filtres (🧭, tunnel
+ * ci-dessous, visible seulement sur les pages qui le consomment —
+ * Navigation/Diagramme/Configuration). En bas du rail, séparée
+ * visuellement (`.sidebar-rail-separator`) : l'icône Configuration (gear),
+ * visible uniquement `global-admin`/`tenant-admin` (jamais
  * `tenant-readonly` — même RBAC que l'ex-bouton Navbar, cf.
  * `ConfigurationPage.tsx` qui gère déjà ses propres permissions fines en
- * interne), puis l'icône Réglages (🎛️, panneau thème/tenant de
- * travail/RO-RW/vue tableau-carte, ex-groupes Navbar) et l'icône
- * Déconnexion (🚪, action directe sans panneau, fidèle à l'ex-bouton
- * "Quitter" toujours visible en un clic). `Sidebar` est désormais TOUJOURS
+ * interne), puis l'icône Overview (🌡️, toujours visible, correctif
+ * 2026-12-10 — dernier élément du rail, après Configuration), puis l'icône
+ * Réglages (🎛️, panneau thème/tenant de travail/RO-RW/vue tableau-carte,
+ * ex-groupes Navbar) et l'icône Déconnexion (🚪, action directe sans
+ * panneau, fidèle à l'ex-bouton "Quitter" toujours visible en un clic).
+ * `Sidebar` est désormais TOUJOURS
  * montée par `App.tsx`, quelle que soit la page (y compris Dashboard/
  * Overview, qui n'avaient auparavant aucune Sidebar) - le mécanisme de
  * repli complet à largeur 0 (`open`/`.sidebar.collapsed`,
@@ -422,8 +424,8 @@ export default function Sidebar({
     { value: 'navigation', icon: '👁', label: 'Navigation' },
     { value: 'dashboard', icon: '🪟', label: 'Dashboard' },
     { value: 'diagramme', icon: '🌳', label: 'Diagramme' },
-    { value: 'overview', icon: '🌡️', label: 'Overview' },
   ];
+  const overviewIcon: { value: Page; icon: string; label: string } = { value: 'overview', icon: '🌡️', label: 'Overview' };
 
   return (
     <aside className={`sidebar ${pinned ? 'pinned' : ''} ${settingsOpen ? 'settings-open' : ''}`}>
@@ -475,6 +477,18 @@ export default function Sidebar({
             </button>
           </>
         )}
+
+        <div className="sidebar-rail-separator" />
+        <button
+          type="button"
+          className={`sidebar-rail-icon${page === overviewIcon.value ? ' sidebar-rail-icon-active' : ''}`}
+          aria-pressed={page === overviewIcon.value}
+          aria-label={overviewIcon.label}
+          title={overviewIcon.label}
+          onClick={() => onPageChange(overviewIcon.value)}
+        >
+          {overviewIcon.icon}
+        </button>
 
         <button
           ref={settingsToggleRef}

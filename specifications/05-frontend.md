@@ -2969,10 +2969,10 @@ absorbe aussi tous les autres groupes de l'ex-Navbar (thème, tenant de
 travail, RO/RW, vue tableau/carte, déconnexion).
 
 **Rail (haut en bas)** :
-1. 4 icônes de page toujours visibles : Navigation (👁), Dashboard (🪟),
-   Diagramme (🌳), Overview (🌡️) — `aria-label` = nom de page (inchangé par
-   rapport aux anciens libellés de bouton Navbar, `gotoPage()` des tests
-   e2e reste compatible).
+1. 3 icônes de page toujours visibles : Navigation (👁), Dashboard (🪟),
+   Diagramme (🌳) — `aria-label` = nom de page (inchangé par rapport aux
+   anciens libellés de bouton Navbar, `gotoPage()` des tests e2e reste
+   compatible).
 2. Icône Filtres (🧭, tunnel §6.29) — **masquée** sur Dashboard/Overview
    (`showFilterTunnel = page !== 'dashboard' && page !== 'overview'`,
    seule branche de rendu de `Sidebar.tsx` qui dépend de `page` en dehors
@@ -2982,9 +2982,12 @@ travail, RO/RW, vue tableau/carte, déconnexion).
    (`.sidebar-rail-spacer`), puis en bas du rail : icône Configuration
    (⚙️, visible si `authInfo.isGlobalAdmin || authInfo.isTenantAdmin`,
    jamais `tenant-readonly` — `ConfigurationPage.tsx` continue de gérer ses
-   propres permissions fines en interne, inchangé), icône Réglages (🎛️,
-   ouvre `.sidebar-settings-panel`), icône Déconnexion (🚪, action directe
-   sans panneau).
+   propres permissions fines en interne, inchangé), puis icône Overview
+   (🌡️, toujours visible, **correctif 2026-12-10 post-action 11** —
+   déplacée du groupe du haut vers ici, dernier élément du rail après
+   Configuration, avant Réglages/Déconnexion), icône Réglages (🎛️, ouvre
+   `.sidebar-settings-panel`), icône Déconnexion (🚪, action directe sans
+   panneau).
 
 **Panneau Réglages** (`.sidebar-settings-panel`, overlay ancré en bas du
 rail, purement piloté par un state React `settingsOpen` — PAS par
