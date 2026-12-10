@@ -4,7 +4,7 @@ import {
   clearTokens, apiGetKnownTenants, WORKING_TENANT_DEFAULT_SENTINEL,
 } from '../api';
 import type { AuthInfo } from '../auth';
-import type { ClassInfo, ObjectCountEntry, ObjectSummary, Page, Theme, ViewMode, CardsPerRow } from '../types';
+import type { ClassInfo, ObjectCountEntry, ObjectSummary, Page, Theme, ViewMode, CardsPerRow, TunnelAxis } from '../types';
 import SegmentedControl from './SegmentedControl';
 import CheckableFilterList, { type CheckableFilterListItem } from './CheckableFilterList';
 
@@ -107,6 +107,12 @@ const WORKING_TENANT_ALL_OPTION = '__all__';
 export interface SidebarProps {
   page: Page;
   onPageChange: (page: Page) => void;
+  // Axe niveau 1 du tunnel (plan-mark13.md action 7) : remonté dans
+  // App.tsx pour être encodé dans l'URL (paramètre `axis`) - ex-state local
+  // `useState<TunnelAxis>('module')`, désormais contrôlé comme
+  // selectedLayers/selectedModules ci-dessous.
+  axis: TunnelAxis;
+  onAxisChange: (axis: TunnelAxis) => void;
   authInfo: AuthInfo;
   onAuthChange: (info: AuthInfo | null) => void;
   readOnly: boolean;
@@ -130,7 +136,6 @@ export interface SidebarProps {
   onWorkingTenantChange: (tenant: string | null) => void;
 }
 
-type TunnelAxis = 'layer' | 'module';
 type TunnelLevel = 1 | 2 | 3;
 
 const classKey = (c: { module: string; class: string }) => `${c.module}::${c.class}`;
@@ -138,6 +143,8 @@ const classKey = (c: { module: string; class: string }) => `${c.module}::${c.cla
 export default function Sidebar({
   page,
   onPageChange,
+  axis,
+  onAxisChange,
   authInfo,
   onAuthChange,
   readOnly,
@@ -215,11 +222,21 @@ export default function Sidebar({
   const [objects, setObjects] = useState<ObjectSummary[]>([]);
 
   const [pinned, setPinned] = useState(false);
-  const [axis, setAxis] = useState<TunnelAxis>('module');
-  const [level1Done, setLevel1Done] = useState(false);
-  const [level2Done, setLevel2Done] = useState(false);
-  const [openLevel, setOpenLevel] = useState<TunnelLevel>(1);
-  const [level3Collapsed, setLevel3Collapsed] = useState(false);
+  // Position initiale du tunnel (plan-mark13.md action 7) : lazy init
+  // basée sur les props reçues au tout premier rendu - ne se déclenche en
+  // pratique que si App.tsx a restauré une sélection non vide depuis l'URL
+  // (lien partagé), le tunnel démarrant sinon toujours vide/niveau 1 comme
+  // avant. Évite de rouvrir "à zéro" un tunnel déjà rempli par l'URL.
+  const [level1Done, setLevel1Done] = useState(
+    () => selectedModules.size > 0 || selectedLayers.size > 0 || selectedClasses.size > 0,
+  );
+  const [level2Done, setLevel2Done] = useState(
+    () => selectedClasses.size > 0 || hiddenObjectIds.size > 0,
+  );
+  const [openLevel, setOpenLevel] = useState<TunnelLevel>(
+    () => (selectedClasses.size > 0 || hiddenObjectIds.size > 0 ? 3 : selectedModules.size > 0 || selectedLayers.size > 0 ? 2 : 1),
+  );
+  const [level3Collapsed, setLevel3Collapsed] = useState(() => selectedClasses.size > 0 || hiddenObjectIds.size > 0);
 
   useEffect(() => {
     apiReadClasses().then(setClasses).catch(() => {});
@@ -303,7 +320,7 @@ export default function Sidebar({
   const handleAxisChange = (next: string) => {
     const nextAxis = next as TunnelAxis;
     if (nextAxis === axis) return;
-    setAxis(nextAxis);
+    onAxisChange(nextAxis);
     if (nextAxis === 'layer') onSelectedModulesChange(new Set());
     else onSelectedLayersChange(new Set());
     setLevel1Done(false);

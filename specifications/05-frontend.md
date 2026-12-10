@@ -2944,7 +2944,13 @@ boutons icône :
   que la sélection sidebar change (`selectedModules`/`selectedClasses`) —
   même effet que le reset de `groupFilters`/`searchText`, pour éviter
   qu'un filtre de colonne posé sur une classe ne réapparaisse
-  silencieusement à un retour ultérieur dans la session.
+  silencieusement à un retour ultérieur dans la session. Correctif
+  itération 4 (`plan-mark13.md` action 7) : ce reset est gardé par un
+  `useRef` de premier montage et ne s'exécute PAS au tout premier rendu de
+  `NavigationPage.tsx` — sinon il écrasait systématiquement à vide
+  `columnSort`/`columnFilters` restaurés depuis `colstate` dans l'URL
+  (§6.32) avant même l'affichage initial. Comportement inchangé pour tout
+  changement réel de sélection sidebar en cours de session.
 
 Pipeline de calcul des lignes visibles par groupe (inchangé pour la
 partie texte, §6.2) : `textFilteredObjects` (groupFilter + searchText) →
@@ -3080,3 +3086,173 @@ action 7) n'est pas reconduit : `.sidebar-settings-panel` est désormais
 ancré par CSS (`left: var(--sidebar-rail-width)`), plus par un calcul de
 rect — le mécanisme de régression d'origine n'existe plus
 structurellement.
+
+## 6.32 État de la vue encodé dans l'URL — liens partageables (`App.tsx`/`components/Sidebar.tsx`/`pages/NavigationPage.tsx`/`urlState.ts`, ajout 2026-12-10, `plan-mark13.md` action 7)
+
+Nouvelle dépendance **`react-router-dom`** (`^6.30`) : `frontend/src/main.tsx`
+monte `<App />` sous `<BrowserRouter>`. La page active devient une vraie
+route (`/navigation`, `/diagramme`, `/dashboard`, `/overview`,
+`/configuration`, mapping `PAGE_PATHS`/`PATH_TO_PAGE` dans `App.tsx`) — tout
+le reste de l'état actif (tenant de travail, axe/sélection du tunnel
+Sidebar, mode table/carte, cartes par ligne, tri/filtre de colonne actif de
+`NavigationPage.tsx`, §6.30) reste encodé en `URLSearchParams` **sur cette
+même route**, un seul niveau de routing (la page), jamais de route dédiée
+par filtre.
+
+**`App.tsx`** : `page` n'est plus un state React mais une dérivation du
+pathname (`pageFromPathname(location.pathname)`, `useLocation`). L'ancien
+`setPage` est remplacé par `goToPage(next: Page)` qui appelle `navigate({
+pathname, search: location.search })` — **push** une entrée d'historique
+(retour arrière navigateur entre pages) en **conservant** la query string
+courante (le tunnel/tenant/vue restent valables d'une page à l'autre, même
+instance de `Sidebar` toujours montée, §6.31). Un pathname qui ne correspond
+à aucune des 5 routes (`/`, lien mal formé) est redirigé vers `/navigation`
+en conservant la query string (`replace`, jamais un 404/page blanche).
+
+**Paramètres de query string gérés par `App.tsx`** (clés constantes dans le
+nouveau fichier `frontend/src/urlState.ts`, `URL_STATE_KEYS`) :
+- `tenant` : `workingTenant` (absent = "Tous", comportement par défaut
+  inchangé ; valeur = nom de tenant ou le sentinel `WORKING_TENANT_DEFAULT_SENTINEL`
+  pour "Défaut (sans tenant)").
+- `axis` : `'layer' | 'module'`, niveau 1 du tunnel Sidebar — **remonté**
+  dans `App.tsx` par cette action (ex-state local `useState<TunnelAxis>` de
+  `Sidebar.tsx`, type `TunnelAxis` déplacé dans `types.ts`), omis de l'URL si
+  valeur par défaut (`'module'`).
+- `layers`/`modules`/`classes` : listes séparées par `,` (`selectedLayers`/
+  `selectedModules`/`selectedClasses`, un seul des deux premiers non-vide à
+  la fois selon `axis`, cf. §6.29).
+- `hidden` : liste d'ids numériques séparés par `,` (`hiddenObjectIds`).
+- `view` : `'table' | 'card'` (`viewMode`), omis si `'table'` (défaut).
+- `cards` : `2|3|4|6` (`cardsPerRow`), omis si `3` (défaut).
+- `colstate` : tri/filtre de colonne actif de `NavigationPage.tsx` (§6.30,
+  voir ci-dessous) — levé dans `App.tsx` avec les 8 paramètres ci-dessus par
+  l'itération 3 (2026-12-10), **pas** dans `URL_STATE_KEYS`/`hasAnyUrlState`
+  (n'a jamais eu de repli `localStorage`, lu directement depuis l'URL sans
+  garde `hasUrlState`).
+
+**Un seul `useEffect`, un seul point d'écriture URL** (dépendances : les 8
+états ci-dessus PLUS `columnSort`/`columnFilters`) réécrit en continu tous
+ces paramètres à chaque changement — l'URL reste copiable/partageable à tout
+instant de la session, pas seulement au chargement initial. `replace`
+(jamais `push`) : ce ne sont que des mises à jour d'état, seul `goToPage`
+pousse une entrée d'historique.
+
+**Tri/filtre de colonne (`NavigationPage.tsx`, §6.30)** : état
+`columnSort`/`columnFilters` **levé dans `App.tsx`** (itération 3,
+2026-12-10, même pattern que le lift de `axis`) et transmis à
+`NavigationPage.tsx` en props (`columnSort`/`onColumnSortChange`/
+`columnFilters`/`onColumnFiltersChange`, ce dernier couple étant directement
+les setters `useState` de `App.tsx` — supportent la forme fonctionnelle
+`prev => ...` utilisée par `NavigationPage.tsx`, ex. `cycleColumnSort`).
+Sérialisation JSON compacte `{[groupKey]: {s?: {a: attrName, d: direction},
+f?: {attrName: valeurs[]}}}` (`serializeColState`/`parseColState`, déplacées
+de `NavigationPage.tsx` vers `urlState.ts`), groupes sans tri ni filtre
+omis. Synchronisé dans le même `useEffect`/`setSearchParams` que
+tenant/axis/layers/modules/classes/hidden/view/cards ci-dessus — plus de
+`useSearchParams()` local à `NavigationPage.tsx`.
+
+**Race condition confirmée et corrigée par un seul point d'écriture
+(itération 3, 2026-12-10)** : l'itération 2 avait tenté de corriger la
+concurrence entre les deux `useEffect` indépendants (`App.tsx` et
+`NavigationPage.tsx`, qui pouvaient se déclencher dans le même commit React —
+ex. changer la sélection Sidebar modifie `selectedClasses` dans `App.tsx` ET
+réinitialise `columnSort`/`columnFilters` dans `NavigationPage.tsx`
+simultanément) en passant les deux à la **forme fonctionnelle** de
+`setSearchParams` (`setSearchParams(prev => ...)`). Lecture du code source
+réel de `react-router-dom` installé
+(`frontend/node_modules/react-router-dom/dist/react-router-dom.production.min.js`,
+fonction `useSearchParams`) a montré que ce correctif était **inopérant** :
+`prev` y est mémoïsé sur `location.search` du DERNIER rendu — pas un état
+live composé comme le serait l'updater de `useState` — donc quand les deux
+effets se déclenchaient dans le même commit, le second exécuté écrasait
+toujours le premier avec un snapshot périmé (lost update), quel que soit
+l'ordre. La forme fonctionnelle de `setSearchParams` ne protège QUE contre
+la concurrence entre plusieurs appels `setSearchParams` du MÊME composant,
+jamais entre deux composants/effets distincts. Seule correction fiable : plus
+qu'**un seul point d'écriture URL** — `columnSort`/`columnFilters` sont
+désormais levés dans `App.tsx` (voir ci-dessus), il n'existe plus qu'un seul
+`useEffect`/`setSearchParams` pour tout l'état suivi, donc plus aucune
+concurrence possible entre deux écritures URL.
+
+**Cohabitation URL/localStorage (choix tranché 2026-12-10, documenté en
+commentaire dans `urlState.ts`/`App.tsx`)** : l'URL devient la source de
+vérité pour TOUT ce bloc d'état dès que la query string contient **au moins
+un** des paramètres de `URL_STATE_KEYS` (lien partagé ouvert) — calculé une
+seule fois à l'ouverture (`hasUrlState`, `useState` lazy). Dans ce cas,
+chaque paramètre absent de l'URL prend sa valeur par défaut neutre, **jamais**
+un repli silencieux vers `localStorage` (qui pourrait réintroduire un
+réglage différent de celui réellement partagé). Une visite sans **aucun**
+de ces paramètres (navigation normale, URL nue) continue de restaurer les
+réglages persistés en `localStorage` (`selectedLayers`/`workingTenant`/
+`viewMode`/`cardsPerRow`, §6.27/plan-mark3.md action 14/plan-mark6.md action 8)
+— comportement inchangé.
+
+**Ouvrir un lien partagé n'écrit jamais dans le `localStorage` du
+destinataire (corrigé, itération 2, 2026-12-10)** : `hasUrlState` est
+calculé une seule fois, GLOBALEMENT pour tout le bloc d'état — un lien
+partiel ne contenant qu'un seul des 8 paramètres (ex. `?classes=X`) le
+passe quand même à `true`. Les 4 `useEffect` de persistance `localStorage`
+(`workingTenant`, `viewMode`, `cardsPerRow`, `selectedLayers`) gardent
+désormais un garde-fou `if (hasUrlState) return;` en tête — sans lui, les 7
+autres états retombant à leur valeur neutre (ex. `workingTenant=null`)
+auraient été écrits dans le `localStorage` du destinataire, écrasant
+durablement ses propres préférences locales pour un lien qui ne les
+mentionnait même pas. Une visite sous lien partagé (`hasUrlState=true`)
+laisse donc le `localStorage` du destinataire totalement intact, quels que
+soient les paramètres présents ou absents de ce lien ; seule une navigation
+sans query string (`hasUrlState=false`) continue d'écrire à chaque
+changement, comportement inchangé pour ce cas. `selectedModules`/
+`selectedClasses`/`hiddenObjectIds`/`axis` n'ont jamais été persistés en
+`localStorage` (état de session, inchangé) — ils ne vivent qu'en URL
+désormais, jamais de repli, donc pas concernés par ce garde-fou.
+
+**RBAC (tranché 2026-12-10)** : l'URL encode une INTENTION d'affichage — le
+narrowing RBAC backend (`tenant_read_filter_narrowed`, rôles
+global-admin/tenant-admin/tenant-readonly) continue de s'appliquer
+normalement derrière, jamais un contournement. Un destinataire qui ouvre un
+lien pointant vers un tenant hors de son périmètre ne reçoit jamais
+d'erreur bloquante ni un élargissement de ce qu'il peut voir : le tenant de
+la query string est simplement adopté comme `workingTenant` côté client, et
+`computeWriteAllowed` (`App.tsx`, inchangé) force déjà RO si ce tenant n'est
+pas dans `authInfo.tenants` — le narrowing de LECTURE réel reste
+entièrement backend, l'URL ne fait jamais que proposer une valeur.
+
+**Tunnel Sidebar, position initiale depuis l'URL (`Sidebar.tsx`)** :
+`level1Done`/`level2Done`/`openLevel`/`level3Collapsed` (état de
+progression du tunnel, non encodé en URL — seul leur résultat,
+`selectedModules`/`selectedLayers`/`selectedClasses`/`hiddenObjectIds`,
+l'est) sont désormais initialisés par lazy `useState` à partir des props
+reçues au premier rendu : si une sélection non vide est déjà présente
+(restaurée depuis l'URL), le tunnel s'ouvre directement au niveau pertinent
+(3, replié en vue compacte si classes/objets déjà choisis) plutôt que de
+toujours redémarrer au niveau 1 vide — ne change rien pour une ouverture
+normale (tunnel toujours vide au premier montage hors lien partagé).
+
+**Fichiers** : `frontend/src/main.tsx` (`BrowserRouter`),
+`frontend/src/App.tsx` (routing, sync URL, lift de `axis` puis, itération 3,
+de `columnSort`/`columnFilters`/`colstate`), `frontend/src/urlState.ts`
+(helpers de parsing/sérialisation partagés, dont `serializeColState`/
+`parseColState`/`ColumnSortState`/`ColumnFiltersState` déplacées depuis
+`NavigationPage.tsx` par l'itération 3), `frontend/src/components/Sidebar.tsx`
+(props `axis`/`onAxisChange` ajoutées, ex-state local retiré, init tunnel
+depuis props), `frontend/src/pages/NavigationPage.tsx` (props
+`columnSort`/`onColumnSortChange`/`columnFilters`/`onColumnFiltersChange`
+reçues depuis `App.tsx`, ex-`useSearchParams()`/`useState`/`useEffect` locaux
+retirés), `frontend/src/types.ts` (`TunnelAxis` ajouté), `frontend/package.json`
+(dépendance `react-router-dom`).
+
+**Limites connues assumées (itération 2, 2026-12-10)** :
+- Un lien ne contenant QUE `hidden` (sans `classes`) est un edge case de
+  lien tronqué/malformé — le tunnel Sidebar peut s'ouvrir dans un état
+  incohérent (objets masqués référençant une sélection de classes vide).
+  Non corrigé : un lien partagé normalement généré par l'application
+  n'omet jamais `classes` si `hidden` est présent.
+- Le séparateur `,` utilisé pour `layers`/`modules`/`classes`/`hidden` dans
+  `urlState.ts` n'est pas échappé — suppose qu'aucun nom de layer/module/
+  classe ne contient lui-même une virgule.
+
+**Point d'incertitude assumé par le worker** : le mapping `colstate` par
+`groupKey` (clé composite `<module>::<class>` du groupe de la vue tableau)
+suppose que ces clés restent stables d'une ouverture à l'autre — cohérent
+avec le reste du fichier (même convention que `selectedClasses`), pas
+challengé plus avant.

@@ -1,8 +1,9 @@
-import { useEffect, useState, useCallback, useRef, useMemo, type MouseEvent } from 'react';
+import { useEffect, useState, useCallback, useRef, useMemo, type Dispatch, type SetStateAction, type MouseEvent } from 'react';
 import { apiReadObjects, apiReadObject, apiWriteObject, apiWriteObjectCreateMultipart, apiWriteAttribute, apiDeleteObject, apiReadClasses, apiWriteObjectFile, apiReadObjectFileBlob, apiListLogos, apiSetObjectFileReference, apiSuggest, apiRevealSecret, apiGetKnownTenants } from '../api';
 import type { ObjectSummary, ObjectDetail, ClassInfo, AttributeDefinition, LogoEntry, ViewMode, CardsPerRow } from '../types';
 import { isFieldVisible, objectDetailToValues } from '../types';
 import type { AuthInfo } from '../auth';
+import type { ColumnSortState, ColumnFiltersState } from '../urlState';
 import Modal from '../components/Modal';
 import CheckableFilterList, { type CheckableFilterListItem } from '../components/CheckableFilterList';
 
@@ -585,6 +586,18 @@ interface NavigationPageProps {
   // dépendance pour forcer un refetch immédiat de loadObjects sur changement
   // de tenant de travail, sans attendre un unmount/remount de page.
   workingTenant: string | null;
+  // Tri/filtre par colonne, vue tableau (plan-mark13.md action 2) : levé dans
+  // App.tsx par l'action 7 itération 3 (un seul point d'écriture URL,
+  // `colstate` y est synchronisé avec tenant/axis/layers/.../view/cards -
+  // élimine la race condition confirmée entre deux useEffect indépendants
+  // qui patchaient l'URL dans le même commit React, voir urlState.ts).
+  // Setters transmis tels quels depuis les `useState` de App.tsx (supportent
+  // la forme fonctionnelle `prev => ...` utilisée ci-dessous, même pattern
+  // que axis/onAxisChange).
+  columnSort: ColumnSortState;
+  onColumnSortChange: Dispatch<SetStateAction<ColumnSortState>>;
+  columnFilters: ColumnFiltersState;
+  onColumnFiltersChange: Dispatch<SetStateAction<ColumnFiltersState>>;
 }
 
 // Classe visible pour le filtre layer actif (plan-mark3.md action 14,
@@ -671,7 +684,7 @@ interface JointEdit {
   selected: number[];
 }
 
-export default function NavigationPage({ selectedModule, selectedClass, selectedModules, selectedClasses, readOnly, authInfo, selectedLayers, selectedObjectId, onSelectObject, viewMode, cardsPerRow, workingTenant }: NavigationPageProps) {
+export default function NavigationPage({ selectedModule, selectedClass, selectedModules, selectedClasses, readOnly, authInfo, selectedLayers, selectedObjectId, onSelectObject, viewMode, cardsPerRow, workingTenant, columnSort, onColumnSortChange, columnFilters, onColumnFiltersChange }: NavigationPageProps) {
   const [objects, setObjects] = useState<ObjectSummary[]>([]);
   const [detailCache, setDetailCache] = useState<Record<number, ObjectDetail>>({});
   const [loadingIds, setLoadingIds] = useState<Set<number>>(new Set());
@@ -697,9 +710,10 @@ export default function NavigationPage({ selectedModule, selectedClass, selected
   // Tri/filtre par colonne, vue tableau (plan-mark13.md action 2) : une seule
   // colonne triée à la fois par groupe (pas de tri multi-colonne), filtres
   // cumulables sur plusieurs colonnes du même groupe. 100% frontend, mêmes
-  // objets déjà chargés (detailCache) - aucun nouvel appel réseau.
-  const [columnSort, setColumnSort] = useState<Record<string, { attrName: string; direction: 'asc' | 'desc' } | null>>({});
-  const [columnFilters, setColumnFilters] = useState<Record<string, Record<string, Set<string> | null>>>({});
+  // objets déjà chargés (detailCache) - aucun nouvel appel réseau. État et
+  // sync URL (`colstate`) levés dans App.tsx (action 7 itération 3, voir
+  // NavigationPageProps ci-dessus) - columnSort/columnFilters reçus en
+  // props, plus de useState/useEffect local ici.
   const [columnFilterModal, setColumnFilterModal] = useState<{ groupKey: string; attrName: string; attrDef?: AttributeDefinition; pending: Set<string>; initial: Set<string> } | null>(null);
   const [showCreate, setShowCreate] = useState(false);
   const [editingObjectId, setEditingObjectId] = useState<number | null>(null);
@@ -807,7 +821,16 @@ export default function NavigationPage({ selectedModule, selectedClass, selected
   // Quand la sélection sidebar change (dépend des vrais Set, pas seulement
   // du mono dérivé : un 1->2 classes doit redéclencher le reset de l'UI
   // d'édition même si selectedModule/selectedClass restent tous deux null).
+  const isFirstSelectionMount = useRef(true);
   useEffect(() => {
+    // Correctif itération 4 (plan-mark13.md action 7) : ne pas écraser au
+    // tout premier montage l'état restauré depuis l'URL (colstate/tri-filtre
+    // de colonne notamment) - ce reset doit rester inchangé pour tout VRAI
+    // changement de sélection sidebar en cours de session.
+    if (isFirstSelectionMount.current) {
+      isFirstSelectionMount.current = false;
+      return;
+    }
     if (selectedModule) {
       setNewModule(selectedModule);
       setNewClass(selectedClass || '');
@@ -835,8 +858,8 @@ export default function NavigationPage({ selectedModule, selectedClass, selected
     // zéro au même titre que groupFilters/searchText - sinon un filtre posé
     // sur une classe réapparaît silencieusement si l'utilisateur y revient
     // plus tard, sans que le compteur de groupe ne le reflète entre-temps.
-    setColumnSort({});
-    setColumnFilters({});
+    onColumnSortChange({});
+    onColumnFiltersChange({});
     setColumnFilterModal(null);
   }, [selectedModules, selectedClasses, selectedModule, selectedClass]);
 
@@ -1027,7 +1050,7 @@ export default function NavigationPage({ selectedModule, selectedClass, selected
   };
 
   const cycleColumnSort = (groupKey: string, attrName: string) => {
-    setColumnSort((prev) => {
+    onColumnSortChange((prev) => {
       const current = prev[groupKey];
       if (!current || current.attrName !== attrName) return { ...prev, [groupKey]: { attrName, direction: 'asc' } };
       if (current.direction === 'asc') return { ...prev, [groupKey]: { attrName, direction: 'desc' } };
@@ -1107,7 +1130,7 @@ export default function NavigationPage({ selectedModule, selectedClass, selected
     // cochée retire le filtre de la colonne (équivalent à "Effacer le
     // filtre"), ça ne masque PAS toutes les lignes - une liste vide ne
     // serait jamais un filtre voulu par l'utilisateur.
-    setColumnFilters((prev) => ({
+    onColumnFiltersChange((prev) => ({
       ...prev,
       [groupKey]: { ...prev[groupKey], [attrName]: pending.size > 0 ? new Set(pending) : null },
     }));
@@ -1115,7 +1138,7 @@ export default function NavigationPage({ selectedModule, selectedClass, selected
   };
 
   const clearColumnFilter = (groupKey: string, attrName: string) => {
-    setColumnFilters((prev) => ({ ...prev, [groupKey]: { ...prev[groupKey], [attrName]: null } }));
+    onColumnFiltersChange((prev) => ({ ...prev, [groupKey]: { ...prev[groupKey], [attrName]: null } }));
     setColumnFilterModal(null);
   };
 

@@ -43,7 +43,7 @@
 | 4 | Vue tableau (Navigation) : groupes dépliés par défaut | ✅ fait — absorbée et résolue par l'action 6 (voir action 6) |
 | 5 | Palette de couleurs configurable pour les classes | 🔲 à faire |
 | 6 | Modale/carte objet : grouper les attributs par domaine (« sub-card »), hiérarchie carte de groupe→sous-carte | ✅ fait — carte de groupe/sous-carte + encarts par domaine livrés, 2 itérations de correctifs ; testeur-global vert |
-| 7 | État de la vue encodé dans l'URL (liens partageables) | 🔲 à faire — démarche interactive à ouvrir |
+| 7 | État de la vue encodé dans l'URL (liens partageables) | ✅ fait — React Router + URLSearchParams pour tenant/tunnel/vue/tri-filtre, 4 itérations de correctifs (localStorage destructif, race condition colstate, garde premier montage) ; testeur-global vert |
 | 8 | Rendre l'état actif visible (barre de contexte partagée) | 🔲 à faire — démarche interactive à ouvrir, lié à l'action 7 |
 | 9 | Socle de composants partagés (IHM) | ✅ fait — 3/3 groupes livrés, socle complet (voir plan-mark13.md) |
 | 10 | Contrat d'erreur unifié | 🔲 à faire — après l'action 9 (toast partagé) |

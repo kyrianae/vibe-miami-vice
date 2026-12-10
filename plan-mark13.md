@@ -456,37 +456,54 @@
   l'occasion de refondre toute la politique de persistance d'état en
   un seul mécanisme (URL), pas seulement d'en ajouter un de plus à côté
   de `localStorage`.
-- **Correctif** : **démarche interactive à ouvrir avant conception** —
-  décision d'architecture structurante à ne pas trancher seul :
-  - Mécanisme : adopter une librairie de routing (ex. react-router,
-    changement structurel assez large sur l'app entière) vs gestion
-    manuelle légère (`URLSearchParams` + `history.replaceState`, sans
-    librairie, suffisant si le besoin est uniquement "refléter l'état
-    courant dans l'URL pour pouvoir la copier", sans navigation
-    précédent/suivant du navigateur) ?
-  - Portée de l'état à encoder : au minimum page active + meta-classe/
-    classe sélectionnés + layers actifs + tenant de travail + mode
-    table/carte — à étendre au fur et à mesure des actions 1/2/3 de ce
-    plan (tri/filtre colonnes, multi-sélection, classes masquées
-    Diagramme) : cette action devrait probablement être conçue en
-    connaissance de ces extensions d'état, pas seulement l'existant,
-    pour éviter de refaire le mécanisme à chaque nouvelle action de
-    filtrage.
-  - Un lien partagé doit-il re-authentifier/respecter le RBAC du
-    destinataire (ex. un tenant dans l'URL que le destinataire n'a pas
-    le droit de voir) ? Comportement à définir (probablement : l'URL
-    encode une INTENTION d'affichage, le narrowing RBAC existant
-    s'applique normalement derrière, jamais un contournement — cohérent
-    avec le principe déjà acté que l'URL ne doit jamais élargir un
-    périmètre, seulement le proposer).
-- **Effort** : indéterminé avant les décisions ci-dessus — potentiellement
-  élevé si une librairie de routing est introduite (changement
-  structurel sur toute la navigation de l'app).
-- **Fichiers** : `frontend/src/App.tsx` (état central), probablement
-  toutes les pages (`NavigationPage.tsx`, `DiagramPage.tsx`,
-  `DashboardPage.tsx`, `OverviewPage.tsx`), `Sidebar.tsx`, `Navbar.tsx`.
-- **Statut** : 🔲 à faire — démarche interactive à ouvrir avant
-  conception, après clôture de Mark 12.
+- **Correctif — décidé en démarche interactive (2026-12-10)** :
+
+  **Mécanisme, mix retenu** : la page active devient une vraie route
+  **React Router** (nouvelle dépendance — ex. `/navigation`,
+  `/diagramme`, `/dashboard`, `/overview`, `/configuration`), remplaçant
+  le state `page` actuel piloté par le rail Sidebar (actions 1/11,
+  commits `0a604aa`/`7c97ec5`) ; tout le reste de l'état (tenant de
+  travail, axe layer/module + sélection du tunnel, classes/objets
+  sélectionnés, mode table/carte, cartes par ligne, tri/filtre de
+  colonne de l'action 2) reste encodé en `URLSearchParams` sur cette
+  route, pas de route dédiée par filtre. Le rail Sidebar pilote
+  désormais la navigation via React Router (`useNavigate`/`<Link>` ou
+  équivalent) plutôt que directement le state `page` — vérifier que ça
+  n'introduit pas de régression sur le rail tout juste livré (actions 1
+  et 11).
+
+  **Portée de l'état à encoder** : page (route) + tenant de travail +
+  axe/sélection du tunnel Sidebar (layers OU modules, classes, objets,
+  `hiddenObjectIds`) + mode table/carte + cartes par ligne + tri/filtre
+  de colonne actif (action 2, `NavigationPage.tsx`) — s'appuyer sur le
+  mapping d'état déjà documenté (`specifications/05-frontend.md`
+  §6.29/§6.31) plutôt que de redécouvrir cet état depuis zéro.
+
+  **RBAC (tranché 2026-12-10)** : l'URL encode une INTENTION
+  d'affichage — le narrowing RBAC existant (`tenant_read_filter_narrowed`
+  côté backend, rôles global-admin/tenant-admin/tenant-readonly) continue
+  de s'appliquer normalement derrière, jamais un contournement. Un
+  destinataire qui ouvre un lien pointant vers un tenant hors de son
+  périmètre voit son propre périmètre autorisé, pas une erreur bloquante
+  ni un élargissement.
+- **Effort** : élevé — nouvelle dépendance (React Router), restructuration
+  de la navigation entre pages (`App.tsx`, `Sidebar.tsx`), encodage
+  URLSearchParams sur un périmètre d'état large (tunnel, tenant, vue,
+  tri/filtre colonne).
+- **Fichiers** : `frontend/src/App.tsx` (état central + routing),
+  `frontend/src/components/Sidebar.tsx` (navigation inter-pages),
+  probablement toutes les pages (`NavigationPage.tsx`, `DiagramPage.tsx`,
+  `DashboardPage.tsx`, `OverviewPage.tsx`, `ConfigurationPage.tsx`),
+  `Navbar.tsx`, `package.json` (nouvelle dépendance).
+- **Statut** : ✅ fait — 4 itérations : (1) mécanisme React Router +
+  `URLSearchParams` pour encoder route/tenant/tunnel/vue/tri-filtre ;
+  (2) correctif d'un `localStorage` destructif sur lien partiel ; (3)
+  lift du colstate dans `App.tsx` pour éliminer une race condition
+  entre deux `useEffect` indépendants App.tsx/NavigationPage.tsx ; (4)
+  garde de premier montage pour ne pas écraser le colstate restauré
+  depuis un lien partagé. `testeur-global` vert (build + typage OK, 5
+  routes + route inconnue en fallback `/navigation` + lien avec
+  colstate répondent 200, conteneurs sains), 2026-12-10.
 
 ## 8. Rendre l'état actif visible (barre de contexte partagée)
 

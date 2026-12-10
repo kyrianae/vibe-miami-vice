@@ -15,6 +15,12 @@ export type CardsPerRow = 2 | 3 | 4 | 6;
 export type Page = 'configuration' | 'navigation' | 'diagramme' | 'dashboard' | 'overview';
 export type Theme = 'dark' | 'midnight' | 'light';
 
+// Axe niveau 1 du tunnel Sidebar (plan-mark13.md action 1) : remonté ici
+// (plan-mark13.md action 7, état encodé dans l'URL) depuis un ex-state local
+// de `components/Sidebar.tsx`, pour être piloté/persisté par `App.tsx` au
+// même titre que `selectedLayers`/`selectedModules` ci-dessous.
+export type TunnelAxis = 'layer' | 'module';
+
 export interface AttributeDefinition {
   domain: string;
   name: string;
