@@ -1907,7 +1907,15 @@ export default function NavigationPage({ selectedModule, selectedClass, selected
               <span className="badge badge-class">{group.class}</span>
               <span style={{ fontSize: 13, color: 'var(--color-text-muted)', fontWeight: 400, marginLeft: 12 }}>({group.objects.length})</span>
             </h2>
-            <span style={{ fontSize: 14, color: 'var(--color-text-muted)' }}>{isExpanded ? '▲' : '▼'}</span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              {!readOnly && <button
+                className="btn btn-primary"
+                style={{ fontSize: 12, padding: '3px 10px', lineHeight: '1.4' }}
+                onClick={(e) => { e.stopPropagation(); handleSelectNewClass(group.module, group.class); setEditingObjectId(null); setShowCreate(true); }}
+                title={`Ajouter un ${group.class}`}
+              >+</button>}
+              <span style={{ fontSize: 14, color: 'var(--color-text-muted)' }}>{isExpanded ? '▲' : '▼'}</span>
+            </div>
           </div>
         </div>
         {isExpanded && (
