@@ -27,12 +27,22 @@ flowchart TD
 
     B -->|"non — cas par défaut<br/>(majorité des demandes)"| W
 
-    W --> T["testeur<br/>tests ciblés"]
-    T --> P["pessimiste<br/>analyse critique"]
-    T --> C["candide<br/>refait indépendamment"]
+    W --> CPLX{"Palier de complexité<br/>jugé par orchestrateur"}
 
-    P --> ARB{"orchestrateur<br/>arbitre"}
+    CPLX -->|"Minimal<br/>mécanique, 1 fichier, risque ~nul"| T1["testeur<br/>tests ciblés"]
+    CPLX -->|"Réduit<br/>petite tâche, angles multiples"| T2["testeur<br/>tests ciblés"]
+    CPLX -->|"Normal (défaut)<br/>dès qu'un doute existe"| T3["testeur<br/>tests ciblés"]
+
+    T2 --> PC["analyste combiné<br/>(pessimiste + candide en 1 rapport)"]
+    T3 --> P["pessimiste<br/>analyse critique"]
+    T3 --> C["candide<br/>refait indépendamment"]
+
+    T1 --> ARB{"orchestrateur<br/>arbitre"}
+    PC --> ARB
+    P --> ARB
     C --> ARB
+
+    ARB -.->|"résumé worker révèle<br/>plus de complexité"| T3
 
     ARB -->|corrections ciblées| W
     ARB -.->|bloqué| U["Utilisateur<br/>décision requise"]
@@ -44,9 +54,11 @@ flowchart TD
     classDef speckit fill:#e1ede9,stroke:#2f6e66,color:#2b2520;
     classDef user fill:#f3e4d4,stroke:#a05a24,color:#2b2520;
     classDef commit fill:#e1ede9,stroke:#2f6e66,stroke-width:2px,color:#2b2520;
+    classDef light fill:#eef2ff,stroke:#4f5fae,color:#2b2520;
     class S1,S2,S3 speckit;
     class U user;
     class CM commit;
+    class T1,PC light;
 ```
 
 ## Lecture du diagramme
@@ -54,12 +66,28 @@ flowchart TD
 Le portail de décision évalue les deux conditions de la règle 1bis.
 « Oui » (les deux réunies) ouvre Speckit, qui produit spec/plan/tasks
 *avant* que `worker` n'implémente. « Non » — le cas par défaut — saute
-directement à `worker`. À partir de là, le chemin est identique :
-`testeur` teste, puis `pessimiste` et `candide` relisent en parallèle
-sous deux angles différents, et `orchestrateur` arbitre — il boucle
-vers `worker` pour une correction ciblée, bascule vers l'utilisateur
-quand il est bloqué (trait pointillé), ou laisse `testeur-global`
-valider l'ensemble avant de commit.
+directement à `worker`.
+
+À partir de `worker`, l'orchestrateur juge le **palier de complexité**
+de la revue croisée (trois niveaux, jamais choisi par défaut) :
+- **Minimal** (mécanique, un seul fichier, risque de régression
+  quasi nul) : `testeur` seul, pas de `pessimiste`/`candide`.
+- **Réduit** (petite tâche mais plusieurs angles possibles) :
+  `testeur` + un analyste combiné couvrant les deux angles en un seul
+  rapport.
+- **Normal** (défaut dès qu'un doute existe) : `testeur` +
+  `pessimiste` + `candide`, les 3 en parallèle.
+
+Si en cours de route le résumé de `worker` révèle une complexité plus
+grande que prévue, l'orchestrateur rattrape en dispatchant
+`pessimiste`/`candide` avant d'arbitrer (trait pointillé vers le
+palier normal) — jamais de maintien sur un palier allégé par inertie.
+
+Depuis l'arbitrage, le chemin est identique quel que soit le palier :
+`orchestrateur` arbitre — il boucle vers `worker` pour une correction
+ciblée, bascule vers l'utilisateur quand il est bloqué (trait
+pointillé), ou laisse `testeur-global` valider l'ensemble avant de
+commit.
 
 Agents impliqués : `orchestrateur`, `worker`, `testeur`, `pessimiste`,
 `candide`, `testeur-global` — pas d'agent « optimiste » ni « arbitre » :
