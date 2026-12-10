@@ -421,7 +421,7 @@ export default function Sidebar({
   };
 
   const pageIcons: { value: Page; icon: string; label: string }[] = [
-    { value: 'navigation', icon: '👁', label: 'Navigation' },
+    { value: 'navigation', icon: '🧭', label: 'Navigation' },
     { value: 'dashboard', icon: '🪟', label: 'Dashboard' },
     { value: 'diagramme', icon: '🌳', label: 'Diagramme' },
   ];
@@ -443,22 +443,6 @@ export default function Sidebar({
             {p.icon}
           </button>
         ))}
-
-        {showFilterTunnel && (
-          <>
-            <div className="sidebar-rail-separator" />
-            <button
-              type="button"
-              className={`sidebar-rail-icon${pinned ? ' sidebar-rail-icon-active' : ''}`}
-              aria-pressed={pinned}
-              aria-label={pinned ? 'Panneau de filtres épinglé (cliquer pour détacher)' : 'Afficher le panneau de filtres'}
-              title="Filtres (Layer/Module → Classes → Objets)"
-              onClick={() => setPinned((p) => !p)}
-            >
-              🧭
-            </button>
-          </>
-        )}
 
         <div className="sidebar-rail-spacer" />
 
@@ -593,7 +577,19 @@ export default function Sidebar({
       {showFilterTunnel && (
       <div className="sidebar-panel">
         <div className="sidebar-panel-header">
-          <h3>Filtres</h3>
+          <div className="sidebar-panel-header-top">
+            <h3>Filtres</h3>
+            <button
+              type="button"
+              className={`sidebar-panel-pin-btn${pinned ? ' sidebar-rail-icon-active' : ''}`}
+              aria-pressed={pinned}
+              aria-label={pinned ? 'Panneau de filtres épinglé (cliquer pour détacher)' : 'Afficher le panneau de filtres'}
+              title="Filtres (Layer/Module → Classes → Objets)"
+              onClick={() => setPinned((p) => !p)}
+            >
+              📌
+            </button>
+          </div>
           <SegmentedControl
             options={[
               { value: 'module', label: 'Module' },

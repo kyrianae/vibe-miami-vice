@@ -2740,13 +2740,16 @@ même plan (incohérence des icônes œil meta-classe/layer vs classe —
 éliminée par construction, un seul niveau porte encore cette icône).
 
 **Rail d'icônes replié par défaut** (façon Grafana, `--sidebar-rail-width`,
-52px) : une seule icône aujourd'hui (🧭, bascule `pinned`), prévu pour en
-accueillir d'autres. Le panneau de filtres (`.sidebar-panel`) est un
-overlay en `position: absolute` ancré au bord droit du rail — ne pousse
-jamais `.main-content` (pas de reflow) — révélé par CSS pur
-(`.sidebar:hover`, `.sidebar:focus-within` pour l'accessibilité clavier) ou
-épinglé via le bouton du rail (`pinned`, state local, reste ouvert sans
-survol).
+52px), §6.31 pour le détail des icônes de page. Le panneau de filtres
+(`.sidebar-panel`) est un overlay en `position: absolute` ancré au bord
+droit du rail — ne pousse jamais `.main-content` (pas de reflow) — révélé
+par CSS pur (`.sidebar:hover`, `.sidebar:focus-within` pour
+l'accessibilité clavier) ou épinglé via un bouton épingle (`📌`,
+`.sidebar-panel-pin-btn`) en haut à droite de `.sidebar-panel-header`
+(`pinned`, state local, reste ouvert sans survol — **correctif UI
+2026-12-10** : déplacé du rail, où il occupait une icône séparée
+(bascule `🧭`), vers le panneau lui-même ; le rail ne porte plus de bouton
+dédié aux filtres, seules les icônes de page y figurent).
 
 **Tunnel séquentiel 3 niveaux**, un seul niveau "ouvert" (grand,
 scrollable — seule zone de scroll de la Sidebar, rail/en-tête/pied fixes)
@@ -2969,15 +2972,21 @@ absorbe aussi tous les autres groupes de l'ex-Navbar (thème, tenant de
 travail, RO/RW, vue tableau/carte, déconnexion).
 
 **Rail (haut en bas)** :
-1. 3 icônes de page toujours visibles : Navigation (👁), Dashboard (🪟),
+1. 3 icônes de page toujours visibles : Navigation (🧭, **correctif UI
+   2026-12-10** : anciennement 👁, changée car 🧭 libérée par le retrait du
+   bouton épingle du rail, cf. point 2 ci-dessous), Dashboard (🪟),
    Diagramme (🌳) — `aria-label` = nom de page (inchangé par rapport aux
    anciens libellés de bouton Navbar, `gotoPage()` des tests e2e reste
    compatible).
-2. Icône Filtres (🧭, tunnel §6.29) — **masquée** sur Dashboard/Overview
-   (`showFilterTunnel = page !== 'dashboard' && page !== 'overview'`,
-   seule branche de rendu de `Sidebar.tsx` qui dépend de `page` en dehors
-   de la navigation elle-même — le tunnel lui-même reste invariant par
-   page, cf. §6.29).
+2. Pas d'icône dédiée Filtres dans le rail (tunnel §6.29) — le panneau
+   s'ouvre toujours au survol/focus, **correctif UI 2026-12-10** : le
+   bouton épingle (`pinned`) qui occupait une icône séparée du rail
+   (`🧭`) est retiré du rail et déplacé dans `.sidebar-panel-header`
+   (`📌`, `.sidebar-panel-pin-btn`) ; la visibilité du panneau reste
+   pilotée par `showFilterTunnel = page !== 'dashboard' && page !==
+   'overview'` (seule branche de rendu de `Sidebar.tsx` qui dépend de
+   `page` en dehors de la navigation elle-même — le tunnel lui-même reste
+   invariant par page, cf. §6.29).
 3. Séparateur visuel (`.sidebar-rail-separator`), espaceur flexible
    (`.sidebar-rail-spacer`), puis en bas du rail : icône Configuration
    (⚙️, visible si `authInfo.isGlobalAdmin || authInfo.isTenantAdmin`,
