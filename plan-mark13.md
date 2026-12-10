@@ -258,15 +258,22 @@
   filtrés indépendamment du dépli (useEffect "Auto-load", ~ligne
   856-875) — pas un problème de performance à gérer, uniquement un état
   d'affichage par défaut à inverser.
-- **Correctif** : initialiser/synchroniser `expandedGroups` pour
-  contenir toutes les clés de `grouped` par défaut (ex. `useEffect` qui
-  ajoute les nouvelles clés de groupe au fur et à mesure qu'elles
-  apparaissent, sans effacer un repli manuel déjà fait par
-  l'utilisateur sur un groupe existant).
-- **Effort** : faible — un `useEffect` + ajustement de l'état initial,
-  aucun changement backend.
-- **Fichiers** : `frontend/src/pages/NavigationPage.tsx`.
-- **Statut** : 🔲 à faire — après clôture de Mark 12.
+- **Correctif — absorbé par l'action 6 (2026-12-10)** : cette action
+  n'a plus de traitement séparé. L'action 6 reconstruit de toute façon
+  le mécanisme de carte de groupe (collapse par classe, partagé vue
+  tableau/vue carte) — le comportement par défaut demandé ici (tout
+  expand, repliable au nom de la classe) est directement spécifié dans
+  l'action 6 ci-dessous, avec en plus la règle de reset au changement de
+  filtre Sidebar précisée le même jour. Pas de dispatch séparé à
+  prévoir.
+- **Effort** : nul en tant qu'action séparée — couvert par le build de
+  l'action 6.
+- **Fichiers** : `frontend/src/pages/NavigationPage.tsx` (même chantier
+  que l'action 6).
+- **Statut** : ✅ fait — absorbée et résolue par l'action 6 (clôturée
+  2026-12-10, testeur-global vert), pas seulement « par conception » :
+  `collapsedGroups` démarre bien vide (tout expand par défaut) avec
+  reset sur changement de filtre Sidebar. Voir action 6 pour le détail.
 
 ## 5. Palette de couleurs configurable pour les classes
 
@@ -359,22 +366,74 @@
   regroupement visuel par domaine. Voir aussi l'audit 4.3 (jargon du
   méta-modèle exposé littéralement dans les libellés, ex. « joint 1:1
   — identification », « datasource — details »).
-- **Correctif** : dans la modale fiche objet ET dans la vue carte,
-  regrouper les attributs par leur `domain` — un cadre/bloc visuel
-  distinct par domaine (« sub-card »), avec tous les attributs de ce
-  domaine affichés à l'intérieur, plutôt qu'une liste plate avec le
-  domaine en simple annotation textuelle. Ordre des cadres : probablement
-  l'ordre d'apparition des domaines dans le schéma (premier attribut
-  rencontré de ce domaine détermine la position du cadre) — à confirmer
-  au dispatch si un ordre différent est souhaité. Profiter de l'occasion
-  pour alléger le jargon affiché (audit 4.3) : le type technique
-  (joint/datasource/csv...) n'a pas besoin d'être visible en permanence
-  si le regroupement par domaine suffit à structurer la lecture.
-- **Effort** : moyen — restructuration du rendu des attributs (modale +
-  carte) en `NavigationPage.tsx`, pas de changement backend/schéma
-  (le champ `domain` existe déjà sur chaque attribut).
+- **Correctif — précisé et élargi (2026-12-10)**, hiérarchie visuelle à
+  2 niveaux de cartes, cohérente entre vue tableau et vue carte :
+
+  **Niveau 1 — carte de groupe (par classe)** : le groupement par classe
+  dans la vue liste (actuellement un `<div className="card">` avec
+  en-tête repliable, `expandedGroups`) devient visuellement une « carte »
+  à part entière, repliable au nom de la classe exactement comme
+  aujourd'hui (même mécanisme de collapse, juste un traitement visuel de
+  carte plutôt qu'un bloc nu). Un seul mécanisme de groupe, partagé entre
+  vue tableau et vue carte (cohérent avec le correctif du 2026-12-10 qui
+  a déjà unifié le collapse des deux vues, commit `5410842`).
+
+  **Expand par défaut + reset sur changement de filtre Sidebar
+  (précisé 2026-12-10, absorbe l'action 4)** : par défaut, toutes les
+  cartes de groupe sont dépliées (`expandedGroups` contient toutes les
+  clés de `grouped` dès leur apparition) — l'utilisateur peut replier
+  une carte individuellement au nom de sa classe, comme aujourd'hui.
+  Un repli manuel est préservé tant que la sélection Sidebar ne change
+  pas (navigation normale dans la page, changement de vue
+  tableau/carte, etc.) — **mais toute modification du filtre dans le
+  tunnel Sidebar (changement de layer/module/classes sélectionnées)
+  repart de zéro** : `expandedGroups` est réinitialisé à « tout déplié »
+  plutôt que de tenter de faire persister un repli manuel across un
+  nouveau périmètre de sélection.
+
+  **Niveau 2 — sous-carte (contenu du groupe)** : à l'intérieur de la
+  carte de groupe, le contenu devient lui-même une « sous-carte » :
+  - En **vue tableau** : le `<table>` de la classe est la sous-carte
+    (cadre visuel distinct à l'intérieur de la carte de groupe).
+  - En **vue carte** : chaque objet (actuellement un `.card-view-card`
+    dans la grille) est une sous-carte à l'intérieur de la carte de
+    groupe.
+
+  **Regroupement par domaine (demande d'origine, confirmée inchangée)** :
+  dans la modale fiche objet ET dans chaque sous-carte objet de la vue
+  carte, les attributs sont regroupés par leur `domain` — un
+  cadre/encart visuel distinct par domaine (une 3e strate d'imbrication
+  en vue carte : carte de groupe → sous-carte objet → encart de domaine),
+  avec tous les attributs de ce domaine affichés à l'intérieur, plutôt
+  qu'une liste plate avec le domaine en simple annotation textuelle.
+  Ordre des encarts : probablement l'ordre d'apparition des domaines
+  dans le schéma (premier attribut rencontré de ce domaine détermine la
+  position de l'encart) — à confirmer au dispatch si un ordre différent
+  est souhaité. Profiter de l'occasion pour alléger le jargon affiché
+  (audit 4.3) : le type technique (joint/datasource/csv...) n'a pas
+  besoin d'être visible en permanence si le regroupement par domaine
+  suffit à structurer la lecture.
+
+  La vue tableau garde ses colonnes à plat à l'intérieur de sa
+  sous-carte (une colonne par attribut reste la bonne unité pour un
+  tableau) — le regroupement par domaine en encarts ne s'applique qu'à
+  la modale et à la vue carte, pas à la vue tableau elle-même.
+- **Effort** : moyen/élevé — restructuration visuelle à 2-3 niveaux
+  (modale + vue carte + vue tableau) en `NavigationPage.tsx`, pas de
+  changement backend/schéma (le champ `domain` existe déjà sur chaque
+  attribut).
 - **Fichiers** : `frontend/src/pages/NavigationPage.tsx`.
-- **Statut** : 🔲 à faire — après clôture de Mark 12.
+- **Statut** : ✅ fait — hiérarchie visuelle à 2 niveaux livrée (carte de
+  groupe/sous-carte, vue tableau + vue carte, CSS `.object-group`/
+  `.object-subcard`) ; expand par défaut avec reset sur sélection
+  Sidebar via le state `collapsedGroups` (absorbe et résout bien
+  l'action 4, pas seulement « par conception ») ; regroupement des
+  attributs par domaine en encarts `.domain-group` (modale + vue carte,
+  ordre d'apparition dans le schéma) ; jargon technique allégé (audit
+  4.3). 2 itérations de correction : bug de race condition sur le
+  premier montage (0 sélection) corrigé en inversant la logique de
+  state `collapsedGroups` ; clipping CSS de l'autosuggest corrigé en
+  retirant `overflow:hidden` de `.object-group`. testeur-global vert.
 
 ## 7. État de la vue encodé dans l'URL (liens partageables)
 

@@ -675,7 +675,13 @@ export default function NavigationPage({ selectedModule, selectedClass, selected
   const [objects, setObjects] = useState<ObjectSummary[]>([]);
   const [detailCache, setDetailCache] = useState<Record<number, ObjectDetail>>({});
   const [loadingIds, setLoadingIds] = useState<Set<number>>(new Set());
-  const [expandedGroups, setExpandedGroups] = useState<Set<string>>(new Set());
+  // collapsedGroups (plutôt qu'expandedGroups) : contient les clés repliées
+  // manuellement par l'utilisateur. Vide par défaut = tout déplié par
+  // défaut, sans avoir besoin de connaître à l'avance les clés de `grouped`
+  // (correctif itération 2, plan-mark13.md action 6 : l'ancienne approche
+  // expandedGroups recalculée par closure pouvait rester vide en
+  // permanence en cas de race condition au premier montage).
+  const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(new Set());
   // Filtre texte par groupe de classe (plan-mark3.md action 15, point 4) :
   // une case par card, filtre d'affichage pur sur les lignes déjà chargées -
   // ne touche jamais `objects`/`detailCache`.
@@ -812,7 +818,14 @@ export default function NavigationPage({ selectedModule, selectedClass, selected
     setShowCreate(false);
     setEditingObjectId(null);
     setNewAttrs({});
-    setExpandedGroups(new Set());
+    // Action 6/4 (plan-mark13.md), correctif itération 2 : tout déplié par
+    // défaut sur le nouveau périmètre de sélection - collapsedGroups vide
+    // couvre déjà ce cas sans recalculer les clés de `grouped` (plus de
+    // dépendance à `objects`/`classes` pour ce point, plus de race condition
+    // possible au premier montage). Repli manuel individuel toujours
+    // possible ensuite tant que la sélection ne change pas (toggleGroup
+    // n'est pas appelé ici).
+    setCollapsedGroups(new Set());
     setInlineEdit(null);
     setJointEdit(null);
     setGroupFilters({});
@@ -825,7 +838,7 @@ export default function NavigationPage({ selectedModule, selectedClass, selected
     setColumnSort({});
     setColumnFilters({});
     setColumnFilterModal(null);
-  }, [selectedModules, selectedClasses, selectedModule, selectedClass, classes]);
+  }, [selectedModules, selectedClasses, selectedModule, selectedClass]);
 
   // Scoping réel (correctif post-plan-mark13.md action 1 itération 2) :
   // selectedModules/selectedClasses (vrais Set du tunnel Sidebar) priment
@@ -905,10 +918,17 @@ export default function NavigationPage({ selectedModule, selectedClass, selected
   }, [filtered.map((o) => o.id).join(',')]);
 
   const toggleGroup = async (groupKey: string) => {
-    const next = new Set(expandedGroups);
-    if (next.has(groupKey)) { next.delete(groupKey); setExpandedGroups(next); return; }
-    next.add(groupKey);
-    setExpandedGroups(next);
+    const next = new Set(collapsedGroups);
+    if (next.has(groupKey)) {
+      // Était replié -> on déplie : retire du Set + charge les données.
+      next.delete(groupKey);
+      setCollapsedGroups(next);
+    } else {
+      // Était déplié -> on replie : ajoute au Set, pas de chargement.
+      next.add(groupKey);
+      setCollapsedGroups(next);
+      return;
+    }
     const group = grouped[groupKey];
     if (!group) return;
     const toLoad = group.objects.filter((o) => !detailCache[o.id]);
@@ -1832,16 +1852,15 @@ export default function NavigationPage({ selectedModule, selectedClass, selected
   // une fois par classe sélectionnée (correctif régression multi-classe,
   // cf. commentaire plus bas sur la vue carte). Reprend telle quelle la
   // logique de l'ex-bloc mono-classe : recherche, troncature MAX_OBJECTS,
-  // card_visible_domains, double-clic édition. Collapse par groupe
-  // (correctif itération 2) : partage `expandedGroups`/`toggleGroup` avec
-  // la vue tableau - même format de clé ("<module>::<class>"), repliée par
-  // défaut (voir reset de expandedGroups dans l'effet de sélection
-  // sidebar ci-dessus) - évite de déplier des dizaines de grilles entières
-  // sur une sélection ambiguë (2+ classes/modules).
+  // card_visible_domains, double-clic édition. Collapse par groupe :
+  // partage `collapsedGroups`/`toggleGroup` avec la vue tableau - même
+  // format de clé ("<module>::<class>"), dépliée par défaut (voir reset de
+  // collapsedGroups dans l'effet de sélection sidebar ci-dessus, correctif
+  // itération 2) - repli manuel individuel toujours possible ensuite.
   const renderCardGroup = (groupKey: string, group: { module: string; class: string; objects: ObjectSummary[] }) => {
     const classDef = getClassDef(group.module, group.class);
     if (!classDef) return null;
-    const isExpanded = expandedGroups.has(groupKey);
+    const isExpanded = !collapsedGroups.has(groupKey);
     const cardSearchNeedle = searchText.trim().toLowerCase();
     const classObjects = cardSearchNeedle
       ? group.objects.filter((o) => rowMatchesFilter(o, classDef.attributes.map((a) => a.name), classDef.attributes, cardSearchNeedle))
@@ -1853,8 +1872,12 @@ export default function NavigationPage({ selectedModule, selectedClass, selected
     const cardObjects = truncated ? allCardObjects.slice(0, MAX_OBJECTS) : allCardObjects;
 
     return (
-      <div key={groupKey} style={{ marginBottom: 20 }}>
-        <div className="card" style={{ marginBottom: 8, cursor: 'pointer' }} onClick={() => toggleGroup(groupKey)}>
+      <div className="object-group" key={groupKey}>
+        <div
+          className={`object-group-header${isExpanded ? ' expanded' : ''}`}
+          style={{ cursor: 'pointer' }}
+          onClick={() => toggleGroup(groupKey)}
+        >
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <h2 style={{ margin: 0 }}>
               {!selectedModule && <span className="badge badge-module" style={{ marginRight: 8 }}>{group.module}</span>}
@@ -1865,13 +1888,14 @@ export default function NavigationPage({ selectedModule, selectedClass, selected
           </div>
         </div>
         {isExpanded && (
-          cardObjects.length === 0 ? (
+          <div className="object-group-body">
+          {cardObjects.length === 0 ? (
             classObjects.length === 0 ? (
-              <div className="card">
+              <div className="object-subcard">
                 <p style={{ textAlign: 'center', color: 'var(--color-text-muted)', margin: 0 }}>Aucun objet trouvé</p>
               </div>
             ) : (
-              <div className="card">
+              <div className="object-subcard">
                 <p style={{ textAlign: 'center', color: 'var(--color-text-muted)', margin: 0 }}>
                   {classObjects.some((o) => loadingIds.has(o.id)) ? 'Chargement des objets…' : 'Objet(s) indisponible(s) — échec du chargement.'}
                 </p>
@@ -1880,7 +1904,7 @@ export default function NavigationPage({ selectedModule, selectedClass, selected
           ) : (
             <div className={`card-view-grid card-view-grid-${cardsPerRow}`}>
               {truncated && (
-                <div className="card" style={{ gridColumn: '1 / -1' }}>
+                <div className="object-subcard" style={{ gridColumn: '1 / -1' }}>
                   <p style={{ textAlign: 'center', margin: 0 }}>
                     Affichage limité à {MAX_OBJECTS} objets sur {allCardObjects.length} — passez en vue tableau pour tout voir.
                   </p>
@@ -1894,44 +1918,68 @@ export default function NavigationPage({ selectedModule, selectedClass, selected
                       <span className="badge badge-class">{o.class}</span>
                       <span style={{ marginLeft: 6, fontSize: 11, color: 'var(--color-text-muted)' }}>#{o.id}</span>
                     </h4>
-                    {o.attributes.map((a) => {
-                      const attrDef = classDef.attributes.find((x) => x.name === a.name);
-                      if (attrDef && !isFieldVisible(attrDef, rowValues)) return null;
-                      // Domaines visibles dans les cartes (plan-mark5.md action 2) :
-                      // filtre d'affichage propre à cette vue carte, jamais la vue
-                      // tableau ci-dessus ni le formulaire modal.
-                      if (classDef.card_visible_domains && classDef.card_visible_domains.length > 0
-                        && attrDef && !classDef.card_visible_domains.map((d) => d.trim()).includes(attrDef.domain.trim())) {
-                        return null;
-                      }
-                      if (attrDef?.type === 'boolean') {
-                        return (
-                          <div className="card-view-card-attr" key={a.name}>
-                            <span className="attr-name">{a.name}</span>
-                            <input type="checkbox" checked={a.values[0] === 'true'} disabled />
-                          </div>
-                        );
-                      }
-                      const placeholder = attrDef?.type === 'image' && a.values.length > 1
-                        ? `(${a.values.length} images — voir fiche objet)`
-                        : formatCardPlaceholder(attrDef?.type);
-                      const displayValue = placeholder !== null
-                        ? (a.values.length > 0 ? placeholder : '')
-                        : attrDef?.type === 'datasource'
-                          ? a.values.map((v) => formatValue({ joint_id: Number(v) })).join(', ')
-                          : a.values.map((v) => formatValue(v)).join(', ');
-                      return (
-                        <div className="card-view-card-attr" key={a.name}>
-                          <span className="attr-name">{a.name}</span>
-                          <span className="attr-value">{displayValue || '—'}</span>
+                    {(() => {
+                      // Regroupement par domaine (plan-mark13.md action 6,
+                      // niveau 3) : un encart par `domain`, ordre d'apparition
+                      // du domaine dans le schéma (premier attribut rencontré
+                      // de ce domaine), pas un tri alphabétique. Itère
+                      // `classDef.attributes` (ordre du schéma) plutôt que
+                      // `o.attributes` (ordre API) - correctif itération 2 :
+                      // source d'ordre unique, cohérente avec la modale.
+                      const domainOrder: string[] = [];
+                      const byDomain: Record<string, JSX.Element[]> = {};
+                      classDef.attributes.forEach((attrDef) => {
+                        const a = o.attributes.find((x) => x.name === attrDef.name);
+                        if (!a) return;
+                        if (!isFieldVisible(attrDef, rowValues)) return;
+                        // Domaines visibles dans les cartes (plan-mark5.md action 2) :
+                        // filtre d'affichage propre à cette vue carte, jamais la vue
+                        // tableau ci-dessus ni le formulaire modal.
+                        if (classDef.card_visible_domains && classDef.card_visible_domains.length > 0
+                          && attrDef && !classDef.card_visible_domains.map((d) => d.trim()).includes(attrDef.domain.trim())) {
+                          return;
+                        }
+                        let node: JSX.Element;
+                        if (attrDef?.type === 'boolean') {
+                          node = (
+                            <div className="card-view-card-attr" key={a.name}>
+                              <span className="attr-name">{a.name}</span>
+                              <input type="checkbox" checked={a.values[0] === 'true'} disabled />
+                            </div>
+                          );
+                        } else {
+                          const placeholder = attrDef?.type === 'image' && a.values.length > 1
+                            ? `(${a.values.length} images — voir fiche objet)`
+                            : formatCardPlaceholder(attrDef?.type);
+                          const displayValue = placeholder !== null
+                            ? (a.values.length > 0 ? placeholder : '')
+                            : attrDef?.type === 'datasource'
+                              ? a.values.map((v) => formatValue({ joint_id: Number(v) })).join(', ')
+                              : a.values.map((v) => formatValue(v)).join(', ');
+                          node = (
+                            <div className="card-view-card-attr" key={a.name}>
+                              <span className="attr-name">{a.name}</span>
+                              <span className="attr-value">{displayValue || '—'}</span>
+                            </div>
+                          );
+                        }
+                        const domain = attrDef?.domain || '';
+                        if (!byDomain[domain]) { byDomain[domain] = []; domainOrder.push(domain); }
+                        byDomain[domain].push(node);
+                      });
+                      return domainOrder.map((domain) => (
+                        <div className="domain-group" key={domain || '(sans domaine)'}>
+                          {domain && <h5 className="domain-group-title">{domain}</h5>}
+                          {byDomain[domain]}
                         </div>
-                      );
-                    })}
+                      ));
+                    })()}
                   </div>
                 );
               })}
             </div>
-          )
+          )}
+          </div>
         )}
       </div>
     );
@@ -2028,14 +2076,23 @@ export default function NavigationPage({ selectedModule, selectedClass, selected
               </div>
             )}
 
-            {selectedClassDef && selectedClassDef.attributes.map((attr) => {
+            {selectedClassDef && (() => {
+              // Regroupement par domaine (plan-mark13.md action 6, niveau 3) :
+              // renderOneAttr garde le rendu par type d'attribut tel quel
+              // (switch sur attr.type), le groupement par domaine est fait
+              // une fois tous les nœuds produits - ordre d'apparition du
+              // domaine dans le schéma, pas un tri alphabétique. Les labels
+              // perdent la mention explicite du domaine (porté par le titre
+              // de l'encart) et le jargon technique brut quand il n'apporte
+              // rien de plus que le regroupement/l'input déjà affiché.
+              const renderOneAttr = (attr: AttributeDefinition) => {
               if (!isFieldVisible(attr, currentFormValues)) return null;
               if (attr.type === 'joint-1-1') {
                 const selected = jointValues[attr.name] || [];
                 const cascadeChain = computeCascadeChain(attr, classes);
                 return (
                   <div className="form-group" key={attr.name}>
-                    <label>{attr.name} <span style={{ color: 'var(--color-text-muted)' }}>(joint 1:1 — {attr.domain})</span></label>
+                    <label>{attr.name} <span style={{ color: 'var(--color-text-muted)' }}>(lien unique)</span></label>
                     {cascadeChain ? (
                       <CascadeJointSelect
                         chain={cascadeChain}
@@ -2066,7 +2123,7 @@ export default function NavigationPage({ selectedModule, selectedClass, selected
                 const selectedObjs = candidates.filter((c) => selected.includes(c.id));
                 return (
                   <div className="form-group" key={attr.name}>
-                    <label>{attr.name} <span style={{ color: 'var(--color-text-muted)' }}>(joint 1:N — {attr.domain})</span></label>
+                    <label>{attr.name} <span style={{ color: 'var(--color-text-muted)' }}>(liens multiples)</span></label>
                     <div style={{ display: 'flex', gap: 12 }}>
                       <div style={{ flex: 1 }}>
                         <div style={{ fontSize: 12, fontWeight: 600, marginBottom: 4, color: 'var(--color-text-muted)' }}>Disponibles ({available.length})</div>
@@ -2122,7 +2179,7 @@ export default function NavigationPage({ selectedModule, selectedClass, selected
                   const refKey = (r: LogoEntry) => `${r.class}:${r.object_id}:${r.attribute}:${r.version}`;
                   return (
                     <div className="form-group" key={attr.name}>
-                      <label>{attr.name} <span style={{ color: 'var(--color-text-muted)' }}>(logo — {attr.domain})</span></label>
+                      <label>{attr.name}</label>
                       <div
                         onClick={() => logoInputRefs.current[attr.name]?.click()}
                         title="Cliquer pour changer le logo"
@@ -2195,7 +2252,7 @@ export default function NavigationPage({ selectedModule, selectedClass, selected
                   const draft = imageUrlDraft[attr.name] || { url: '', download: false };
                   return (
                     <div className="form-group" key={attr.name}>
-                      <label>{attr.name} <span style={{ color: 'var(--color-text-muted)' }}>(galerie image — {attr.domain})</span></label>
+                      <label>{attr.name} <span style={{ color: 'var(--color-text-muted)' }}>(galerie)</span></label>
                       {(pending.length > 0 || downloads.length > 0) ? (
                         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 6 }}>
                           {pending.map((value) => {
@@ -2274,7 +2331,7 @@ export default function NavigationPage({ selectedModule, selectedClass, selected
 
                 return (
                   <div className="form-group" key={attr.name}>
-                    <label>{attr.name} <span style={{ color: 'var(--color-text-muted)' }}>({attr.type} — {attr.domain})</span></label>
+                    <label>{attr.name} <span style={{ color: 'var(--color-text-muted)' }}>({attr.type === 'csv' ? 'CSV' : 'fichier'})</span></label>
                     {currentPointer && !picked && (
                       <div style={{ fontSize: 12, color: 'var(--color-text-muted)', marginBottom: 4 }}>
                         Fichier actuel : {currentPointer.filename}
@@ -2305,7 +2362,7 @@ export default function NavigationPage({ selectedModule, selectedClass, selected
                 const current = newAttrs[attr.name] || '';
                 return (
                   <div className="form-group" key={attr.name}>
-                    <label>{attr.name} <span style={{ color: 'var(--color-text-muted)' }}>(datasource — {attr.domain})</span></label>
+                    <label>{attr.name}</label>
                     <select
                       value={current}
                       onChange={(e) => setNewAttrs({ ...newAttrs, [attr.name]: e.target.value })}
@@ -2324,7 +2381,7 @@ export default function NavigationPage({ selectedModule, selectedClass, selected
                 const current = newAttrs[attr.name] || '';
                 return (
                   <div className="form-group" key={attr.name}>
-                    <label>{attr.name} <span style={{ color: 'var(--color-text-muted)' }}>({attr.type} — {attr.domain})</span></label>
+                    <label>{attr.name}</label>
                     <select
                       value={current}
                       onChange={(e) => setNewAttrs({ ...newAttrs, [attr.name]: e.target.value })}
@@ -2346,7 +2403,7 @@ export default function NavigationPage({ selectedModule, selectedClass, selected
                 // (seulement via l'API, réservée global-admin).
                 return (
                   <div className="form-group" key={attr.name}>
-                    <label>{attr.name} <span style={{ color: 'var(--color-text-muted)' }}>({attr.type} — {attr.domain})</span></label>
+                    <label>{attr.name} <span style={{ color: 'var(--color-text-muted)' }}>(secret)</span></label>
                     <input
                       type="password"
                       autoComplete="new-password"
@@ -2373,7 +2430,7 @@ export default function NavigationPage({ selectedModule, selectedClass, selected
                         checked={checked}
                         onChange={(e) => setNewAttrs({ ...newAttrs, [attr.name]: e.target.checked ? 'true' : 'false' })}
                       />
-                      {attr.name} <span style={{ color: 'var(--color-text-muted)' }}>({attr.type} — {attr.domain})</span>
+                      {attr.name}
                     </label>
                   </div>
                 );
@@ -2387,7 +2444,7 @@ export default function NavigationPage({ selectedModule, selectedClass, selected
                 // via handleSave()).
                 return (
                   <div className="form-group" key={attr.name}>
-                    <label>{attr.name} <span style={{ color: 'var(--color-text-muted)' }}>({attr.type} — {attr.domain})</span></label>
+                    <label>{attr.name}</label>
                     <AutosuggestInput
                       value={newAttrs[attr.name] || ''}
                       onChange={(v) => setNewAttrs({ ...newAttrs, [attr.name]: v })}
@@ -2403,7 +2460,7 @@ export default function NavigationPage({ selectedModule, selectedClass, selected
               }
               return (
                 <div className="form-group" key={attr.name}>
-                  <label>{attr.name} <span style={{ color: 'var(--color-text-muted)' }}>({attr.type} — {attr.domain})</span></label>
+                  <label>{attr.name}</label>
                   <input
                     type={attr.type === 'integer' || attr.type === 'float' ? 'number' : 'text'}
                     step={attr.type === 'float' ? '0.01' : undefined}
@@ -2413,7 +2470,23 @@ export default function NavigationPage({ selectedModule, selectedClass, selected
                   />
                 </div>
               );
-            })}
+              };
+              const domainOrder: string[] = [];
+              const byDomain: Record<string, JSX.Element[]> = {};
+              selectedClassDef.attributes.forEach((attr) => {
+                const node = renderOneAttr(attr);
+                if (!node) return;
+                const domain = attr.domain || '';
+                if (!byDomain[domain]) { byDomain[domain] = []; domainOrder.push(domain); }
+                byDomain[domain].push(node);
+              });
+              return domainOrder.map((domain) => (
+                <div className="domain-group" key={domain || '(sans domaine)'}>
+                  {domain && <h5 className="domain-group-title">{domain}</h5>}
+                  {byDomain[domain]}
+                </div>
+              ));
+            })()}
 
             {/* RBAC multi-tenant (action 11) : un tenant-admin à un seul
                 tenant est auto-tagué côté backend sans rien à faire ici
@@ -2540,7 +2613,7 @@ export default function NavigationPage({ selectedModule, selectedClass, selected
         const classDef = getClassDef(group.module, group.class);
         const attrDefs = classDef ? classDef.attributes : [];
         const attrNames = attrDefs.map((a) => a.name);
-        const isExpanded = expandedGroups.has(groupKey);
+        const isExpanded = !collapsedGroups.has(groupKey);
         const isLoading = group.objects.some((o) => loadingIds.has(o.id));
         const groupFilter = (groupFilters[groupKey] || '').trim().toLowerCase();
         const searchNeedle = searchText.trim().toLowerCase();
@@ -2565,9 +2638,10 @@ export default function NavigationPage({ selectedModule, selectedClass, selected
         const visibleObjects = sortVisibleObjects(columnFilteredObjects, columnSort[groupKey], attrDefs);
 
         return (
-          <div className="card" key={groupKey}>
+          <div className="object-group" key={groupKey}>
             <div
-              style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', cursor: 'pointer' }}
+              className={`object-group-header${isExpanded ? ' expanded' : ''}`}
+              style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
               onClick={() => toggleGroup(groupKey)}
             >
               <h2 style={{ margin: 0 }}>
@@ -2591,7 +2665,8 @@ export default function NavigationPage({ selectedModule, selectedClass, selected
             </div>
 
             {isExpanded && (
-              <div className="table-container" style={{ marginTop: 12 }}>
+              <div className="object-group-body">
+              <div className="table-container object-subcard">
                 {isLoading && <p style={{ fontSize: 13, color: 'var(--color-text-muted)', padding: 8 }}>Chargement des attributs...</p>}
                 <input
                   type="text"
@@ -2907,6 +2982,7 @@ export default function NavigationPage({ selectedModule, selectedClass, selected
                     })}
                   </tbody>
                 </table>
+              </div>
               </div>
             )}
           </div>

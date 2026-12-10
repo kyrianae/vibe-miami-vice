@@ -1251,6 +1251,56 @@ tr:hover {
   word-break: break-word;
 }
 
+/* ==================== Hiérarchie de cartes groupe/sous-carte/domaine
+   (plan-mark13.md action 6, absorbe action 4) ==================== */
+
+.object-group {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  margin-bottom: 20px;
+}
+
+.object-group-header {
+  padding: 16px 20px;
+  cursor: pointer;
+}
+
+.object-group-header.expanded {
+  border-bottom: 1px solid var(--color-border);
+}
+
+.object-group-body {
+  padding: 16px 20px;
+}
+
+.object-subcard {
+  background: var(--color-bg);
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  padding: 14px;
+}
+
+.domain-group {
+  background: var(--color-bg);
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  padding: 10px 14px 4px;
+  margin-bottom: 12px;
+}
+
+.domain-group:last-child {
+  margin-bottom: 0;
+}
+
+.domain-group-title {
+  margin: 0 0 8px;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--color-text-muted);
+}
+
 /* ==================== Socle de composants partagés (plan-mark13.md action 9) ==================== */
 
 .toast-info {

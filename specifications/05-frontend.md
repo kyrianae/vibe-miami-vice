@@ -243,7 +243,20 @@ dépliables par groupe.
   sélectionnés » à deux colonnes pour les jointures `joint-1-n`, avec
   possibilité de créer à la volée (« + Créer un X ») un objet cible
   directement depuis le champ joint (quick-create). Sauvegarde via
-  `apiWriteObject` (avec `id` si édition).
+  `apiWriteObject` (avec `id` si édition). **Regroupement par domaine
+  (`plan-mark13.md` action 6, 2026-12-10)** : les champs (`<div
+  className="form-group">`) sont regroupés dans un encart par `domain`
+  (`.domain-group`/`.domain-group-title`, même mécanisme et même ordre
+  — apparition dans le schéma — que la vue carte ci-dessous), fonction
+  interne `renderOneAttr` conservant le rendu par type d'attribut
+  (switch sur `attr.type`) inchangé, le groupement étant fait après coup
+  sur les nœuds produits. Les libellés de champ n'affichent plus la
+  mention du domaine (porté par le titre de l'encart) ni le jargon
+  technique brut quand il n'apporte rien de plus (ex. `attr.type` nu
+  pour un scalaire, « joint 1:1 »/« joint 1:N » devenus « lien unique »/
+  « liens multiples », « datasource »/type `select`/`boolean`/générique
+  sans annotation) — conservé seulement quand informatif (« secret »,
+  « fichier »/« CSV », « galerie »).
 - Édition inline au clic sur une cellule :
   - cellule `joint-1-n` → ouvre une modale dédiée (même UI deux colonnes)
     sauvegardée via `apiWriteObject` (reconstruit tout le corps `attributes`
@@ -356,14 +369,37 @@ dépliables par groupe.
   carte gère désormais elle-même tous les cas de sélection). Cas 0 classe
   sélectionnée : comportement calqué sur la vue tableau (même `grouped`,
   tous les objets chargés, aucun narrowing). **Collapse par groupe en vue
-  carte (itération 2)** : chaque grille est désormais repliée par défaut,
-  déplacement au clic sur son en-tête (flèche ▲/▼) — partage l'état
-  `expandedGroups`/la fonction `toggleGroup` déjà utilisés par la vue
-  tableau (même format de clé `"<module>::<class>"`, pas de duplication
-  d'état), repliement systématique à chaque changement de sélection
-  Sidebar (même effet de reset que la vue tableau). Objectif : éviter de
-  déplier d'un coup des dizaines de grilles potentiellement volumineuses
-  sur une sélection large/ambiguë (2+ modules ou classes).
+  carte** : partage l'état `collapsedGroups`/la fonction `toggleGroup` déjà
+  utilisés par la vue tableau (même format de clé `"<module>::<class>"`,
+  pas de duplication d'état). **Expand par défaut + reset sur changement de
+  filtre Sidebar (`plan-mark13.md` actions 4/6, itération 2, 2026-12-10)** :
+  toutes les cartes de groupe sont **dépliées par défaut** — un repli
+  manuel individuel (clic sur l'en-tête) est préservé tant que la sélection
+  Sidebar ne change pas (navigation, bascule vue tableau/carte, tri/filtre
+  colonne…) ; toute modification de la sélection
+  (`selectedModules`/`selectedClasses`/`selectedModule`/`selectedClass`,
+  même `useEffect` qui réinitialise `groupFilters`/`columnSort`/
+  `columnFilters`) réinitialise `collapsedGroups` à vide (« tout déplié »)
+  pour le nouveau périmètre. `collapsedGroups` (plutôt qu'un ex-`expandedGroups`
+  recalculé par closure à partir de `classes`/`selectedModules`/
+  `selectedClasses`/`objects`, abandonné en itération 2 — race condition
+  possible au premier montage pouvant laisser le Set vide en permanence)
+  contient uniquement les clés repliées manuellement par l'utilisateur :
+  vide = tout déplié par défaut, sans recalcul des clés de `grouped`
+  nécessaire. `toggleGroup` ajoute/retire de `collapsedGroups` (logique
+  inversée par rapport à l'ex-`expandedGroups`) ; une carte est dépliée
+  quand sa clé n'est **pas** dans `collapsedGroups`.
+- **Hiérarchie visuelle à 2 niveaux de cartes (`plan-mark13.md` action 6,
+  2026-12-10)**, commune aux deux vues : **niveau 1**, la carte de groupe
+  (classes CSS `.object-group`/`.object-group-header`/`.object-group-body`,
+  sans `overflow: hidden` sur `.object-group` — retiré en itération 2 car
+  il clippait les suggestions `position: absolute` de `AutosuggestInput`
+  en édition inline de cellule ; aucun enfant direct n'a de fond plein
+  débordant les coins arrondis, donc pas d'alternative de clipping
+  nécessaire) — en-tête repliable (mécanisme `collapsedGroups`/`toggleGroup`
+  ci-dessus), dont le contenu (niveau 2) est une **sous-carte** visuellement
+  distincte (`.object-subcard`) : le `<table>` de la classe en vue tableau,
+  chaque objet (`.card-view-card`, déjà une sous-carte) en vue carte.
 - **Vue carte** : une carte (`.card-view-card`) par objet de chaque groupe
   `(module, class)` sélectionné, grille CSS `display: grid` à `cardsPerRow`
   colonnes par groupe (classes utilitaires `.card-view-grid-{2,3,4,6}`),
@@ -371,8 +407,20 @@ dépliables par groupe.
   tableau (pas de fetch dédié). Affiche les attributs de l'objet
   (`ObjectDetail.attributes`, name/value), `isFieldVisible`/
   `objectDetailToValues` appliqués comme en vue tableau (`visible_if`,
-  §6.16) — rendu volontairement plat (pas de sous-groupement visuel par
-  `domain`). **Lecture seule sauf ouverture de la modale d'édition** :
+  §6.16) — **regroupement par domaine (niveau 3, `plan-mark13.md` action 6,
+  absorbe l'ex-demande d'origine, 2026-12-10)** : un encart visuel distinct
+  (`.domain-group`/`.domain-group-title`) par `domain` d'attribut, tous les
+  attributs de ce domaine affichés à l'intérieur, dans l'ordre d'apparition
+  des domaines dans le schéma (premier attribut rencontré de ce domaine
+  détermine la position de l'encart, pas un tri alphabétique) — remplace le
+  rendu plat antérieur (liste d'attributs à plat, sans sous-groupement
+  visuel). Vue carte : itère `classDef.attributes` (ordre du schéma, comme
+  la modale) plutôt que `ObjectDetail.attributes` (ordre API, non garanti
+  identique — correctif itération 2) : source d'ordre unique entre modale et
+  vue carte. Ne s'applique qu'à la modale fiche objet et à cette vue carte,
+  jamais à la vue tableau (colonnes à plat, un attribut par colonne, non
+  concernée par ce regroupement). **Lecture seule sauf ouverture de la
+  modale d'édition** :
   aucune édition inline en carte (pas de champ modifiable directement sur
   `.card-view-card`, comportement hérité à l'identique de l'ex-page
   Affichage), mais **double-clic sur la carte** (`onDoubleClick`,
