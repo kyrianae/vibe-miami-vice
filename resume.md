@@ -37,7 +37,7 @@
 | # | Action | Statut |
 |---|--------|--------|
 | 1 | Sidebar utilisable sur Diagramme + sélection multi-classes/objets | ✅ fait — tunnel 3 niveaux Layer/Module→Classes→Objets livré, 5 itérations de correctifs ; testeur-global vert, 6/6 e2e + build OK |
-| 2 | Tri et filtrage des colonnes en vue tableau (Navigation) | 🔲 à faire |
+| 2 | Tri et filtrage des colonnes en vue tableau (Navigation) | ✅ fait — tri/filtre colonne livré via widget partagé de l'action 1, 2 itérations (correctifs : reset filtre fantôme au changement de classe + confirmation dirty sur la modale) ; testeur-global vert |
 | 3 | Icônes œil de la Sidebar : incohérence meta-classe/layer vs classe | ✅ résolu par conception — absorbé dans la refonte de l'action 1, aucun dispatch séparé |
 | 4 | Vue tableau (Navigation) : groupes dépliés par défaut | 🔲 à faire |
 | 5 | Palette de couleurs configurable pour les classes | 🔲 à faire |
@@ -46,3 +46,4 @@
 | 8 | Rendre l'état actif visible (barre de contexte partagée) | 🔲 à faire — démarche interactive à ouvrir, lié à l'action 7 |
 | 9 | Socle de composants partagés (IHM) | ✅ fait — 3/3 groupes livrés, socle complet (voir plan-mark13.md) |
 | 10 | Contrat d'erreur unifié | 🔲 à faire — après l'action 9 (toast partagé) |
+| 11 | Basculer la Navbar dans la Sidebar (rail d'icônes par page) | 🔲 à faire — spec actée, prête pour dispatch |

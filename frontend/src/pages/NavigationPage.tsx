@@ -3,6 +3,8 @@ import { apiReadObjects, apiReadObject, apiWriteObject, apiWriteObjectCreateMult
 import type { ObjectSummary, ObjectDetail, ClassInfo, AttributeDefinition, LogoEntry, ViewMode, CardsPerRow } from '../types';
 import { isFieldVisible, objectDetailToValues } from '../types';
 import type { AuthInfo } from '../auth';
+import Modal from '../components/Modal';
+import CheckableFilterList, { type CheckableFilterListItem } from '../components/CheckableFilterList';
 
 // --- Types file/image/csv (plan-mark3.md action 3) ---
 //
@@ -686,6 +688,13 @@ export default function NavigationPage({ selectedModule, selectedClass, selected
   // groupe (groupFilters) déjà existant - jamais de nouvel appel réseau, pas
   // de mode cross-classe de secours (remplace RecherchePage.tsx, retirée).
   const [searchText, setSearchText] = useState('');
+  // Tri/filtre par colonne, vue tableau (plan-mark13.md action 2) : une seule
+  // colonne triée à la fois par groupe (pas de tri multi-colonne), filtres
+  // cumulables sur plusieurs colonnes du même groupe. 100% frontend, mêmes
+  // objets déjà chargés (detailCache) - aucun nouvel appel réseau.
+  const [columnSort, setColumnSort] = useState<Record<string, { attrName: string; direction: 'asc' | 'desc' } | null>>({});
+  const [columnFilters, setColumnFilters] = useState<Record<string, Record<string, Set<string> | null>>>({});
+  const [columnFilterModal, setColumnFilterModal] = useState<{ groupKey: string; attrName: string; attrDef?: AttributeDefinition; pending: Set<string>; initial: Set<string> } | null>(null);
   const [showCreate, setShowCreate] = useState(false);
   const [editingObjectId, setEditingObjectId] = useState<number | null>(null);
   const [classes, setClasses] = useState<ClassInfo[]>([]);
@@ -808,6 +817,14 @@ export default function NavigationPage({ selectedModule, selectedClass, selected
     setJointEdit(null);
     setGroupFilters({});
     setSearchText('');
+    // Correctif itération 2 (plan-mark13.md action 2) : le tri/filtre de
+    // colonne est posé par groupe (clé module::classe) et doit être remis à
+    // zéro au même titre que groupFilters/searchText - sinon un filtre posé
+    // sur une classe réapparaît silencieusement si l'utilisateur y revient
+    // plus tard, sans que le compteur de groupe ne le reflète entre-temps.
+    setColumnSort({});
+    setColumnFilters({});
+    setColumnFilterModal(null);
   }, [selectedModules, selectedClasses, selectedModule, selectedClass, classes]);
 
   // Scoping réel (correctif post-plan-mark13.md action 1 itération 2) :
@@ -966,6 +983,120 @@ export default function NavigationPage({ selectedModule, selectedClass, selected
       }
     }
     return parts.join(' ').toLowerCase().includes(needle);
+  };
+
+  // Valeur d'affichage d'une cellule, pour tri/filtre de colonne (plan-mark13.md
+  // action 2) - même source que le rendu réel des cellules (formatValue,
+  // nom de fichier pour file/image/csv), cohérent avec rowMatchesFilter
+  // ci-dessus. Valeurs multiples jointes par ', '. '' si non chargé/masqué.
+  const getCellSortValue = (obj: ObjectSummary, attrDef: AttributeDefinition | undefined, name: string): string => {
+    const detail = detailCache[obj.id];
+    if (!detail) return '';
+    const currentValues = objectDetailToValues(detail);
+    if (attrDef && !isFieldVisible(attrDef, currentValues)) return '';
+    const attr = detail.attributes.find((a) => a.name === name);
+    if (!attr || attr.values.length === 0) return '';
+    if (attrDef?.type === 'file' || attrDef?.type === 'image' || attrDef?.type === 'csv') {
+      const pointer = parseFilePointer(attr.values[0]);
+      return pointer ? pointer.filename : '';
+    }
+    if (attrDef?.type === 'datasource') {
+      return attr.values.map((v) => formatValue({ joint_id: Number(v) })).join(', ');
+    }
+    return attr.values.map((v) => formatValue(v)).join(', ');
+  };
+
+  const cycleColumnSort = (groupKey: string, attrName: string) => {
+    setColumnSort((prev) => {
+      const current = prev[groupKey];
+      if (!current || current.attrName !== attrName) return { ...prev, [groupKey]: { attrName, direction: 'asc' } };
+      if (current.direction === 'asc') return { ...prev, [groupKey]: { attrName, direction: 'desc' } };
+      return { ...prev, [groupKey]: null };
+    });
+  };
+
+  const sortVisibleObjects = (
+    objs: ObjectSummary[],
+    sort: { attrName: string; direction: 'asc' | 'desc' } | null | undefined,
+    attrDefs: AttributeDefinition[],
+  ): ObjectSummary[] => {
+    if (!sort) return objs;
+    const attrDef = attrDefs.find((a) => a.name === sort.attrName);
+    const withValues = objs.map((o) => ({ o, v: getCellSortValue(o, attrDef, sort.attrName) }));
+    const nonEmpty = withValues.map((w) => w.v).filter((v) => v !== '');
+    const isNumeric = nonEmpty.length > 0 && nonEmpty.every((v) => v.trim() !== '' && !Number.isNaN(Number(v)));
+    withValues.sort((a, b) => {
+      if (a.v === '' && b.v === '') return 0;
+      if (a.v === '') return 1;
+      if (b.v === '') return -1;
+      const cmp = isNumeric ? Number(a.v) - Number(b.v) : a.v.localeCompare(b.v);
+      return sort.direction === 'asc' ? cmp : -cmp;
+    });
+    return withValues.map((w) => w.o);
+  };
+
+  const openColumnFilter = (groupKey: string, attrName: string, attrDef: AttributeDefinition | undefined) => {
+    const existing = columnFilters[groupKey]?.[attrName];
+    const snapshot = existing ? new Set(existing) : new Set<string>();
+    setColumnFilterModal({ groupKey, attrName, attrDef, pending: new Set(snapshot), initial: snapshot });
+  };
+
+  // Valeurs distinctes proposées dans la modale de filtre (plan-mark13.md
+  // action 2) : recalculées à l'ouverture sur le groupe concerné, après les
+  // filtres texte (groupFilter/searchText) mais sans tenir compte d'aucun
+  // filtre de colonne (ni celui-ci ni les autres - pas de cascade complète
+  // inter-colonnes, scope volontairement limité).
+  const getDistinctColumnValues = (groupKey: string, attrName: string, attrDef: AttributeDefinition | undefined): CheckableFilterListItem[] => {
+    const group = grouped[groupKey];
+    if (!group) return [];
+    const classDef = getClassDef(group.module, group.class);
+    const attrDefs = classDef ? classDef.attributes : [];
+    const attrNames = attrDefs.map((a) => a.name);
+    const groupFilter = (groupFilters[groupKey] || '').trim().toLowerCase();
+    const searchNeedle = searchText.trim().toLowerCase();
+    const textFiltered = group.objects
+      .filter((obj) => !groupFilter || rowMatchesFilter(obj, attrNames, attrDefs, groupFilter))
+      .filter((obj) => !searchNeedle || rowMatchesFilter(obj, attrNames, attrDefs, searchNeedle));
+    const values = new Set<string>();
+    textFiltered.forEach((obj) => {
+      const v = getCellSortValue(obj, attrDef, attrName);
+      if (v !== '') values.add(v);
+    });
+    return Array.from(values).sort((a, b) => a.localeCompare(b)).map((v) => ({ value: v, label: v }));
+  };
+
+  const closeColumnFilter = () => setColumnFilterModal(null);
+
+  const isColumnFilterModalDirty = (modal: { pending: Set<string>; initial: Set<string> }): boolean => {
+    if (modal.pending.size !== modal.initial.size) return true;
+    for (const v of modal.pending) if (!modal.initial.has(v)) return true;
+    return false;
+  };
+
+  const requestCloseColumnFilter = () => {
+    if (!columnFilterModal) return;
+    if (!isColumnFilterModalDirty(columnFilterModal) || window.confirm('Fermer sans valider la sélection en cours ?')) {
+      setColumnFilterModal(null);
+    }
+  };
+
+  const applyColumnFilter = () => {
+    if (!columnFilterModal) return;
+    const { groupKey, attrName, pending } = columnFilterModal;
+    // Choix confirmé par arbitrage (itération 2) : valider avec 0 case
+    // cochée retire le filtre de la colonne (équivalent à "Effacer le
+    // filtre"), ça ne masque PAS toutes les lignes - une liste vide ne
+    // serait jamais un filtre voulu par l'utilisateur.
+    setColumnFilters((prev) => ({
+      ...prev,
+      [groupKey]: { ...prev[groupKey], [attrName]: pending.size > 0 ? new Set(pending) : null },
+    }));
+    setColumnFilterModal(null);
+  };
+
+  const clearColumnFilter = (groupKey: string, attrName: string) => {
+    setColumnFilters((prev) => ({ ...prev, [groupKey]: { ...prev[groupKey], [attrName]: null } }));
+    setColumnFilterModal(null);
   };
 
   const getCandidateLabel = (obj: ObjectSummary) => {
@@ -2413,9 +2544,25 @@ export default function NavigationPage({ selectedModule, selectedClass, selected
         const isLoading = group.objects.some((o) => loadingIds.has(o.id));
         const groupFilter = (groupFilters[groupKey] || '').trim().toLowerCase();
         const searchNeedle = searchText.trim().toLowerCase();
-        const visibleObjects = group.objects
+        // Base post filtres texte (groupFilter/searchText), AVANT filtre de
+        // colonne : sert à la fois de base pour le filtre de colonne ci-dessous
+        // et de source des valeurs distinctes proposées dans la modale de
+        // filtre (choix tranché plan-mark13.md action 2 - pas de cascade
+        // complète inter-colonnes, les filtres des AUTRES colonnes ne sont pas
+        // pris en compte pour calculer les valeurs distinctes d'une colonne).
+        const textFilteredObjects = group.objects
           .filter((obj) => !groupFilter || rowMatchesFilter(obj, attrNames, attrDefs, groupFilter))
           .filter((obj) => !searchNeedle || rowMatchesFilter(obj, attrNames, attrDefs, searchNeedle));
+        const groupColumnFilters = columnFilters[groupKey] || {};
+        const columnFilteredObjects = textFilteredObjects.filter((obj) =>
+          attrNames.every((name) => {
+            const activeSet = groupColumnFilters[name];
+            if (!activeSet) return true;
+            const attrDef = attrDefs.find((a) => a.name === name);
+            return activeSet.has(getCellSortValue(obj, attrDef, name));
+          }),
+        );
+        const visibleObjects = sortVisibleObjects(columnFilteredObjects, columnSort[groupKey], attrDefs);
 
         return (
           <div className="card" key={groupKey}>
@@ -2458,7 +2605,35 @@ export default function NavigationPage({ selectedModule, selectedClass, selected
                   <thead>
                     <tr>
                       <th>ID</th>
-                      {attrNames.map((name) => <th key={name}>{name}</th>)}
+                      {attrNames.map((name) => {
+                        const attrDef = attrDefs.find((a) => a.name === name);
+                        const sort = columnSort[groupKey];
+                        const sortDir = sort?.attrName === name ? sort.direction : null;
+                        const hasFilter = !!groupColumnFilters[name];
+                        return (
+                          <th key={name}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                              <span>{name}</span>
+                              <button
+                                type="button"
+                                onClick={(e) => { e.stopPropagation(); cycleColumnSort(groupKey, name); }}
+                                title="Trier (asc/desc/neutre)"
+                                style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 0, fontSize: 11, lineHeight: 1, color: sortDir ? 'var(--color-accent)' : 'var(--color-text-muted)' }}
+                              >
+                                {sortDir === 'asc' ? '▲' : sortDir === 'desc' ? '▼' : '⇅'}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={(e) => { e.stopPropagation(); openColumnFilter(groupKey, name, attrDef); }}
+                                title={hasFilter ? 'Filtre actif sur cette colonne' : 'Filtrer cette colonne'}
+                                style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 0, fontSize: 11, lineHeight: 1, color: hasFilter ? 'var(--color-accent)' : 'var(--color-text-muted)' }}
+                              >
+                                {hasFilter ? '▽•' : '▽'}
+                              </button>
+                            </div>
+                          </th>
+                        );
+                      })}
                     </tr>
                   </thead>
                   <tbody>
@@ -2750,6 +2925,36 @@ export default function NavigationPage({ selectedModule, selectedClass, selected
         <div className="card">
           <p style={{ textAlign: 'center', color: 'var(--color-text-muted)', margin: 0 }}>Aucun objet trouvé</p>
         </div>
+      )}
+
+      {/* Modale de filtre de colonne (vue tableau, plan-mark13.md action 2) */}
+      {columnFilterModal && (
+        <Modal
+          open
+          title={`Filtrer « ${columnFilterModal.attrName} »`}
+          onClose={closeColumnFilter}
+          onRequestClose={requestCloseColumnFilter}
+          isDirty={isColumnFilterModalDirty(columnFilterModal)}
+          footer={
+            <>
+              <button
+                className="btn btn-secondary"
+                onClick={() => clearColumnFilter(columnFilterModal.groupKey, columnFilterModal.attrName)}
+              >Effacer le filtre</button>
+              <button className="btn btn-secondary" onClick={closeColumnFilter}>Annuler</button>
+              <button className="btn btn-primary" onClick={applyColumnFilter}>Valider</button>
+            </>
+          }
+        >
+          <CheckableFilterList
+            inline
+            items={getDistinctColumnValues(columnFilterModal.groupKey, columnFilterModal.attrName, columnFilterModal.attrDef)}
+            selectedValues={Array.from(columnFilterModal.pending)}
+            onChange={(values) => setColumnFilterModal((prev) => prev ? { ...prev, pending: new Set(values) } : prev)}
+            ariaLabel={`Valeurs de ${columnFilterModal.attrName}`}
+            autoFocusSearch
+          />
+        </Modal>
       )}
 
       {/* Toast stack */}

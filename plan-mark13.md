@@ -199,7 +199,14 @@
   principe que les filtres existants Sidebar/layers).
 - **Fichiers** : `frontend/src/pages/NavigationPage.tsx` (en-têtes de
   colonne + nouvelle modale de filtre).
-- **Statut** : 🔲 à faire — après clôture de Mark 12.
+- **Statut** : ✅ fait — 2 itérations. Itération 1 : tri/filtre colonne
+  livrés, widget filtre réutilisant tel quel `CheckableFilterList`/modale
+  partagée de l'action 1. Itération 2 (correctifs arbitrage) : reset
+  `columnSort`/`columnFilters` au changement de classe/module (évitait un
+  filtre fantôme), `isDirty` branché sur la modale de filtre colonne avec
+  confirmation à la fermeture. Audit 3.10 (libellés lisibles) et 3.2/3.3
+  (unification des 3 champs de recherche redondants) explicitement non
+  traités — hors scope de cette action, optionnels.
 
 ## 3. Icônes œil de la Sidebar : incohérence meta-classe/layer vs classe
 
@@ -560,3 +567,44 @@
   Problème ci-dessus).
 - **Statut** : 🔲 à faire — après clôture de Mark 12 ; idéalement après
   l'action 9 (toast partagé).
+
+## 11. Basculer la Navbar dans la Sidebar (rail d'icônes par page)
+
+> Demande utilisateur (2026-12-10) : « basculer la navbar dans la
+> sidebar, chaque élément aura une icône : Affichage (Navigation) = un
+> œil, Dashboard = comme une fenêtre, Diagramme = un tree, Overview = un
+> thermomètre, Configuration sera en bas, visible que par les admins ».
+
+- **Contexte** : le rail d'icônes existe déjà (action 1, Sidebar
+  refondue en tunnel) mais ne porte aujourd'hui qu'une seule icône
+  (limitation assumée documentée à la clôture de l'action 1 — "Rail =
+  une seule icône, pas plusieurs façon Grafana"). Cette action lève
+  cette limitation : le rail devient le point d'entrée de la navigation
+  entre pages, remplaçant `Navbar.tsx` pour cette fonction.
+- **Correctif** : chaque page (`navigation`/`diagramme`/`dashboard`/
+  `overview`/`configuration`, cf. `NavbarProps.page` dans
+  `Navbar.tsx`) devient une icône cliquable dans le rail de
+  `Sidebar.tsx` :
+  - Navigation → œil
+  - Dashboard → fenêtre
+  - Diagramme → arbre (tree)
+  - Overview → thermomètre
+  - Configuration → placée en BAS du rail (séparée des 4 autres),
+    visible uniquement si l'utilisateur a un rôle admin (`global-admin`
+    — à vérifier si `tenant-admin` doit aussi y avoir accès, probable
+    vu que `ConfigurationPage.tsx` gère déjà des permissions par rôle
+    en interne ; à trancher au dispatch si ambigu).
+  - Reste de `Navbar.tsx` (theme, tenant de travail, RO/RW, vue
+    carte/tableau, déconnexion) : portée NON précisée par la demande —
+    à clarifier au dispatch si ça reste dans une Navbar résiduelle (bandeau
+    horizontal réduit aux réglages transverses) ou si ça migre aussi
+    dans la Sidebar/ailleurs. Ne pas supposer un périmètre plus large
+    que « la navigation entre pages » sans confirmation.
+- **Effort** : moyen/élevé — restructuration de la navigation
+  principale, touche `Sidebar.tsx`, `Navbar.tsx`, `App.tsx` (state
+  `page`), RBAC d'affichage de l'icône Configuration.
+- **Fichiers** : `frontend/src/components/Sidebar.tsx`,
+  `frontend/src/components/Navbar.tsx`, `frontend/src/App.tsx`.
+- **Statut** : 🔲 à faire — spec actée (mapping icônes confirmé
+  2026-12-10), prête pour dispatch ; clarifier au dispatch le devenir
+  du reste de Navbar et le rôle exact autorisé pour Configuration.

@@ -2849,3 +2849,65 @@ correctif itération 2 (2026-12-10)** : reçoit désormais AUSSI
 `selectedModules`/`selectedClasses` (voir mapping ci-dessus et §6.2),
 `selectedModule`/`selectedClass` mono conservés en parallèle pour l'UI
 d'édition ciblée uniquement.
+
+## 6.30 Tri et filtrage des colonnes, vue tableau (`pages/NavigationPage.tsx`, ajout 2026-12-10, `plan-mark13.md` action 2)
+
+En-têtes de colonne de la vue tableau (`viewMode === 'table'`, §6.2) :
+chaque `<th>` d'attribut porte désormais, en plus du nom technique brut
+(inchangé — pas de champ `label`/`title` dans `AttributeDefinition`
+aujourd'hui, donc rien à substituer, audit 3.10 laissé de côté), deux
+boutons icône :
+- **Tri** (⇅ neutre / ▲ asc / ▼ desc) : clic cycle
+  neutre→asc→desc→neutre. État par colonne par groupe,
+  `columnSort: Record<groupKey, { attrName; direction: 'asc'|'desc' } | null>`
+  — une seule colonne triée à la fois par groupe (pas de tri
+  multi-colonne). Comparaison sur `getCellSortValue(obj, attrDef, name)`,
+  même source de valeur que l'affichage de cellule (`formatValue`,
+  nom de fichier pour `file`/`image`/`csv`, jointures résolues via
+  `detailCache`/`resolveDisplayName`). Numérique si toutes les valeurs non
+  vides de la colonne sont des nombres, sinon `localeCompare` ; valeurs
+  vides toujours en fin de liste quel que soit le sens.
+- **Filtre** (▽ neutre, ▽• si filtre actif — couleur accent) : ouvre une
+  `Modal` (`components/Modal.tsx`) listant les valeurs distinctes de la
+  colonne via `CheckableFilterList` en mode `inline` (recherche/regex/
+  case-sensitive déjà fournis par le composant). Les valeurs distinctes
+  proposées sont calculées sur les lignes du groupe **après** les filtres
+  texte existants (`groupFilter`/`searchText`) mais **avant** le filtre de
+  cette colonne elle-même et sans tenir compte des filtres des AUTRES
+  colonnes (`getDistinctColumnValues`) — choix tranché à l'arbitrage, pas
+  de cascade complète inter-colonnes. Validation (bouton footer de la
+  Modal) applique le filtre ; bouton « Effacer le filtre » le retire.
+  Validation avec 0 valeur cochée retire le filtre de la colonne (même
+  effet que « Effacer le filtre ») — choix volontaire confirmé à
+  l'arbitrage : une sélection vide n'est jamais traitée comme « masquer
+  toutes les lignes ». Fermeture de la Modal via overlay/Echap/✕ :
+  bloquée par une confirmation (`window.confirm`) si la sélection en
+  cours (`pending`) diffère de l'état appliqué au moment de l'ouverture
+  (`isDirty`/`onRequestClose` de `components/Modal.tsx`) — le bouton
+  « Annuler » du footer, lui, ferme toujours sans confirmation (choix
+  explicite de l'utilisateur).
+  État `columnFilters: Record<groupKey, Record<attrName, Set<string> | null>>`
+  (`null`/absent = pas de filtre actif), appliqué en ET avec
+  `groupFilter`/`searchText` sur `visibleObjects` avant tri.
+  `columnSort`/`columnFilters`/`columnFilterModal` sont réinitialisés dès
+  que la sélection sidebar change (`selectedModules`/`selectedClasses`) —
+  même effet que le reset de `groupFilters`/`searchText`, pour éviter
+  qu'un filtre de colonne posé sur une classe ne réapparaisse
+  silencieusement à un retour ultérieur dans la session.
+
+Pipeline de calcul des lignes visibles par groupe (inchangé pour la
+partie texte, §6.2) : `textFilteredObjects` (groupFilter + searchText) →
+`columnFilteredObjects` (filtres de colonne actifs) →
+`sortVisibleObjects` (tri de colonne actif, s'il y en a un) →
+`visibleObjects` rendu en `<tbody>`. 100% frontend sur les objets déjà
+chargés (`detailCache`) — aucun nouvel appel réseau, même principe que les
+filtres Sidebar/layers.
+
+**Fichiers** : `frontend/src/pages/NavigationPage.tsx` (states
+`columnSort`/`columnFilters`/`columnFilterModal`, fonctions
+`getCellSortValue`/`cycleColumnSort`/`sortVisibleObjects`/
+`openColumnFilter`/`closeColumnFilter`/`applyColumnFilter`/
+`clearColumnFilter`/`getDistinctColumnValues`, en-têtes `<th>` et modale
+de filtre). Pas de changement backend, pas de nouvelle classe CSS (icônes
+en style inline, cohérent avec le reste du fichier — ex. `isExpanded ?
+'▲' : '▼'` déjà présent).
