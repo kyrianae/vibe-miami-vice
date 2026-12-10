@@ -38,11 +38,27 @@ test('Navbar : le panneau Affichage reste dans le viewport à 1280x720 et la vue
   await page.keyboard.press('Escape');
   await expect(panel).toHaveCount(0);
 
-  // Sélectionne famille_pierre (demo_gemologie) dans la sidebar - vue carte
-  // réservée à une classe mono-sélectionnée (NavigationPage.tsx).
-  const metaRow = page.locator('.sidebar li', { hasText: 'demo_gemologie' }).first();
-  await metaRow.locator('span[title="Déplier"]').click();
-  await page.locator('.sidebar li', { hasText: 'famille_pierre' }).first().click();
+  // Sélectionne famille_pierre (demo_gemologie) via le tunnel Sidebar
+  // (rail d'icônes + panneau épinglé, Sidebar.tsx) - vue carte réservée à
+  // une classe mono-sélectionnée (NavigationPage.tsx), dérivée par App.tsx
+  // quand selectedModules/selectedClasses du tunnel ne contient qu'un seul
+  // élément chacun (plus de mono-sélection directe de la Sidebar elle-même).
+  // Libellé du bouton rail change selon l'état épinglé (Sidebar.tsx) -
+  // locator stable par classe CSS plutôt que par nom accessible.
+  const sidebarPinToggle = page.locator('.sidebar-rail-icon');
+  await sidebarPinToggle.click();
+  await page.getByRole('group', { name: 'Sélection des modules' }).getByLabel(/demo_gemologie/).check();
+  await page.getByRole('button', { name: 'Suivant ▶' }).click();
+  await page.getByRole('group', { name: 'Sélection des classes' }).getByLabel(/famille_pierre/).check();
+  // Dépingle le panneau (overlay `.sidebar-panel`, absolute/z-index 60, ne
+  // pousse jamais `.main-content` - Sidebar.tsx) avant d'interagir avec le
+  // contenu principal, sinon il le recouvre et intercepte les clics.
+  // Le panneau reste aussi affiché par `:hover`/`:focus-within` (CSS) tant
+  // que la souris/le focus clavier restent dans `.sidebar` - clique un
+  // élément hors de la sidebar (titre de la navbar, pas de surcharge
+  // mutualisée possible) pour déplacer les deux hors de son sous-arbre DOM.
+  await sidebarPinToggle.click();
+  await page.getByRole('heading', { name: 'Miami Vice' }).click();
   // Groupe replié par défaut (NavigationPage.tsx, `expandedGroups`) -
   // dépliage explicite requis avant que le <table> n'apparaisse.
   await page.locator('.card h2', { hasText: 'famille_pierre' }).first().click();

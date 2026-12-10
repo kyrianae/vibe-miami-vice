@@ -36,9 +36,9 @@
 
 | # | Action | Statut |
 |---|--------|--------|
-| 1 | Sidebar utilisable sur Diagramme + sélection multi-classes/objets | 🔲 à faire — démarche interactive à ouvrir |
+| 1 | Sidebar utilisable sur Diagramme + sélection multi-classes/objets | ✅ fait — tunnel 3 niveaux Layer/Module→Classes→Objets livré, 5 itérations de correctifs ; testeur-global vert, 6/6 e2e + build OK |
 | 2 | Tri et filtrage des colonnes en vue tableau (Navigation) | 🔲 à faire |
-| 3 | Icônes œil de la Sidebar : incohérence meta-classe/layer vs classe | 🔲 à faire — démarche interactive à ouvrir (groupée avec l'action 1) |
+| 3 | Icônes œil de la Sidebar : incohérence meta-classe/layer vs classe | ✅ résolu par conception — absorbé dans la refonte de l'action 1, aucun dispatch séparé |
 | 4 | Vue tableau (Navigation) : groupes dépliés par défaut | 🔲 à faire |
 | 5 | Palette de couleurs configurable pour les classes | 🔲 à faire |
 | 6 | Modale/carte objet : grouper les attributs par domaine (« sub-card ») | 🔲 à faire |

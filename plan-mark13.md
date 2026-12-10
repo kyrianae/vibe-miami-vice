@@ -38,19 +38,96 @@
   dupliqués), 2.4/2.5 (switch non accessible, deux cibles de clic
   ambiguës) — tous dans `Sidebar.tsx`, à traiter dans la même
   conception que cette action.
-- **Correctif** : **démarche interactive à mener avant conception** —
-  pas de solution tranchée ici. Questions ouvertes : la sélection
-  multi-classes remplace-t-elle `hiddenClasses` ou cohabite avec elle ?
-  Le composant `Sidebar.tsx` change-t-il de forme (cases à cocher au
-  lieu d'une sélection simple) sur toutes les pages ou seulement sur
-  Diagramme ? Impact sur `NavigationPage.tsx` qui partage probablement
-  la même Sidebar ? Comment intégrer la sélection d'objets individuels
-  sans surcharger l'arbre (un troisième niveau sous classe, pliable,
-  avec pagination/recherche si une classe compte beaucoup d'objets) ?
-  Sélectionner des objets précis cohabite-t-il avec la sélection de
-  classes entières, ou l'un exclut-il l'autre ? Le filtre layer
-  doit-il devenir visible sur toutes les pages (pas seulement en mode
-  « Par layer ») et facile à vider entièrement (audit 2.1/2.2) ?
+- **Correctif — refonte complète décidée en démarche interactive
+  (2026-12-10)**, remplace toute conception antérieure (y compris le
+  pattern « combo-list au survol » ci-dessous, conservé uniquement à
+  titre d'historique) :
+
+  **Rail d'icônes + survol.** Par défaut, Sidebar réduite à une colonne
+  d'icônes (façon Grafana). Le survol la déplie à ~1/3 de la largeur de
+  la page.
+
+  **Tunnel de filtrage en 3 niveaux, séquentiel** : Layer/Module →
+  Classes → Objets.
+  1. Choix initial entre 2 axes (Layer ou Module) — un seul actif à la
+     fois, présenté en 2 lignes/onglets (probable candidat :
+     `SegmentedControl.tsx`, déjà livré action 9 Groupe 2).
+  2. Liste des layers OU modules (selon l'axe choisi) avec sélection
+     multiple — **coche visible par ligne ET ctrl+clic en raccourci**
+     (les deux mécanismes cohabitent, pas l'un au lieu de l'autre).
+  3. Bouton « Suivant » (bas droite) valide le niveau courant : la
+     liste disparaît, remplacée par l'affichage compact de la seule
+     sélection ; le niveau suivant (Classes, puis Objets) s'ouvre avec
+     le même mécanisme (liste à cocher + ctrl+clic, narrow au périmètre
+     du niveau précédent).
+  4. **Retour arrière, les deux mécanismes cohabitent** : cliquer sur la
+     sélection compacte d'un niveau déjà validé rouvre sa liste pour la
+     modifier (sans perdre les niveaux suivants) ; un bouton
+     « Précédent » (symétrique à « Suivant ») permet aussi de reculer
+     d'un cran dans le tunnel.
+
+  **Portée** : Sidebar partagée, un seul composant repensé, même
+  comportement sur toutes les pages qui l'utilisent (Navigation,
+  Diagramme, etc.) — pas une variante par page.
+
+  **Layout** : la Sidebar occupe toute la hauteur de page disponible
+  sous la Navbar. L'ascenseur ne porte jamais sur la Sidebar entière —
+  uniquement sur la section/liste actuellement affichée en son sein
+  (la liste à cocher du niveau courant du tunnel) ; le rail d'icônes,
+  l'en-tête du tunnel et les boutons Suivant/Précédent restent fixes,
+  seule la zone de liste scrolle indépendamment.
+
+  **Composant partagé** : chaque liste à cocher du tunnel (layers,
+  modules, classes, objets) doit réutiliser `CheckableFilterList.tsx`
+  (action 9 Groupe 2, déjà livré — recherche + regex + case-sensitive +
+  Tout/Rien), pas une réimplémentation ad-hoc par niveau.
+
+  **Devenir des icônes œil (tranché 2026-12-10, voir aussi action 3)** :
+  pas d'œil au niveau Layer/Module ni Classes (la sélection positive du
+  tunnel couvre déjà ce besoin à ces niveaux) — un œil est conservé
+  **uniquement au niveau Objets** (dernier niveau du tunnel), pour
+  masquer/réafficher un objet individuel sans rouvrir toute la liste
+  une fois la sélection validée.
+
+  **Recherche à chaque niveau** : chaque liste du tunnel (layers,
+  modules, classes, objets) inclut la zone de recherche texte (+regex
+  +case-sensitive) de `CheckableFilterList` — cohérent avec le composant
+  partagé déjà prévu ci-dessus, pas une zone de recherche ad-hoc
+  supplémentaire.
+
+  **Double-clic = reset en cascade** : sur un élément de la sélection
+  compacte déjà validée (ex. un layer ou une classe affichée en
+  compact), un double-clic retire toute la sélection des niveaux
+  suivants (ex. double-clic sur un layer validé efface les classes et
+  objets déjà choisis en aval, rouvre le niveau pour le reconfigurer à
+  partir de zéro) — raccourci pour « je change ce niveau, j'accepte de
+  perdre ce que j'avais affiné après ».
+
+  Résout au passage l'essentiel de l'audit 2.1/2.2 (filtre layer
+  désormais visible par construction, easy à rouvrir/modifier) et 2.3
+  (un seul tunnel, plus deux arbres dupliqués meta-classe/layer).
+- **Effort** : élevé — refonte structurelle de `Sidebar.tsx`, nouvel
+  état de navigation multi-niveaux, adoption de `CheckableFilterList`/
+  `SegmentedControl`.
+- **Fichiers** : `frontend/src/components/Sidebar.tsx`,
+  `frontend/src/pages/DiagramPage.tsx`, `NavigationPage.tsx` (et autres
+  pages consommant Sidebar), `App.tsx` pour le state partagé.
+- **Statut** : ✅ fait — tunnel 3 niveaux Layer/Module→Classes→Objets
+  livré, 5 itérations de correctifs (ctrl+clic, fetch paresseux, a11y
+  clavier chips x2, e2e à jour) ; testeur-global vert, 6/6 tests e2e +
+  build OK (2026-12-10).
+
+  <details><summary>Itération 4 (historique)</summary>
+
+  Correctifs post revue croisée en application (2026-12-10 : gap
+  confirmé sur le conteneur compact lui-même — `keyboardReopenLevelRef`
+  non posée avant `setOpenLevel` côté conteneur, en plus de la chip déjà
+  corrigée en itération 3).
+
+  </details>
+
+  <details><summary>Ancienne conception (pattern combo-list au survol,
+  remplacée ci-dessus)</summary>
 
   **Pattern UI précisé par l'utilisateur (2026-12-08)** pour tout
   multi-sélecteur de cette action (chips de layer existantes incluses,
@@ -59,23 +136,10 @@
   actuellement sélectionnés (compact), pas la liste complète des
   options ; au survol, révéler une combo-list déroulante avec une case
   à cocher par élément pour (dé)sélectionner ; ajouter des boutons
-  « Tout » et « Rien » (en plus du « Tous » déjà existant sur les chips
-  de layer, qui s'en trouve remplacé/unifié) pour simplifier une
-  sélection en masse ; tout en haut de la combo-list, une zone de texte
-  de recherche avec une option regex et une option case-sensitive
-  (cumulables, pas un simple remplacement l'une de l'autre). Ce pattern
-  remplace l'affichage actuel des chips de layer (toujours toutes
-  visibles) et doit être réutilisé tel quel pour le futur
-  multi-sélecteur de classes/objets, plutôt que d'inventer un 2e widget
-  différent dans la même Sidebar — **à construire comme le même
-  composant partagé que l'action 2 ci-dessous** (voir aussi action 8,
-  socle de composants partagés).
-- **Effort** : indéterminé avant les décisions ci-dessus.
-- **Fichiers** : à déterminer (`frontend/src/components/Sidebar.tsx`,
-  `frontend/src/pages/DiagramPage.tsx`, `App.tsx` pour le state
-  partagé).
-- **Statut** : 🔲 à faire — démarche interactive à ouvrir avant
-  conception, après clôture de Mark 12.
+  « Tout » et « Rien » pour simplifier une sélection en masse ; tout en
+  haut de la combo-list, une zone de texte de recherche avec une option
+  regex et une option case-sensitive (cumulables).
+  </details>
 
 ## 2. Tri et filtrage des colonnes en vue tableau (Navigation)
 
@@ -145,21 +209,23 @@
   identifiée par l'audit (2.3) : les deux arbres (meta-class/layer)
   sont deux rendus dupliqués de ~45 lignes chacun — à fusionner en un
   seul composant pour éviter que cette classe de bug ne se reproduise.
-- **Correctif** : à trancher en démarche interactive avec l'utilisateur
-  en même temps que l'action 1 (même fichier `Sidebar.tsx`, même
-  mécanique `hiddenClasses`/œil, sujet directement lié à « la sidebar
-  utilisable sur Diagramme + sélection multi-classes ») — regrouper les
-  deux discussions plutôt que les mener séparément. Piste à valider
-  avec l'utilisateur : ajouter un œil au niveau groupe (meta-classe/
-  layer) qui bascule `hiddenClasses` pour TOUTES les classes du groupe
-  d'un coup, avec un état tri-state visuel (aucune/toutes/certaines
-  masquées) si le groupe est dans un état mixte. Profiter de cette
-  action pour dédupliquer les deux arbres (audit 2.3).
-- **Effort** : indéterminé avant la démarche interactive (groupée avec
-  l'action 1).
-- **Fichiers** : `frontend/src/components/Sidebar.tsx`.
-- **Statut** : 🔲 à faire — démarche interactive à ouvrir avec l'action
-  1, après clôture de Mark 12.
+- **Correctif — absorbé par la refonte de l'action 1 (tranché
+  2026-12-10)** : cette action n'a plus de traitement séparé. La refonte
+  complète de la Sidebar (tunnel Layer/Module → Classes → Objets,
+  sélection positive, un seul composant — voir action 1 ci-dessus)
+  élimine la cause racine elle-même : plus de deux arbres meta-classe/
+  layer dupliqués (audit 2.3), plus d'en-tête de groupe sans affordance
+  de visibilité puisqu'il n'y a plus de notion de « groupe déplié » au
+  sens actuel — chaque niveau du tunnel EST déjà une sélection
+  explicite. L'œil ne survit qu'au dernier niveau (Objets, décision
+  action 1) : pas d'incohérence possible entre deux niveaux puisqu'un
+  seul niveau porte encore cette icône.
+- **Effort** : nul en tant qu'action séparée — couvert par le build de
+  l'action 1.
+- **Fichiers** : `frontend/src/components/Sidebar.tsx` (même chantier
+  que l'action 1).
+- **Statut** : ✅ résolu par conception — absorbé dans l'action 1,
+  aucun dispatch séparé à prévoir pour cette action.
 
 ## 4. Vue tableau (Navigation) : groupes dépliés par défaut
 

@@ -1,442 +1,493 @@
-import { useEffect, useState } from 'react';
-import { apiReadClasses, apiGetDefaultLayers, apiCountObjects } from '../api';
-import type { ClassInfo, ObjectCountEntry } from '../types';
+import { useEffect, useRef, useState } from 'react';
+import { apiReadClasses, apiGetDefaultLayers, apiReadObjects, apiCountObjects } from '../api';
+import type { ClassInfo, ObjectCountEntry, ObjectSummary } from '../types';
+import SegmentedControl from './SegmentedControl';
+import CheckableFilterList, { type CheckableFilterListItem } from './CheckableFilterList';
 
-interface SidebarProps {
+/**
+ * Sidebar (plan-mark13.md action 1, refonte complète — démarche
+ * interactive close 2026-12-10, remplace l'ancienne Sidebar à deux arbres
+ * dupliqués module/layer + chips + filtre texte unique).
+ *
+ * Rail d'icônes replié par défaut (façon Grafana), déployé en overlay
+ * (`.sidebar-panel`, absolute, ne pousse jamais `.main-content`) au survol
+ * ou au focus clavier d'un descendant (CSS `:hover`/`:focus-within`), ou
+ * épinglé via le bouton du rail (`pinned`, state local).
+ *
+ * Tunnel séquentiel 3 niveaux, un seul niveau "ouvert" (grand, scrollable,
+ * recherche `CheckableFilterList` en mode `inline`) à la fois - les niveaux
+ * déjà validés précédents s'affichent en ligne compacte (chips) au-dessus :
+ *   1. Axe Layer/Module (`SegmentedControl`) puis liste à cocher de l'axe
+ *      choisi (layers OU modules, jamais les deux à la fois - changer
+ *      d'axe réinitialise tout en cascade, voir `handleAxisChange`).
+ *   2. Classes, narrow au périmètre validé du niveau 1.
+ *   3. Objets, narrow aux classes validées du niveau 2 - seul niveau
+ *      portant une icône œil (décision plan-mark13.md action 1/3), par
+ *      objet individuel. Terminal : pas de "Suivant", juste un bouton
+ *      "Terminer" qui bascule vers une liste compacte avec œil par ligne
+ *      (pour masquer/afficher sans rouvrir la recherche), cliquer la
+ *      liste compacte rouvre à nouveau la recherche.
+ *
+ * Mapping avec l'état existant (point 5 du dispatch, décisions prises ici) :
+ * - `selectedLayers`/`selectedModules` portent respectivement le niveau 1
+ *   axe layer et axe module - UN SEUL des deux est non-vide à la fois (axe
+ *   actif), l'autre est vidé par `handleAxisChange` au changement d'axe.
+ *   Vide = pas de narrowing (même convention que l'ancien `selectedLayers`
+ *   vide = tout visible).
+ * - `selectedClasses: Set<string>` (NOUVEAU, remplace l'usage filtrage de
+ *   l'ancien `selectedModule`/`selectedClass` mono-sélection) : clés
+ *   composites `"<module>::<class>"` (évite toute collision si deux
+ *   modules partagent un nom de classe - l'ancien `hiddenClasses`/
+ *   `selectedClass` par nom de classe brut ne le garantissait pas). Vide =
+ *   toutes les classes du périmètre niveau 1 visibles.
+ * - `hiddenObjectIds: Set<number>` (remplace `hiddenClasses: Set<string>` -
+ *   la granularité de masquage descend de la classe à l'objet individuel,
+ *   conformément à la demande 2026-12-08 "sélectionner directement ce que
+ *   l'on veut voir" objet par objet). Seul `DiagramPage.tsx` en tient
+ *   compte pour filtrer son graphe (même précédent que l'ancien
+ *   `hiddenClasses`, qui n'était déjà consommé que par cette page).
+ * - `selectedModule`/`selectedClass` (mono, props historiques consommées
+ *   par `NavigationPage.tsx`/`ConfigurationPage.tsx` pour leur UI
+ *   d'édition ciblée) ne sont PLUS pilotés par la Sidebar : choix
+ *   conservateur (point 5 du dispatch) pour préserver leur comportement
+ *   actuel inchangé. `App.tsx` les dérive désormais lui-même par un simple
+ *   effet quand `selectedModules`/`selectedClasses` du tunnel ne contient
+ *   qu'un seul élément (voir App.tsx) - Sidebar ne les reçoit plus et ne
+ *   les pilote plus directement.
+ * - `page` retiré des props : plus aucune branche de rendu ne dépend de la
+ *   page affichée (l'œil Objets est désormais universel, même précédent
+ *   que l'ancien `hiddenClasses` déjà partagé sans effet visible hors
+ *   Diagramme) - portée unique §3 du dispatch.
+ */
+
+export interface SidebarProps {
   open: boolean;
-  // 'dashboard'/'overview' gardés dans le type uniquement pour matcher le
-  // type Page de App.tsx - en pratique Sidebar n'est jamais monté pour ces
-  // 2 pages (plan-mark3.md action 15, point 2 ; plan-mark5.md action 7 :
-  // retrait conditionnel dans App.tsx, aucune n'a de filtre de classe).
-  // 'recherche' retirée (plan-mark6.md action 9) : page supprimée, absorbée
-  // par NavigationPage.tsx (qui garde son Sidebar normal).
-  page: 'configuration' | 'navigation' | 'diagramme' | 'dashboard' | 'overview';
-  selectedModule: string | null;
-  selectedClass: string | null;
-  onSelectModule: (mc: string | null) => void;
-  onSelectClass: (cls: string | null) => void;
-  // Filtre layers (plan-mark3.md action 14) : multi-sélection, mécanisme
-  // orthogonal à l'arbre module/class ci-dessus (mono-sélection) - ne
-  // touche jamais onSelectModule/onSelectClass. Rendu unifié en chips sur
-  // toutes les pages depuis plan-mark5.md action 9 (remplace l'ancienne
-  // combo-list dédiée à la page diagramme).
   selectedLayers: Set<string>;
   onSelectedLayersChange: (layers: Set<string>) => void;
-  // Masquage de classe (plan-mark5.md action 9, correctif post-revue) :
-  // noms de classe à exclure du graphe, orthogonal à
-  // selectedModule/selectedClass/selectedLayers (coexiste librement avec
-  // n'importe quelle autre sélection active - permet p.ex. "tout un layer
-  // sauf une classe bruyante"). Équivalent de l'ancien hiddenClasses/
-  // toggleClass de DiagramPage.tsx (retiré avec la barre de filtre propre à
-  // cette page), porté ici pour rester disponible sur toutes les pages qui
-  // montent Sidebar. Seul DiagramPage.tsx en tient compte pour l'instant
-  // (seule page avec un graphe à filtrer).
-  hiddenClasses: Set<string>;
-  onHiddenClassesChange: (hidden: Set<string>) => void;
-  // Tenant de travail (plan-mark10.md action 1, point C) : null = "Tous",
-  // pas de narrowing supplémentaire (comportement pré-existant inchangé -
-  // l'arbre montre le catalogue complet, même si certaines entrées ont un
-  // compte à 0). Non-null ("Défaut" ou un tenant précis) : l'arbre se
-  // restreint aux modules/classes/layers ayant RÉELLEMENT des objets
-  // dans ce périmètre (compte > 0 via `apiCountObjects`, déjà tenant-scopé
-  // côté backend - voir api.ts `fetchJsonTenantScoped`). Vérifié
-  // empiriquement : le comptage affiché se mettait déjà à jour tout seul
-  // (apiCountObjects centralisé au premier passage), mais les entrées à 0
-  // objet dans le périmètre restaient visibles dans l'arbre - ce prop
-  // ajoute le narrowing manquant.
+  selectedModules: Set<string>;
+  onSelectedModulesChange: (modules: Set<string>) => void;
+  selectedClasses: Set<string>;
+  onSelectedClassesChange: (classes: Set<string>) => void;
+  hiddenObjectIds: Set<number>;
+  onHiddenObjectIdsChange: (ids: Set<number>) => void;
   workingTenant: string | null;
 }
 
+type TunnelAxis = 'layer' | 'module';
+type TunnelLevel = 1 | 2 | 3;
+
+const classKey = (c: { module: string; class: string }) => `${c.module}::${c.class}`;
+
 export default function Sidebar({
   open,
-  page,
-  selectedModule,
-  selectedClass,
-  onSelectModule,
-  onSelectClass,
   selectedLayers,
   onSelectedLayersChange,
-  hiddenClasses,
-  onHiddenClassesChange,
+  selectedModules,
+  onSelectedModulesChange,
+  selectedClasses,
+  onSelectedClassesChange,
+  hiddenObjectIds,
+  onHiddenObjectIdsChange,
   workingTenant,
 }: SidebarProps) {
   const [classes, setClasses] = useState<ClassInfo[]>([]);
-  // Filtre texte (plan-mark3.md action 15, point 3c) : une seule case,
-  // partagée par les deux arbres (module et layer) et par
-  // ConfigurationPage (qui réutilise ce même filtre Sidebar, aucune liste
-  // dédiée côté ConfigurationPage.tsx).
-  const [filterText, setFilterText] = useState('');
-  // Repli/dépli (plan-mark3.md action 15, point 3b) : état local distinct de
-  // selectedModule/selectedClass, replié par défaut (Set vide). Les deux
-  // arbres ont chacun leur propre Set de clés dépliées.
-  const [expandedModule, setExpandedModule] = useState<Set<string>>(new Set());
-  const [expandedLayerGroups, setExpandedLayerGroups] = useState<Set<string>>(new Set());
-  // Layers par défaut persistés en base (plan-mark3.md action 18), fetch
-  // ouvert (aucune notion d'authInfo/admin dans ce composant) : toujours
-  // proposés même si aucune classe chargée ne les référence encore.
   const [defaultLayers, setDefaultLayers] = useState<string[]>([]);
-  // Comptage d'objets par (module, class) (plan-mark5.md action 9,
-  // GET /api/count/objects) : chargé une seule fois au montage, scopé tenant
-  // côté backend - indépendant de `page` (le volume ne dépend pas de la page
-  // affichée).
-  const [objectCounts, setObjectCounts] = useState<ObjectCountEntry[]>([]);
-  // Switch arbre module / layer (plan-mark5.md action 9) : les deux
-  // arbres existent toujours mais un seul est rendu à la fois (objectif :
-  // alléger l'affichage). Depuis action 16, les chips de filtre layers ne
-  // s'affichent qu'en mode 'layer' ; le narrow par selectedLayers, lui,
-  // continue de s'appliquer aux deux arbres quel que soit ce mode. Pas de
-  // persistance (state local simple, défaut 'module').
-  const [treeMode, setTreeMode] = useState<'module' | 'layer'>('module');
+  // Comptages (apiCountObjects, léger) : alimentent les libellés niveaux 1/2
+  // (ex. "Module (12)"), chargés au montage sans dépendre du tunnel.
+  // Correctif post revue croisée (2026-12-10) : la liste complète des objets
+  // (apiReadObjects) n'est plus chargée inconditionnellement au montage -
+  // elle était dupliquée avec DiagramPage.tsx/NavigationPage.tsx et inutile
+  // tant que le niveau 3 (Objets) n'est pas atteint. Voir l'effet lazy
+  // ci-dessous (`fetchedObjectsForTenantRef`).
+  const [counts, setCounts] = useState<ObjectCountEntry[]>([]);
+  const [objects, setObjects] = useState<ObjectSummary[]>([]);
+
+  const [pinned, setPinned] = useState(false);
+  const [axis, setAxis] = useState<TunnelAxis>('module');
+  const [level1Done, setLevel1Done] = useState(false);
+  const [level2Done, setLevel2Done] = useState(false);
+  const [openLevel, setOpenLevel] = useState<TunnelLevel>(1);
+  const [level3Collapsed, setLevel3Collapsed] = useState(false);
 
   useEffect(() => {
     apiReadClasses().then(setClasses).catch(() => {});
-  }, [page]);
+  }, []);
 
   useEffect(() => {
     apiGetDefaultLayers().then((r) => setDefaultLayers(r.value)).catch(() => {});
   }, []);
 
-  // Dépend de workingTenant (plan-mark10.md action 1, correctif post-revue) :
-  // apiCountObjects() est tenant-scopé côté backend (api.ts
-  // fetchJsonTenantScoped), mais sans ce changement de dépendance le refetch
-  // n'était déclenché qu'à un remount de page, jamais sur un simple
-  // changement de tenant de travail depuis la Navbar - le narrow
-  // tenantScopeActive ci-dessous s'appliquait alors sur des comptages figés.
   useEffect(() => {
-    apiCountObjects().then(setObjectCounts).catch(() => {});
+    apiCountObjects().then(setCounts).catch(() => {});
   }, [workingTenant]);
 
-  // Map (module, class) -> count, pour lookup rapide dans le rendu.
-  const countByClass = new Map<string, number>();
-  for (const entry of objectCounts) {
-    countByClass.set(`${entry.module}::${entry.class}`, entry.count);
-  }
-  const getClassCount = (mc: string, cls: string) => countByClass.get(`${mc}::${cls}`) || 0;
+  // Lazy : fetch complet d'objets déclenché au premier accès au niveau 3 du
+  // tunnel seulement (pas au montage - correctif post revue croisée
+  // 2026-12-10), rechargé si le tenant de travail change pendant que le
+  // niveau 3 est ouvert. Un seul fetch par (niveau 3 atteint, tenant).
+  const fetchedObjectsForTenantRef = useRef<string | null | undefined>(undefined);
+  useEffect(() => {
+    if (openLevel !== 3) return;
+    if (fetchedObjectsForTenantRef.current === workingTenant) return;
+    fetchedObjectsForTenantRef.current = workingTenant;
+    apiReadObjects().then(setObjects).catch(() => {});
+  }, [openLevel, workingTenant]);
 
-  // Liste des layers connus (plan-mark3.md action 14, point 5 ; union avec
-  // default_layers ajoutée action 18) : déduite dynamiquement de toutes les
-  // classes chargées, jamais affectée par le filtre texte, même source que
-  // ConfigurationPage, union avec la liste persistée des layers par défaut.
   const availableLayers = [...new Set([
     ...classes.flatMap((c) => (c.layers || []).map((l) => l.trim()).filter(Boolean)),
     ...defaultLayers,
   ])].sort();
+  const availableModules = [...new Set(classes.map((c) => c.module))].sort();
 
-  // Comptage par module (somme des classes qui la composent) et par
-  // layer (somme des classes qui le portent, doublons acceptés si une classe
-  // porte plusieurs layers - même convention que l'arbre par layer) :
-  // toujours calculé sur l'ensemble COMPLET des classes connues (`classes`),
-  // jamais sur le sous-ensemble filtré par le texte - un volume affiché ne
-  // doit pas varier silencieusement selon ce qui est tapé dans le filtre.
-  const moduleCountMap: Record<string, number> = {};
-  const layerCountMap: Record<string, number> = {};
-  for (const c of classes) {
-    const count = getClassCount(c.module, c.class);
-    moduleCountMap[c.module] = (moduleCountMap[c.module] || 0) + count;
-    const layersForClass = (c.layers || []).map((l) => l.trim()).filter(Boolean);
-    for (const l of layersForClass) {
-      layerCountMap[l] = (layerCountMap[l] || 0) + count;
+  const classInLevel1Scope = (c: ClassInfo): boolean => {
+    if (axis === 'layer') {
+      if (selectedLayers.size === 0) return true;
+      const ls = (c.layers || []).map((l) => l.trim()).filter(Boolean);
+      return ls.length === 0 || ls.some((l) => selectedLayers.has(l));
     }
-  }
+    if (selectedModules.size === 0) return true;
+    return selectedModules.has(c.module);
+  };
+  const level1ScopedClasses = classes.filter(classInLevel1Scope);
 
-  // Filtre texte (point 3c) : sous-chaîne insensible à la casse, sur le nom
-  // de classe et/ou de module, appliqué aux deux arbres ci-dessous.
-  const needle = filterText.trim().toLowerCase();
-  const textFiltered = needle
-    ? classes.filter((c) => c.class.toLowerCase().includes(needle) || c.module.toLowerCase().includes(needle))
-    : classes;
+  const classInLevel2Scope = (c: ClassInfo): boolean => {
+    if (selectedClasses.size === 0) return true;
+    return selectedClasses.has(classKey(c));
+  };
+  const level2ScopedClasses = level1ScopedClasses.filter(classInLevel2Scope);
+  const level2ScopedKeys = new Set(level2ScopedClasses.map(classKey));
 
-  // Narrow par layers sélectionnés (révision plan-mark5.md action 9) :
-  // auparavant limité à la page diagramme (seule page avec un rendu dédié,
-  // combo-list - Navigation/Configuration gardaient les chips mais ne
-  // narrowaient jamais l'arbre). Le rendu des layers étant désormais unifié
-  // (chips identiques partout, y compris diagramme), le narrow s'applique
-  // maintenant sur TOUTES les pages : un chip sélectionné qui ne narrow pas
-  // l'arbre sur Navigation/Configuration serait incohérent avec le même chip,
-  // rendu à l'identique, qui narrow sur Diagramme. Classe sans layer =
-  // toujours visible (même convention que DiagramPage, isClassVisibleForLayers
-  // - les deux consomment le même selectedLayers).
-  const layerNarrowActive = selectedLayers.size > 0;
-  const treeClasses = layerNarrowActive
-    ? textFiltered.filter((c) => {
-        const ls = (c.layers || []).map((l) => l.trim()).filter(Boolean);
-        return ls.length === 0 || ls.some((l) => selectedLayers.has(l));
-      })
-    : textFiltered;
+  const scopedObjects = objects.filter((o) => level2ScopedKeys.has(`${o.module}::${o.class}`));
 
-  // Narrow par tenant de travail (plan-mark10.md action 1, point C) :
-  // workingTenant non-null ("Défaut" ou un tenant précis) restreint l'arbre
-  // aux classes ayant au moins un objet dans ce périmètre (count > 0 via
-  // objectCounts, déjà tenant-scopé côté backend). "Tous" (null) : aucun
-  // narrowing supplémentaire, comportement pré-existant inchangé (catalogue
-  // complet, y compris les classes à 0 objet). Appliqué APRÈS
-  // layerNarrowActive/textFiltered (narrowing additionnel, jamais un
-  // remplacement des filtres existants).
-  const tenantScopeActive = workingTenant !== null;
-  const scopedTreeClasses = tenantScopeActive
-    ? treeClasses.filter((c) => getClassCount(c.module, c.class) > 0)
-    : treeClasses;
+  const countKey = (e: { module: string; class: string }) => `${e.module}::${e.class}`;
+  const countForModule = (m: string) => counts.filter((c) => c.module === m).reduce((s, c) => s + c.count, 0);
+  const countForLayer = (layer: string) => {
+    const classKeysWithLayer = new Set(
+      classes.filter((c) => (c.layers || []).map((l) => l.trim()).includes(layer)).map(classKey),
+    );
+    return counts.filter((c) => classKeysWithLayer.has(countKey(c))).reduce((s, c) => s + c.count, 0);
+  };
+  const countForClass = (c: ClassInfo) => counts.find((e) => e.module === c.module && e.class === c.class)?.count ?? 0;
 
-  // Arbre par module (existant).
-  const groupedByModule: Record<string, ClassInfo[]> = {};
-  for (const c of scopedTreeClasses) {
-    if (!groupedByModule[c.module]) groupedByModule[c.module] = [];
-    groupedByModule[c.module].push(c);
-  }
+  const level1Items: CheckableFilterListItem[] = axis === 'layer'
+    ? availableLayers.map((l) => ({ value: l, label: `${l} (${countForLayer(l)})` }))
+    : availableModules.map((m) => ({ value: m, label: `${m} (${countForModule(m)})` }));
 
-  // Arbre par layer (nouveau, point 3a) : une classe apparaît dans chaque
-  // groupe layer auquel elle appartient (doublons acceptés), classes sans
-  // layer absentes de cette section. Avec narrow actif, seuls les groupes
-  // layer sélectionnés sont construits.
-  const groupedByLayer: Record<string, ClassInfo[]> = {};
-  for (const c of scopedTreeClasses) {
-    const layersForClass = (c.layers || []).map((l) => l.trim()).filter(Boolean);
-    for (const l of layersForClass) {
-      if (layerNarrowActive && !selectedLayers.has(l)) continue;
-      if (!groupedByLayer[l]) groupedByLayer[l] = [];
-      groupedByLayer[l].push(c);
+  const level2Items: CheckableFilterListItem[] = level1ScopedClasses.map((c) => ({
+    value: classKey(c),
+    label: `${axis === 'layer' ? `${c.module} · ` : ''}${c.class} (${countForClass(c)})`,
+  }));
+
+  const level3Items: CheckableFilterListItem[] = scopedObjects.map((o) => ({
+    value: String(o.id),
+    label: `${o.class} #${o.id}`,
+  }));
+  const visibleObjectIds = scopedObjects.filter((o) => !hiddenObjectIds.has(o.id)).map((o) => o.id);
+
+  // Changement d'axe (point 5, mapping) : reset en cascade complet - un
+  // changement de partition niveau 1 (layer <-> module) invalide tout
+  // narrowing aval, jamais un narrowing silencieusement incohérent entre
+  // deux axes différents.
+  const handleAxisChange = (next: string) => {
+    const nextAxis = next as TunnelAxis;
+    if (nextAxis === axis) return;
+    setAxis(nextAxis);
+    if (nextAxis === 'layer') onSelectedModulesChange(new Set());
+    else onSelectedLayersChange(new Set());
+    setLevel1Done(false);
+    setLevel2Done(false);
+    onSelectedClassesChange(new Set());
+    onHiddenObjectIdsChange(new Set());
+    setLevel3Collapsed(false);
+    setOpenLevel(1);
+  };
+
+  const goNextFromLevel1 = () => {
+    setLevel1Done(true);
+    setOpenLevel(2);
+  };
+  const goNextFromLevel2 = () => {
+    setLevel2Done(true);
+    setOpenLevel(3);
+  };
+  const goBack = () => {
+    if (openLevel === 2) setOpenLevel(1);
+    else if (openLevel === 3) setOpenLevel(2);
+  };
+
+  // Double-clic sur une chip de sélection compacte déjà validée = reset en
+  // cascade des niveaux AVAL uniquement (point 4 du dispatch) - le niveau
+  // cliqué lui-même reste "validé" (on le rouvre pour le reconfigurer),
+  // seul ce qui a été affiné après lui est perdu.
+  const resetCascadeFrom = (level: 1 | 2) => {
+    if (level === 1) {
+      setLevel2Done(false);
+      onSelectedClassesChange(new Set());
     }
-  }
-
-  // Chips de layer (point C) : même narrowing tenant que l'arbre ci-dessus -
-  // un layer sans aucun objet dans le périmètre tenant sélectionné disparaît
-  // des chips, pas seulement de l'arbre "Par layer". "Tous" (null) : aucun
-  // changement, tous les layers connus restent proposés (y compris à 0
-  // objet, comportement pré-existant).
-  const visibleLayers = tenantScopeActive
-    ? availableLayers.filter((l) => (layerCountMap[l] || 0) > 0)
-    : availableLayers;
-
-  const toggleLayer = (layer: string) => {
-    const next = new Set(selectedLayers);
-    next.has(layer) ? next.delete(layer) : next.add(layer);
-    onSelectedLayersChange(next);
+    onHiddenObjectIdsChange(new Set());
+    setLevel3Collapsed(false);
+    setOpenLevel(level);
   };
 
-  // Sélection exclusive au double-clic (plan-mark5.md action 9) : remplace
-  // toute sélection précédente par ce seul layer. Coexiste naturellement avec
-  // le simple clic (toggleLayer) : un double-clic navigateur déclenche aussi
-  // deux clics simples juste avant (toggle puis untoggle, qui s'annulent),
-  // et le dblclick s'exécute en dernier - le résultat final observé est donc
-  // toujours la sélection exclusive voulue.
-  const selectLayerExclusive = (layer: string) => {
-    onSelectedLayersChange(new Set([layer]));
+  const toggleHiddenObject = (id: number) => {
+    const next = new Set(hiddenObjectIds);
+    next.has(id) ? next.delete(id) : next.add(id);
+    onHiddenObjectIdsChange(next);
   };
 
-  const selectAllLayers = () => {
-    onSelectedLayersChange(new Set(visibleLayers));
-  };
+  const level1Selected = axis === 'layer' ? [...selectedLayers] : [...selectedModules];
 
-  const toggleHiddenClass = (cls: string) => {
-    const next = new Set(hiddenClasses);
-    next.has(cls) ? next.delete(cls) : next.add(cls);
-    onHiddenClassesChange(next);
-  };
-
-  const toggleExpanded = (set: Set<string>, setter: (s: Set<string>) => void, key: string) => {
-    const next = new Set(set);
-    next.has(key) ? next.delete(key) : next.add(key);
-    setter(next);
-  };
-
-  const handleModuleClick = (mc: string) => {
-    if (selectedModule === mc) {
-      onSelectModule(null);
-      onSelectClass(null);
-    } else {
-      onSelectModule(mc);
-      onSelectClass(null);
+  // Désambiguïsation clic simple / double-clic (correctif post-vérification
+  // visuelle) : un clic simple sur une chip rouvre son niveau, ce qui
+  // retire la chip elle-même du DOM (le niveau n'est plus "compact" une
+  // fois rouvert) - avec `onClick`/`onDoubleClick` natifs, le 1er clic d'un
+  // VRAI double-clic utilisateur démonte la chip avant que le 2e clic
+  // n'arrive, cassant le geste (le 2e clic atterrit sur autre chose à la
+  // même position écran). Résolu en gérant manuellement le timing (délai
+  // `DBLCLICK_WINDOW_MS` entre deux `onClick` sur la MÊME chip = double-
+  // clic) plutôt que de compter sur l'évènement DOM `dblclick` - la chip
+  // reste montée pendant toute la fenêtre de détection.
+  const DBLCLICK_WINDOW_MS = 300;
+  const chipClickTimers = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
+  useEffect(() => () => {
+    chipClickTimers.current.forEach((t) => clearTimeout(t));
+  }, []);
+  const handleChipClick = (key: string, onSingle: () => void, onDouble: () => void) => {
+    const pending = chipClickTimers.current.get(key);
+    if (pending) {
+      clearTimeout(pending);
+      chipClickTimers.current.delete(key);
+      onDouble();
+      return;
     }
+    const timer = setTimeout(() => {
+      chipClickTimers.current.delete(key);
+      onSingle();
+    }, DBLCLICK_WINDOW_MS);
+    chipClickTimers.current.set(key, timer);
   };
 
-  const handleClassClick = (mc: string, cls: string) => {
-    onSelectModule(mc);
-    onSelectClass(selectedClass === cls ? null : cls);
+  // Équivalent clavier des chips compactes (point 3 revue croisée
+  // 2026-12-10) : Entrée/Espace = clic simple (rouvrir le niveau). Touche
+  // choisie pour le double-clic (reset cascade) = Suppr/Delete uniquement
+  // (pas Retour arrière/Backspace, déjà surchargée navigateur dans certains
+  // contextes et moins univoque pour une action destructive) - cohérent
+  // avec la sémantique usuelle "Suppr = retirer un élément sélectionné".
+  // Restitution du focus clavier (correctif post revue croisée 2026-12-10,
+  // 3e itération) : Entrée/Suppr sur une chip démonte la chip (le niveau
+  // rouvert remplace l'affichage compact) et le focus retombait sur
+  // `document.body`. Ref (pas state) car lue de façon synchrone au
+  // prochain rendu seulement, jamais affichée - pas besoin de re-render
+  // pour la propager. Portée volontairement limitée au déclenchement
+  // clavier (pas au clic souris, où aucun focus clavier n'était à
+  // préserver). Remise à `null` par l'effet `[openLevel]` ci-dessous,
+  // APRÈS le montage du niveau rouvert (les effets enfants s'exécutent
+  // avant ceux du parent) pour ne pas affecter une réouverture ultérieure
+  // à la souris du même niveau.
+  const keyboardReopenLevelRef = useRef<TunnelLevel | null>(null);
+  useEffect(() => {
+    keyboardReopenLevelRef.current = null;
+  }, [openLevel]);
+
+  const handleChipKeyDown = (
+    e: React.KeyboardEvent<HTMLSpanElement>,
+    level: TunnelLevel,
+    onSingle: () => void,
+    onDouble: () => void,
+  ) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      e.stopPropagation();
+      keyboardReopenLevelRef.current = level;
+      onSingle();
+    } else if (e.key === 'Delete') {
+      e.preventDefault();
+      e.stopPropagation();
+      keyboardReopenLevelRef.current = level;
+      onDouble();
+    }
   };
 
   return (
-    <aside className={`sidebar ${open ? '' : 'collapsed'}`}>
-      {/* Switch arbre module / layer : bascule l'affichage entre les
-          deux arbres ci-dessous, un seul rendu à la fois. Depuis la révision
-          plan-mark5.md action 16, les chips de filtre layers ci-dessous ne
-          sont affichées que lorsque ce switch est sur 'layer' - le narrow
-          par layer reste cependant actif en silence quel que soit ce mode
-          (selectedLayers n'est jamais réinitialisé par ce switch). */}
-      <div style={{ display: 'flex', gap: 6, padding: '0 16px 12px' }}>
-        <span
-          onClick={() => setTreeMode('module')}
-          className={`badge ${treeMode === 'module' ? 'badge-module' : ''}`}
-          style={{ cursor: 'pointer', background: treeMode === 'module' ? undefined : 'var(--color-bg)', border: '1px solid var(--color-border)' }}
+    <aside className={`sidebar ${open ? '' : 'collapsed'} ${pinned ? 'pinned' : ''}`}>
+      <div className="sidebar-rail">
+        <button
+          type="button"
+          className={`sidebar-rail-icon${pinned ? ' sidebar-rail-icon-active' : ''}`}
+          aria-pressed={pinned}
+          aria-label={pinned ? 'Panneau de filtres épinglé (cliquer pour détacher)' : 'Afficher le panneau de filtres'}
+          title="Filtres (Layer/Module → Classes → Objets)"
+          onClick={() => setPinned((p) => !p)}
         >
-          Par module
-        </span>
-        <span
-          onClick={() => setTreeMode('layer')}
-          className={`badge ${treeMode === 'layer' ? 'badge-module' : ''}`}
-          style={{ cursor: 'pointer', background: treeMode === 'layer' ? undefined : 'var(--color-bg)', border: '1px solid var(--color-border)' }}
-        >
-          Par layer
-        </span>
+          🧭
+        </button>
       </div>
 
-      {/* Filtre layers (plan-mark3.md action 14, point 5 ; action 18 ;
-          remonté en haut et unifié sur toutes les pages, plan-mark5.md
-          action 9 ; réaffecté au mode "Par layer" uniquement, plan-mark5.md
-          action 16) : chip "Tous" (sélectionne tout), chips individuelles
-          togglables au clic simple, sélection exclusive au double-clic,
-          comptage d'objets par layer affiché sur chaque chip. Le narrow par
-          layer (layerNarrowActive) reste appliqué même masqué : seul
-          l'affichage des chips est conditionné à treeMode === 'layer'. */}
-      {treeMode === 'layer' && visibleLayers.length > 0 && (
-        <>
-          <h3>Layers</h3>
-          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', padding: '0 16px 16px' }}>
-            <span
-              onClick={selectAllLayers}
-              className="badge"
-              style={{ cursor: 'pointer', background: 'var(--color-bg)', border: '1px solid var(--color-border)' }}
-              title="Sélectionner tous les layers"
+      <div className="sidebar-panel">
+        <div className="sidebar-panel-header">
+          <h3>Filtres</h3>
+          <SegmentedControl
+            options={[
+              { value: 'module', label: 'Module' },
+              { value: 'layer', label: 'Layer' },
+            ]}
+            value={axis}
+            onChange={handleAxisChange}
+            ariaLabel="Axe de filtrage niveau 1"
+          />
+
+          {level1Done && openLevel !== 1 && (
+            <div
+              className="sidebar-tunnel-compact"
+              role="button"
+              tabIndex={0}
+              onClick={() => setOpenLevel(1)}
+              onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); keyboardReopenLevelRef.current = 1; setOpenLevel(1); } }}
             >
-              Tous
-            </span>
-            {visibleLayers.map((layer) => (
-              <span
-                key={layer}
-                onClick={() => toggleLayer(layer)}
-                onDoubleClick={() => selectLayerExclusive(layer)}
-                className={`badge ${selectedLayers.has(layer) ? 'badge-module' : ''}`}
-                style={{
-                  cursor: 'pointer',
-                  background: selectedLayers.has(layer) ? undefined : 'var(--color-bg)',
-                  border: '1px solid var(--color-border)',
-                }}
-                title={selectedLayers.has(layer) ? 'Clic : retirer ce layer du filtre. Double-clic : isoler ce layer.' : 'Clic : ajouter ce layer au filtre. Double-clic : isoler ce layer.'}
-              >
-                {layer} ({layerCountMap[layer] || 0})
-              </span>
-            ))}
-          </div>
-        </>
-      )}
-
-      {/* Filtre texte (point 3c) : une seule case, filtre les deux arbres
-          ci-dessous par sous-chaîne sur classe et/ou module. */}
-      <div style={{ padding: '0 16px 12px' }}>
-        <input
-          type="text"
-          placeholder="Filtrer les classes..."
-          value={filterText}
-          onChange={(e) => setFilterText(e.target.value)}
-          style={{ width: '100%', padding: '4px 8px', fontSize: 13, background: 'var(--color-bg)', color: 'var(--color-text)', border: '1px solid var(--color-border)', borderRadius: 4 }}
-        />
-      </div>
-
-      {treeMode === 'module' && (
-      <>
-      <h3>Types d'objets (par module)</h3>
-      <ul>
-        {Object.entries(groupedByModule).map(([mc, cls]) => (
-          <li key={mc} style={{ padding: 0 }}>
-            <div style={{ display: 'flex', alignItems: 'center', padding: '8px 16px', cursor: 'pointer' }}>
-              <span
-                onClick={() => toggleExpanded(expandedModule, setExpandedModule, mc)}
-                style={{ width: 16, display: 'inline-block', fontSize: 10, color: 'var(--color-text-muted)' }}
-                title={expandedModule.has(mc) ? 'Replier' : 'Déplier'}
-              >
-                {expandedModule.has(mc) ? '▼' : '▶'}
-              </span>
-              <span
-                className={selectedModule === mc && !selectedClass ? 'active' : ''}
-                style={{ fontWeight: 600 }}
-                onClick={() => handleModuleClick(mc)}
-              >
-                <span className="badge badge-module">{mc}</span>
-                <span style={{ marginLeft: 4, fontSize: 11, color: 'var(--color-text-muted)' }}>({moduleCountMap[mc] || 0})</span>
-              </span>
-            </div>
-            {expandedModule.has(mc) && (
-              <ul style={{ paddingLeft: 16 }}>
-                {cls.map((c) => (
-                  <li
-                    key={c.class}
-                    className={selectedClass === c.class ? 'active' : ''}
-                    style={page === 'diagramme' && hiddenClasses.has(c.class) ? { opacity: 0.5 } : undefined}
-                    onClick={() => handleClassClick(mc, c.class)}
-                  >
-                    <span className="badge badge-class" style={page === 'diagramme' && hiddenClasses.has(c.class) ? { textDecoration: 'line-through' } : undefined}>{c.class}</span>
-                    <span style={{ marginLeft: 4, fontSize: 11, color: 'var(--color-text-muted)' }}>({getClassCount(mc, c.class)})</span>
-                    {page === 'diagramme' && (
-                      <span
-                        onClick={(e) => { e.stopPropagation(); toggleHiddenClass(c.class); }}
-                        style={{ marginLeft: 6, fontSize: 11, cursor: 'pointer', color: 'var(--color-text-muted)' }}
-                        title={hiddenClasses.has(c.class) ? 'Afficher cette classe dans le diagramme' : 'Masquer cette classe dans le diagramme'}
-                      >
-                        {hiddenClasses.has(c.class) ? '🚫' : '👁'}
-                      </span>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </li>
-        ))}
-      </ul>
-      </>
-      )}
-
-      {/* Arbre par layer (point 3a) : classes groupées par layer, doublons
-          acceptés si une classe appartient à plusieurs layers. */}
-      {treeMode === 'layer' && Object.keys(groupedByLayer).length > 0 && (
-        <>
-          <h3>Types d'objets (par layer)</h3>
-          <ul>
-            {Object.entries(groupedByLayer).map(([layer, cls]) => (
-              <li key={`layer:${layer}`} style={{ padding: 0 }}>
-                <div
-                  style={{ display: 'flex', alignItems: 'center', padding: '8px 16px', cursor: 'pointer' }}
-                  onClick={() => toggleExpanded(expandedLayerGroups, setExpandedLayerGroups, layer)}
-                >
-                  <span
-                    style={{ width: 16, display: 'inline-block', fontSize: 10, color: 'var(--color-text-muted)' }}
-                    title={expandedLayerGroups.has(layer) ? 'Replier' : 'Déplier'}
-                  >
-                    {expandedLayerGroups.has(layer) ? '▼' : '▶'}
-                  </span>
-                  <span style={{ fontWeight: 600 }}>
-                    <span className="badge">{layer}</span>
-                    <span style={{ marginLeft: 4, fontSize: 11, color: 'var(--color-text-muted)' }}>({layerCountMap[layer] || 0})</span>
-                  </span>
-                </div>
-                {expandedLayerGroups.has(layer) && (
-                  <ul style={{ paddingLeft: 16 }}>
-                    {cls.map((c) => (
-                      <li
-                        key={`${layer}:${c.module}:${c.class}`}
-                        className={selectedClass === c.class ? 'active' : ''}
-                        style={page === 'diagramme' && hiddenClasses.has(c.class) ? { opacity: 0.5 } : undefined}
-                        onClick={() => handleClassClick(c.module, c.class)}
-                      >
-                        <span className="badge badge-module" style={{ marginRight: 4 }}>{c.module}</span>
-                        <span className="badge badge-class" style={page === 'diagramme' && hiddenClasses.has(c.class) ? { textDecoration: 'line-through' } : undefined}>{c.class}</span>
-                        <span style={{ marginLeft: 4, fontSize: 11, color: 'var(--color-text-muted)' }}>({getClassCount(c.module, c.class)})</span>
-                        {page === 'diagramme' && (
-                          <span
-                            onClick={(e) => { e.stopPropagation(); toggleHiddenClass(c.class); }}
-                            style={{ marginLeft: 6, fontSize: 11, cursor: 'pointer', color: 'var(--color-text-muted)' }}
-                            title={hiddenClasses.has(c.class) ? 'Afficher cette classe dans le diagramme' : 'Masquer cette classe dans le diagramme'}
-                          >
-                            {hiddenClasses.has(c.class) ? '🚫' : '👁'}
-                          </span>
-                        )}
-                      </li>
-                    ))}
-                  </ul>
+              <span className="sidebar-tunnel-compact-label">{axis === 'layer' ? 'Layers' : 'Modules'}</span>
+              <div className="sidebar-tunnel-compact-chips">
+                {level1Selected.length === 0 ? (
+                  <span className="sidebar-tunnel-compact-empty">Tous</span>
+                ) : (
+                  level1Selected.map((v) => (
+                    <span
+                      key={v}
+                      className="badge badge-module"
+                      role="button"
+                      tabIndex={0}
+                      aria-label={`Rouvrir ${v} - Entrée pour modifier, Suppr pour retirer et réinitialiser les niveaux suivants`}
+                      onClick={(e) => { e.stopPropagation(); handleChipClick(`l1:${v}`, () => setOpenLevel(1), () => resetCascadeFrom(1)); }}
+                      onKeyDown={(e) => handleChipKeyDown(e, 1, () => setOpenLevel(1), () => resetCascadeFrom(1))}
+                      title="Clic : modifier. Double-clic : réinitialiser Classes/Objets et modifier."
+                    >
+                      {v}
+                    </span>
+                  ))
                 )}
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
+              </div>
+            </div>
+          )}
+
+          {level2Done && openLevel !== 2 && (
+            <div
+              className="sidebar-tunnel-compact"
+              role="button"
+              tabIndex={0}
+              onClick={() => setOpenLevel(2)}
+              onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); keyboardReopenLevelRef.current = 2; setOpenLevel(2); } }}
+            >
+              <span className="sidebar-tunnel-compact-label">Classes</span>
+              <div className="sidebar-tunnel-compact-chips">
+                {selectedClasses.size === 0 ? (
+                  <span className="sidebar-tunnel-compact-empty">Toutes</span>
+                ) : (
+                  [...selectedClasses].map((k) => (
+                    <span
+                      key={k}
+                      className="badge badge-class"
+                      role="button"
+                      tabIndex={0}
+                      aria-label={`Rouvrir ${k.split('::')[1]} - Entrée pour modifier, Suppr pour retirer et réinitialiser les niveaux suivants`}
+                      onClick={(e) => { e.stopPropagation(); handleChipClick(`l2:${k}`, () => setOpenLevel(2), () => resetCascadeFrom(2)); }}
+                      onKeyDown={(e) => handleChipKeyDown(e, 2, () => setOpenLevel(2), () => resetCascadeFrom(2))}
+                      title="Clic : modifier. Double-clic : réinitialiser Objets et modifier."
+                    >
+                      {k.split('::')[1]}
+                    </span>
+                  ))
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+
+        <div className="sidebar-panel-body">
+          {openLevel === 1 && (
+            <CheckableFilterList
+              inline
+              items={level1Items}
+              selectedValues={level1Selected}
+              onChange={(vals) => (axis === 'layer' ? onSelectedLayersChange(new Set(vals)) : onSelectedModulesChange(new Set(vals)))}
+              placeholder="Rien sélectionné (= tous)"
+              searchPlaceholder={axis === 'layer' ? 'Rechercher un layer...' : 'Rechercher un module...'}
+              ariaLabel={axis === 'layer' ? 'Sélection des layers' : 'Sélection des modules'}
+              autoFocusSearch={keyboardReopenLevelRef.current === 1}
+            />
+          )}
+
+          {openLevel === 2 && level1Done && (
+            <CheckableFilterList
+              inline
+              items={level2Items}
+              selectedValues={[...selectedClasses]}
+              onChange={(vals) => onSelectedClassesChange(new Set(vals))}
+              placeholder="Rien sélectionné (= toutes)"
+              searchPlaceholder="Rechercher une classe..."
+              ariaLabel="Sélection des classes"
+              autoFocusSearch={keyboardReopenLevelRef.current === 2}
+            />
+          )}
+
+          {openLevel === 3 && level2Done && !level3Collapsed && (
+            <CheckableFilterList
+              inline
+              items={level3Items}
+              selectedValues={visibleObjectIds.map(String)}
+              onChange={(vals) => {
+                const visibleSet = new Set(vals);
+                const next = new Set(hiddenObjectIds);
+                for (const o of scopedObjects) {
+                  if (visibleSet.has(String(o.id))) next.delete(o.id);
+                  else next.add(o.id);
+                }
+                onHiddenObjectIdsChange(next);
+              }}
+              placeholder="Aucun objet visible"
+              searchPlaceholder="Rechercher un objet..."
+              ariaLabel="Sélection des objets visibles"
+            />
+          )}
+
+          {openLevel === 3 && level2Done && level3Collapsed && (
+            <ul className="sidebar-object-eye-list">
+              {scopedObjects.map((o) => (
+                <li key={o.id}>
+                  <span>{o.class} #{o.id}</span>
+                  <button
+                    type="button"
+                    className="sidebar-eye-btn"
+                    onClick={() => toggleHiddenObject(o.id)}
+                    title={hiddenObjectIds.has(o.id) ? 'Afficher cet objet' : 'Masquer cet objet'}
+                  >
+                    {hiddenObjectIds.has(o.id) ? '🚫' : '👁'}
+                  </button>
+                </li>
+              ))}
+              {scopedObjects.length === 0 && (
+                <li className="sidebar-object-eye-list-empty">Aucun objet dans ce périmètre</li>
+              )}
+            </ul>
+          )}
+        </div>
+
+        <div className="sidebar-panel-footer">
+          {openLevel > 1 && (
+            <button type="button" className="btn-secondary" onClick={goBack}>◀ Précédent</button>
+          )}
+          <div style={{ flex: 1 }} />
+          {openLevel === 1 && (
+            <button type="button" className="btn-primary" onClick={goNextFromLevel1}>Suivant ▶</button>
+          )}
+          {openLevel === 2 && (
+            <button type="button" className="btn-primary" onClick={goNextFromLevel2}>Suivant ▶</button>
+          )}
+          {openLevel === 3 && (
+            <button type="button" className="btn-secondary" onClick={() => setLevel3Collapsed((c) => !c)}>
+              {level3Collapsed ? 'Modifier la sélection' : 'Terminer'}
+            </button>
+          )}
+        </div>
+      </div>
     </aside>
   );
 }

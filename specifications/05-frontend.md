@@ -2634,3 +2634,160 @@ ne les importe encore. Adoption prévue par les actions 1/2/6/10 de
 `.loading-spinner`, `@keyframes spin`, `.segmented-control*`,
 `.checkable-filter-list*`, `.file-field*`, à la suite des sections
 existantes ; `.modal*` déjà existantes, réutilisées sans changement).
+
+## 6.29 Sidebar : rail d'icônes + tunnel 3 niveaux (`components/Sidebar.tsx`, refonte complète 2026-12-10, `plan-mark13.md` action 1)
+
+Remplace intégralement la Sidebar à deux arbres dupliqués module/layer +
+chips + filtre texte unique décrite en §6.1/§6.4/§6.13 ci-dessus (conservées
+pour l'historique, obsolètes depuis cette action) et absorbe l'action 3 du
+même plan (incohérence des icônes œil meta-classe/layer vs classe —
+éliminée par construction, un seul niveau porte encore cette icône).
+
+**Rail d'icônes replié par défaut** (façon Grafana, `--sidebar-rail-width`,
+52px) : une seule icône aujourd'hui (🧭, bascule `pinned`), prévu pour en
+accueillir d'autres. Le panneau de filtres (`.sidebar-panel`) est un
+overlay en `position: absolute` ancré au bord droit du rail — ne pousse
+jamais `.main-content` (pas de reflow) — révélé par CSS pur
+(`.sidebar:hover`, `.sidebar:focus-within` pour l'accessibilité clavier) ou
+épinglé via le bouton du rail (`pinned`, state local, reste ouvert sans
+survol).
+
+**Tunnel séquentiel 3 niveaux**, un seul niveau "ouvert" (grand,
+scrollable — seule zone de scroll de la Sidebar, rail/en-tête/pied fixes)
+à la fois, les niveaux validés précédents s'affichent en ligne compacte
+(chips) au-dessus :
+1. **Axe Layer/Module** (`SegmentedControl`) puis liste à cocher
+   (`CheckableFilterList` en mode `inline`, nouveau — voir plus bas) de
+   l'axe choisi. Un seul axe non-vide à la fois : changer d'axe
+   (`handleAxisChange`) vide l'autre ET réinitialise tout le tunnel en
+   cascade (Classes/Objets).
+2. **Classes**, narrow au périmètre validé du niveau 1. Clés composites
+   `"<module>::<class>"` (`classKey`), pas le nom de classe brut seul —
+   évite toute collision entre deux modules homonymes (amélioration par
+   rapport à l'ancien `hiddenClasses`/`selectedClass` par nom brut).
+3. **Objets**, narrow aux classes validées du niveau 2 — seul niveau
+   portant l'icône œil (masquage individuel, voir ci-dessous). Terminal :
+   pas de "Suivant", bouton "Terminer"/"Modifier la sélection" qui bascule
+   entre la liste à cocher (recherche) et une liste compacte avec œil par
+   ligne.
+
+**Bouton "Suivant"** (bas droite) valide le niveau courant (`level1Done`/
+`level2Done`), ouvre le suivant. **Bouton "Précédent"** symétrique recule
+d'un cran (`goBack`) sans rien perdre. **Cliquer la ligne compacte** d'un
+niveau déjà validé rouvre sa liste (`setOpenLevel`). **Double-clic sur une
+chip** de sélection compacte = reset en cascade des niveaux AVAL
+(`resetCascadeFrom`) : le niveau cliqué reste validé (rouvert pour
+reconfiguration), ce qui a été affiné après lui est perdu.
+
+**Correctif de vérification visuelle** (même passage) : désambiguïsation
+clic simple/double-clic gérée manuellement (`handleChipClick`, timer
+300ms) plutôt que via les évènements DOM natifs `onClick`/`onDoubleClick`
+— un clic simple sur une chip rouvre son niveau, ce qui démonte la chip
+elle-même (elle n'existe qu'en forme compacte) ; avec les évènements
+natifs, le 1er clic d'un vrai double-clic utilisateur démonte la chip
+avant que le 2e clic n'arrive, le double-clic ne se produit alors jamais
+(vérifié empiriquement en jouant le geste). Le timer retarde l'effet du
+clic simple le temps de détecter un éventuel second clic sur la même chip.
+
+**Correctifs post revue croisée** (2026-12-10, itération 2 — testeur OK
+global, pessimiste + candide ont trouvé 3 points réels) :
+- **Chips compactes accessibles au clavier** (`Sidebar.tsx`,
+  `handleChipKeyDown`) : chaque chip (`<span className="badge ...">`) porte
+  désormais `role="button"`, `tabIndex={0}`, `aria-label` explicite
+  ("Rouvrir X - Entrée pour modifier, Suppr pour retirer et réinitialiser
+  les niveaux suivants") et un `onKeyDown` — Entrée/Espace = clic simple
+  (rouvrir le niveau), **Suppr/Delete** (choix délibéré, pas
+  Backspace/Retour arrière, moins univoque pour une action destructive) =
+  équivalent clavier du double-clic (reset cascade). Avant ce correctif,
+  seul le conteneur parent générique (`sidebar-tunnel-compact`) était
+  accessible au clavier, pas la granularité par chip individuelle.
+- **`apiReadObjects()` redevenu paresseux** : chargé uniquement au premier
+  accès au niveau 3 (Objets) du tunnel (`fetchedObjectsForTenantRef`, un
+  seul fetch par tenant tant que le niveau 3 n'est pas rouvert avec un
+  tenant différent), plus au montage systématique de `Sidebar.tsx`. Les
+  comptages des niveaux 1/2 (libellés `"Module (N)"`) sont redevenus la
+  responsabilité d'`apiCountObjects()` (state `counts`, chargé au montage
+  comme avant la refonte) — ils n'ont jamais eu besoin de la liste
+  complète d'objets. Évite un fetch complet d'objets inconditionnel sur
+  toute page montant la Sidebar (dont `ConfigurationPage.tsx`, qui n'en a
+  jamais eu besoin), dupliqué avec le fetch indépendant de
+  `DiagramPage.tsx`/`NavigationPage.tsx`.
+- **Ctrl/Cmd+clic ajouté dans `CheckableFilterList.tsx`** (voir plus bas) :
+  raccourci de toggle qui cohabite avec la case à cocher, actif en mode
+  `inline` (tunnel Sidebar) et popover.
+
+**Mode `inline` de `CheckableFilterList.tsx`** (nouvelle prop `inline`,
+booléen, défaut `false`) : rend uniquement le corps de la liste (recherche
++ regex + case-sensitive + Tout/Rien + options à cocher) toujours affiché
+en flux normal, sans trigger compact ni popover/portail — factorisation du
+JSX partagé (`body`) entre les deux modes plutôt que duplication. Chaque
+niveau du tunnel (layers/modules/classes/objets) l'utilise en mode
+`inline`, narrow par les comptages recalculés depuis les objets déjà
+chargés par la Sidebar (niveau 3) ou `apiCountObjects()` (niveaux 1/2,
+voir correctif post revue croisée ci-dessous).
+
+**Ctrl/Cmd+clic = raccourci de toggle** (correctif post revue croisée
+2026-12-10) : sur chaque ligne d'option (`<label>` wrappant la case à
+cocher), un clic avec `ctrlKey`/`metaKey` enfoncé — hors la case
+elle-même — toggle la sélection de cet élément, équivalent à cliquer la
+case, sans fermer ni modifier le reste. Un clic simple sans modificateur
+garde le comportement natif du `<label>` (toggle via `htmlFor`),
+inchangé. Les deux modes de sélection cohabitent, actifs en mode `inline`
+et popover.
+
+**Mapping avec l'état existant** (décisions de conception) :
+- `selectedLayers`/`selectedModules: Set<string>` portent le niveau 1 —
+  un seul des deux est non-vide à la fois (axe actif). Vide = pas de
+  narrowing (même convention que l'ancien `selectedLayers` vide).
+- `selectedClasses: Set<string>` (NOUVEAU, clés composites) remplace
+  l'usage filtrage de l'ancien `selectedModule`/`selectedClass`
+  mono-sélection pour `DiagramPage.tsx`. Vide = toutes les classes du
+  périmètre niveau 1.
+- `hiddenObjectIds: Set<number>` remplace `hiddenClasses: Set<string>` —
+  la granularité de masquage descend de la classe à l'objet individuel
+  (demande 2026-12-08 "sélectionner directement ce que l'on veut voir").
+  Même précédent que l'ancien `hiddenClasses` : seul `DiagramPage.tsx` en
+  tient compte pour filtrer son graphe (`if (hiddenObjectIds.has(o.id))
+  return false`), bien que l'état soit partagé/modifiable depuis toutes
+  les pages montant la Sidebar.
+- `selectedModule`/`selectedClass` (mono, props historiques consommées
+  par `NavigationPage.tsx`/`ConfigurationPage.tsx` pour leur UI d'édition
+  ciblée) ne sont PLUS pilotés par `Sidebar.tsx` — choix conservateur :
+  `App.tsx` les DÉRIVE lui-même par un effet dès que
+  `selectedModules`/`selectedClasses` ne contient qu'un seul élément
+  (`[...set][0]`, singleton), sinon `null`. Préserve le comportement
+  existant de ces deux pages (édition d'une classe à la fois) sans aucune
+  modification de leur code : quand le tunnel retient exactement un
+  module et une classe, Navigation/Configuration se comportent comme
+  avant (vue dédiée de cette classe) ; 0 ou plusieurs = `null` (vue "rien
+  sélectionné", déjà gérée par ces pages). Direction unique tunnel ->
+  mono : `ConfigurationPage.tsx` continue d'appeler
+  `setSelectedModule(null)`/`setSelectedClass(null)` directement après une
+  suppression, sans passer par `selectedModules`/`selectedClasses`.
+- `workingTenant` : rôle inchangé (narrow des comptes/listes) — `Sidebar`
+  recharge `apiCountObjects()` (comptages niveaux 1/2) sur changement de
+  tenant au montage, et `apiReadObjects()` (niveau 3, paresseux — voir
+  correctif post revue croisée ci-dessous) à chaque fois que le niveau 3
+  est atteint avec un tenant pas encore chargé.
+- `page` retiré des props de `Sidebar.tsx` : plus aucune branche de rendu
+  n'en dépend (l'œil Objets est désormais universel, portée §3 du
+  dispatch : même comportement sur toutes les pages qui montent la
+  Sidebar).
+
+**Limitation connue/point d'incertitude** : les libellés du niveau Objets
+n'affichent pas de nom métier (`"<class> #<id>"` seulement) — résoudre le
+nom réel nécessiterait un `apiReadObject` par objet (N+1) ou un nouvel
+endpoint de résumé, non construit dans cette action (simplification
+assumée, à challenger si le volume d'objets par classe le justifie).
+
+**Fichiers** : `frontend/src/components/Sidebar.tsx` (réécrit),
+`frontend/src/components/CheckableFilterList.tsx` (prop `inline`),
+`frontend/src/pages/DiagramPage.tsx` (props
+`selectedModules`/`selectedClasses`/`hiddenObjectIds` remplacent
+`selectedModule`/`selectedClass`/`hiddenClasses`), `frontend/src/App.tsx`
+(état `selectedModules`/`selectedClasses`/`hiddenObjectIds` + effets de
+dérivation), `frontend/src/styles.css` (`.sidebar*` réécrites,
+`.checkable-filter-list-inline`, `--sidebar-rail-width` remplace
+`--sidebar-width`). `NavigationPage.tsx`/`ConfigurationPage.tsx` non
+modifiés (consomment toujours `selectedModule`/`selectedClass` mono,
+désormais dérivés — voir mapping ci-dessus).

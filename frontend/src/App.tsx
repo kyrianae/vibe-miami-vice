@@ -91,14 +91,33 @@ export default function App() {
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [readOnly, setReadOnly] = useState(false);
   const [theme, setTheme] = useState<Theme>('dark');
+  // selectedModule/selectedClass (mono) : conservés UNIQUEMENT pour l'UI
+  // d'édition ciblée de NavigationPage.tsx/ConfigurationPage.tsx (plan-
+  // mark13.md action 1, mapping point 5 - choix conservateur). Depuis la
+  // refonte Sidebar (tunnel multi-sélection), ces deux états ne sont plus
+  // pilotés par un clic Sidebar mais DÉRIVÉS automatiquement (effets plus
+  // bas) de selectedModules/selectedClasses dès que le tunnel ne retient
+  // qu'un seul module/une seule classe - comportement inchangé pour
+  // Navigation/Configuration tant qu'une seule classe est choisie,
+  // simplement null (vue "rien sélectionné", déjà gérée) si le tunnel en
+  // retient 0 ou plusieurs.
   const [selectedModule, setSelectedModule] = useState<string | null>(null);
   const [selectedClass, setSelectedClass] = useState<string | null>(null);
   const [selectedLayers, setSelectedLayers] = useState<Set<string>>(() => loadSelectedLayers());
-  // Masquage de classe (plan-mark5.md action 9, correctif post-revue) :
-  // équivalent de l'ancien hiddenClasses/toggleClass de DiagramPage.tsx,
-  // piloté depuis Sidebar.tsx. Non persisté (contrairement à selectedLayers)
-  // - masquage ponctuel de session, pas un réglage durable.
-  const [hiddenClasses, setHiddenClasses] = useState<Set<string>>(new Set());
+  // Niveau 1 "Module" du tunnel Sidebar (plan-mark13.md action 1) :
+  // orthogonal à selectedLayers (axe "Layer") - un seul des deux est
+  // non-vide à la fois, Sidebar.tsx vide l'autre au changement d'axe.
+  const [selectedModules, setSelectedModules] = useState<Set<string>>(new Set());
+  // Niveau 2 "Classes" du tunnel Sidebar : sélection positive multi-classes
+  // (clés composites "<module>::<class>", voir Sidebar.tsx), remplace la
+  // granularité mono-sélection pour le filtrage (DiagramPage.tsx). Vide =
+  // pas de narrowing (toutes les classes du périmètre niveau 1).
+  const [selectedClasses, setSelectedClasses] = useState<Set<string>>(new Set());
+  // Niveau 3 "Objets" du tunnel Sidebar : masquage par objet individuel
+  // (remplace hiddenClasses: Set<string> par classe - granularité
+  // descendue à l'objet, demande 2026-12-08). Non persisté (masquage
+  // ponctuel de session, même convention que l'ancien hiddenClasses).
+  const [hiddenObjectIds, setHiddenObjectIds] = useState<Set<number>>(new Set());
   // Objet sélectionné pour le mini-graphe incrémental (plan-mark5.md action
   // 4) : alimenté par un simple clic sur une ligne de NavigationPage.tsx
   // (actif même en readOnly), consommé par DiagramPage.tsx/
@@ -203,6 +222,21 @@ export default function App() {
     }
   }, [selectedLayers]);
 
+  // Dérivation selectedModule/selectedClass depuis le tunnel Sidebar
+  // (plan-mark13.md action 1, mapping point 5) : singleton -> mono,
+  // sinon null (0 ou plusieurs choix = pas de cible d'édition unique pour
+  // Navigation/Configuration). Direction unique tunnel -> mono ; l'inverse
+  // n'existe pas (ConfigurationPage.tsx continue d'appeler
+  // setSelectedModule(null)/setSelectedClass(null) directement après une
+  // suppression, sans toucher selectedModules/selectedClasses).
+  useEffect(() => {
+    setSelectedModule(selectedModules.size === 1 ? [...selectedModules][0] : null);
+  }, [selectedModules]);
+
+  useEffect(() => {
+    setSelectedClass(selectedClasses.size === 1 ? [...selectedClasses][0].split('::')[1] : null);
+  }, [selectedClasses]);
+
   // RBAC multi-tenant (plan.md action 11) : si la page Configuration est
   // affichée et que l'utilisateur devient (ou est) tenant-readonly, on la
   // quitte automatiquement - l'entrée de menu correspondante est elle-même
@@ -268,15 +302,14 @@ export default function App() {
         {page !== 'dashboard' && page !== 'overview' && (
           <Sidebar
             open={sidebarOpen}
-            page={page}
-            selectedModule={selectedModule}
-            selectedClass={selectedClass}
-            onSelectModule={setSelectedModule}
-            onSelectClass={setSelectedClass}
             selectedLayers={selectedLayers}
             onSelectedLayersChange={setSelectedLayers}
-            hiddenClasses={hiddenClasses}
-            onHiddenClassesChange={setHiddenClasses}
+            selectedModules={selectedModules}
+            onSelectedModulesChange={setSelectedModules}
+            selectedClasses={selectedClasses}
+            onSelectedClassesChange={setSelectedClasses}
+            hiddenObjectIds={hiddenObjectIds}
+            onHiddenObjectIdsChange={setHiddenObjectIds}
             workingTenant={workingTenant}
           />
         )}
@@ -290,11 +323,11 @@ export default function App() {
             />
           ) : page === 'diagramme' ? (
             <DiagramPage
-              selectedModule={selectedModule}
-              selectedClass={selectedClass}
+              selectedModules={selectedModules}
+              selectedClasses={selectedClasses}
               readOnly={effectiveReadOnly}
               selectedLayers={selectedLayers}
-              hiddenClasses={hiddenClasses}
+              hiddenObjectIds={hiddenObjectIds}
               selectedObjectId={selectedObjectId}
               workingTenant={workingTenant}
             />

@@ -11,7 +11,7 @@
      l'étroit, d'autant plus depuis l'ajout du champ Recherche et du
      switch table/carte dans le panneau de filtre de NavigationPage.tsx
      (action 8/9) juste à côté. */
-  --sidebar-width: 320px;
+  --sidebar-rail-width: 52px;
   --navbar-height: 50px;
 }
 
@@ -444,20 +444,21 @@ body {
   overflow: hidden;
 }
 
-/* Sidebar */
+/* Sidebar (plan-mark13.md action 1 : refonte rail d'icônes + tunnel,
+   remplace l'ancien panneau pleine largeur toujours déplié) */
 .sidebar {
-  width: var(--sidebar-width);
+  position: relative;
+  width: var(--sidebar-rail-width);
   background: var(--color-surface);
   border-right: 1px solid var(--color-border);
-  overflow-y: auto;
-  transition: width 0.3s, padding 0.3s;
   flex-shrink: 0;
   height: 100%;
+  transition: width 0.15s;
 }
 
 .sidebar.collapsed {
   width: 0;
-  padding: 0;
+  border-right: none;
   overflow: hidden;
 }
 
@@ -480,36 +481,166 @@ body {
 }
 
 .sidebar-toggle.shifted {
-  left: calc(var(--sidebar-width) + 8px);
+  left: calc(var(--sidebar-rail-width) + 8px);
 }
 
 .sidebar h3 {
-  padding: 12px 16px 8px;
+  padding: 0 0 8px;
   font-size: 11px;
   text-transform: uppercase;
   letter-spacing: 1px;
   color: var(--color-text-muted);
 }
 
-.sidebar ul {
-  list-style: none;
+/* Rail d'icônes : toujours visible, largeur fixe, jamais de scroll propre
+   (une seule icône aujourd'hui, prévu pour en accueillir d'autres). */
+.sidebar-rail {
+  width: var(--sidebar-rail-width);
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 12px 0;
+  gap: 6px;
 }
 
-.sidebar li {
-  padding: 8px 16px;
+.sidebar-rail-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 6px;
+  border: 1px solid var(--color-border);
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-size: 16px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.sidebar-rail-icon:hover {
+  background: var(--color-primary);
+}
+
+.sidebar-rail-icon-active {
+  border-color: var(--color-accent);
+  color: var(--color-accent);
+}
+
+/* Panneau déplié (tunnel) : overlay absolute, ne pousse jamais
+   `.main-content` (layout §4 du dispatch) - révélé au survol ou au focus
+   clavier d'un descendant (accessibilité), ou épinglé via le rail. */
+.sidebar-panel {
+  display: none;
+  position: absolute;
+  top: 0;
+  left: var(--sidebar-rail-width);
+  width: min(33vw, 480px);
+  height: 100%;
+  background: var(--color-surface);
+  border-right: 1px solid var(--color-border);
+  box-shadow: 4px 0 20px rgba(0, 0, 0, 0.35);
+  z-index: 60;
+  flex-direction: column;
+  padding: 16px;
+  gap: 12px;
+}
+
+.sidebar:hover .sidebar-panel,
+.sidebar:focus-within .sidebar-panel,
+.sidebar.pinned .sidebar-panel {
+  display: flex;
+}
+
+.sidebar-panel-header {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* Seule zone scrollable de la Sidebar (layout §4) : rail, en-tête et pied
+   de tunnel restent fixes. */
+.sidebar-panel-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.sidebar-panel-footer {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--color-border);
+}
+
+.sidebar-tunnel-compact {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 6px 8px;
+  background: var(--color-bg);
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.sidebar-tunnel-compact-label {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--color-text-muted);
+  flex-shrink: 0;
+}
+
+.sidebar-tunnel-compact-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.sidebar-tunnel-compact-empty {
+  font-size: 12px;
+  color: var(--color-text-muted);
+  font-style: italic;
+}
+
+.sidebar-object-eye-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.sidebar-object-eye-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  font-size: 12px;
+  border-radius: 4px;
+}
+
+.sidebar-object-eye-list li:hover {
+  background: var(--color-bg);
+}
+
+.sidebar-object-eye-list-empty {
+  color: var(--color-text-muted);
+  font-style: italic;
+  justify-content: center !important;
+}
+
+.sidebar-eye-btn {
+  background: none;
+  border: none;
   cursor: pointer;
   font-size: 13px;
-  border-left: 3px solid transparent;
-  transition: all 0.2s;
-}
-
-.sidebar li:hover {
-  background: rgba(255, 255, 255, 0.05);
-}
-
-.sidebar li.active {
-  border-left-color: var(--color-accent);
-  background: rgba(233, 69, 96, 0.1);
+  color: var(--color-text-muted);
 }
 
 /* Main content */
@@ -1335,6 +1466,25 @@ tr:hover {
   font-size: 12px;
   padding: 6px;
   text-align: center;
+}
+
+/* Mode inline (plan-mark13.md action 1, tunnel Sidebar) : toujours
+   ouvert, en flux normal dans son conteneur (pas de popover/portail) -
+   la liste d'options occupe toute la hauteur dispo, scroll indépendant
+   du reste du panneau (layout §4 de l'action). */
+.checkable-filter-list-inline {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+
+.checkable-filter-list-inline .checkable-filter-list-options {
+  flex: 1;
+  max-height: none;
+  min-height: 0;
 }
 
 /* File field (plan-mark13.md action 9, Groupe 3) */

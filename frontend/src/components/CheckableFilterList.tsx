@@ -25,6 +25,20 @@ import { createPortal } from 'react-dom';
  * `fixed` à partir du rect du déclencheur (recalculé à l'ouverture) pour
  * éviter le clipping dans un parent `overflow:auto` (ex. Sidebar).
  * Correctif Groupe 2 (plan-mark13.md, arbitrage croisé 2026-12-09).
+ *
+ * Mode `inline` (plan-mark13.md action 1, tunnel Sidebar) : rend
+ * uniquement le corps de la liste (recherche + regex + case-sensitive +
+ * Tout/Rien + options à cocher), toujours affiché en flux normal dans son
+ * conteneur parent — pas de trigger compact, pas de popover/portail, pas
+ * d'ouverture au survol/clic. Même logique de filtrage/sélection que le
+ * mode popover par défaut, seule la présentation diffère. Utilisé pour
+ * chaque niveau du tunnel (layers/modules/classes/objets), qui a besoin
+ * de la liste toujours visible plutôt que dévoilée au survol.
+ *
+ * Ctrl/Cmd+clic sur une ligne (hors case à cocher) = raccourci de toggle
+ * équivalent à la case à cocher (correctif post revue croisée 2026-12-10,
+ * plan-mark13.md action 1) - cohabite avec la case, actif en mode inline et
+ * popover.
  */
 
 export interface CheckableFilterListItem {
@@ -42,6 +56,17 @@ export interface CheckableFilterListProps {
   searchPlaceholder?: string;
   ariaLabel?: string;
   className?: string;
+  /** Rendu inline, toujours ouvert, sans trigger/popover (plan-mark13.md action 1). Défaut false. */
+  inline?: boolean;
+  /**
+   * Focus le champ de recherche au montage, mode inline uniquement
+   * (plan-mark13.md action 1, correctif focus clavier post revue croisée
+   * 2026-12-10 — symétrique à `openedBy==='click'` côté popover). Destiné
+   * aux réouvertures de niveau du tunnel déclenchées au clavier depuis
+   * `Sidebar.tsx` (chip Entrée/Espace ou Suppr), pas au montage initial de
+   * la Sidebar. Défaut false.
+   */
+  autoFocusSearch?: boolean;
 }
 
 function compileRegex(search: string, caseSensitive: boolean, lastValid: RegExp | null): { regex: RegExp | null; error: boolean } {
@@ -62,6 +87,8 @@ export default function CheckableFilterList({
   searchPlaceholder = 'Rechercher...',
   ariaLabel,
   className,
+  inline = false,
+  autoFocusSearch = false,
 }: CheckableFilterListProps) {
   const [open, setOpen] = useState(false);
   const [openedBy, setOpenedBy] = useState<OpenedBy>(null);
@@ -157,6 +184,14 @@ export default function CheckableFilterList({
     if (closeTimeoutRef.current) clearTimeout(closeTimeoutRef.current);
   }, []);
 
+  // Focus clavier mode inline (correctif post revue croisée 2026-12-10) :
+  // une fois au montage seulement, pas à chaque re-render — symétrique au
+  // `searchInputRef.current?.focus()` du mode popover ci-dessus.
+  useEffect(() => {
+    if (inline && autoFocusSearch) searchInputRef.current?.focus();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const cancelScheduledClose = () => {
     if (closeTimeoutRef.current) {
       clearTimeout(closeTimeoutRef.current);
@@ -221,6 +256,96 @@ export default function CheckableFilterList({
     onChange(selectedValues.filter((v) => !filteredValues.has(v)));
   };
 
+  const body = (
+    <>
+      <div className="checkable-filter-list-search-row">
+        <input
+          ref={searchInputRef}
+          type="text"
+          className="checkable-filter-list-search-input"
+          placeholder={searchPlaceholder}
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+        />
+        <button
+          type="button"
+          className={`checkable-filter-list-flag-btn${useRegex ? ' checkable-filter-list-flag-btn-active' : ''}`}
+          aria-pressed={useRegex}
+          title="Interpréter la recherche comme une expression régulière"
+          onClick={() => setUseRegex((v) => !v)}
+        >
+          .*
+        </button>
+        <button
+          type="button"
+          className={`checkable-filter-list-flag-btn${caseSensitive ? ' checkable-filter-list-flag-btn-active' : ''}`}
+          aria-pressed={caseSensitive}
+          title="Respecter la casse"
+          onClick={() => setCaseSensitive((v) => !v)}
+        >
+          Aa
+        </button>
+      </div>
+      {regexError && (
+        <div className="checkable-filter-list-error">Expression régulière invalide — dernier filtre valide conservé</div>
+      )}
+
+      <div className="checkable-filter-list-bulk-actions">
+        <button type="button" className="checkable-filter-list-bulk-btn" onClick={selectAll}>Tout</button>
+        <button type="button" className="checkable-filter-list-bulk-btn" onClick={selectNone}>Rien</button>
+      </div>
+
+      <div className="checkable-filter-list-options">
+        {filteredItems.map((it, idx) => {
+          const inputId = `${baseId}-opt-${idx}`;
+          const checked = selectedSet.has(it.value);
+          return (
+            <label
+              key={it.value}
+              htmlFor={inputId}
+              className="checkable-filter-list-option"
+              onClick={(e) => {
+                // Ctrl/Cmd+clic sur la ligne (hors case à cocher elle-même) =
+                // raccourci équivalent à cliquer la case (plan-mark13.md
+                // action 1, correctif post revue croisée 2026-12-10) : les
+                // deux modes cohabitent. Un clic simple sans modificateur
+                // garde le comportement natif du <label> (toggle via la case
+                // ciblée par htmlFor), inchangé.
+                if ((e.ctrlKey || e.metaKey) && (e.target as HTMLElement).tagName !== 'INPUT') {
+                  e.preventDefault();
+                  toggleItem(it.value);
+                }
+              }}
+            >
+              <input
+                id={inputId}
+                type="checkbox"
+                checked={checked}
+                onChange={() => toggleItem(it.value)}
+              />
+              {it.label}
+            </label>
+          );
+        })}
+        {filteredItems.length === 0 && (
+          <div className="checkable-filter-list-no-match">Aucun résultat</div>
+        )}
+      </div>
+    </>
+  );
+
+  if (inline) {
+    return (
+      <div
+        className={`checkable-filter-list checkable-filter-list-inline${className ? ` ${className}` : ''}`}
+        role="group"
+        aria-label={ariaLabel}
+      >
+        {body}
+      </div>
+    );
+  }
+
   return (
     <div
       ref={wrapperRef}
@@ -263,63 +388,7 @@ export default function CheckableFilterList({
           onMouseEnter={handleGroupMouseEnter}
           onMouseLeave={handleGroupMouseLeave}
         >
-          <div className="checkable-filter-list-search-row">
-            <input
-              ref={searchInputRef}
-              type="text"
-              className="checkable-filter-list-search-input"
-              placeholder={searchPlaceholder}
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-            <button
-              type="button"
-              className={`checkable-filter-list-flag-btn${useRegex ? ' checkable-filter-list-flag-btn-active' : ''}`}
-              aria-pressed={useRegex}
-              title="Interpréter la recherche comme une expression régulière"
-              onClick={() => setUseRegex((v) => !v)}
-            >
-              .*
-            </button>
-            <button
-              type="button"
-              className={`checkable-filter-list-flag-btn${caseSensitive ? ' checkable-filter-list-flag-btn-active' : ''}`}
-              aria-pressed={caseSensitive}
-              title="Respecter la casse"
-              onClick={() => setCaseSensitive((v) => !v)}
-            >
-              Aa
-            </button>
-          </div>
-          {regexError && (
-            <div className="checkable-filter-list-error">Expression régulière invalide — dernier filtre valide conservé</div>
-          )}
-
-          <div className="checkable-filter-list-bulk-actions">
-            <button type="button" className="checkable-filter-list-bulk-btn" onClick={selectAll}>Tout</button>
-            <button type="button" className="checkable-filter-list-bulk-btn" onClick={selectNone}>Rien</button>
-          </div>
-
-          <div className="checkable-filter-list-options">
-            {filteredItems.map((it, idx) => {
-              const inputId = `${baseId}-opt-${idx}`;
-              const checked = selectedSet.has(it.value);
-              return (
-                <label key={it.value} htmlFor={inputId} className="checkable-filter-list-option">
-                  <input
-                    id={inputId}
-                    type="checkbox"
-                    checked={checked}
-                    onChange={() => toggleItem(it.value)}
-                  />
-                  {it.label}
-                </label>
-              );
-            })}
-            {filteredItems.length === 0 && (
-              <div className="checkable-filter-list-no-match">Aucun résultat</div>
-            )}
-          </div>
+          {body}
         </div>,
         document.body,
       )}

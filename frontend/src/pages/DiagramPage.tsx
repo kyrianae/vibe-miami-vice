@@ -132,21 +132,26 @@ const AGGREGATE_NODE_PREFIX = '__agg__';
 const MAX_NODES_AFTER_AGGREGATION = 150;
 
 interface DiagramPageProps {
-  selectedModule: string | null;
-  selectedClass: string | null;
+  // Niveaux 1 (axe Module) et 2 (Classes) du tunnel Sidebar (plan-mark13.md
+  // action 1, remplace selectedModule/selectedClass mono-sélection) :
+  // sélection positive multi-valeurs, orthogonale à selectedLayers (axe
+  // "Layer" du niveau 1, un seul axe actif à la fois côté Sidebar - voir
+  // Sidebar.tsx). Vide = pas de narrowing (tout visible). selectedClasses
+  // utilise des clés composites "<module>::<class>" (Sidebar.tsx,
+  // classKey) pour éviter toute collision entre modules homonymes.
+  selectedModules: Set<string>;
+  selectedClasses: Set<string>;
   readOnly: boolean;
-  // Filtre layers (plan-mark3.md action 14, point 7) : multi-sélection,
-  // orthogonal à selectedModule/selectedClass. Vide = pas de filtre actif
-  // (tout visible). Sidebar.tsx est désormais la seule source de filtrage
-  // sur cette page (plan-mark5.md action 9, retrait de la barre de filtre
-  // propre à DiagramPage - chips classes + hiddenClasses/toggleClass).
+  // Filtre layers (plan-mark3.md action 14, point 7 ; niveau 1 axe "Layer"
+  // du tunnel depuis plan-mark13.md action 1) : multi-sélection, orthogonal
+  // à selectedModules/selectedClasses. Vide = pas de filtre actif (tout
+  // visible).
   selectedLayers: Set<string>;
-  // Masquage de classe (plan-mark5.md action 9, correctif post-revue) :
-  // noms de classe exclus du graphe, piloté depuis Sidebar.tsx (remplace
-  // l'ancien hiddenClasses/toggleClass local à cette page, retiré avec la
-  // barre de filtre). Orthogonal à selectedModule/selectedClass/
-  // selectedLayers.
-  hiddenClasses: Set<string>;
+  // Masquage d'objet individuel (plan-mark13.md action 1, niveau 3 du
+  // tunnel Sidebar - remplace hiddenClasses: Set<string> par classe,
+  // granularité descendue à l'objet). Orthogonal à
+  // selectedModules/selectedClasses/selectedLayers.
+  hiddenObjectIds: Set<number>;
   // Objet sélectionné pour le mini-graphe incrémental (plan-mark5.md action
   // 4) : levé dans App.tsx, alimenté par un clic sur une ligne de
   // NavigationPage.tsx. `null` tant qu'aucun objet n'a été sélectionné -
@@ -200,7 +205,7 @@ function getObjectEffectiveLayers(
   return extra.length > 0 ? [...new Set([...base, ...extra])] : base;
 }
 
-export default function DiagramPage({ selectedModule, selectedClass, readOnly, selectedLayers, hiddenClasses, selectedObjectId, workingTenant }: DiagramPageProps) {
+export default function DiagramPage({ selectedModules, selectedClasses, readOnly, selectedLayers, hiddenObjectIds, selectedObjectId, workingTenant }: DiagramPageProps) {
   const chartRef = useRef<HTMLDivElement>(null);
   const chartInstance = useRef<echarts.ECharts | null>(null);
 
@@ -235,7 +240,7 @@ export default function DiagramPage({ selectedModule, selectedClass, readOnly, s
   // plus resserrée. Dépendances = les props qui pilotent filteredObjects.
   useEffect(() => {
     setExpandedAggregateParents(new Set());
-  }, [selectedModule, selectedClass, selectedLayers, hiddenClasses]);
+  }, [selectedModules, selectedClasses, selectedLayers, hiddenObjectIds]);
 
   // Load all objects and classes - dépend de workingTenant (plan-mark10.md
   // action 1, correctif post-revue) : apiReadObjects() est tenant-scopé côté
@@ -301,14 +306,14 @@ export default function DiagramPage({ selectedModule, selectedClass, readOnly, s
   }, [objects]);
 
   // Filter objects based on selection (Sidebar.tsx est la seule source de
-  // filtrage sur cette page, plan-mark5.md action 9 - hiddenClasses vient
-  // maintenant de Sidebar.tsx via App.tsx, plus de state local/chips propres
-  // à DiagramPage).
+  // filtrage sur cette page - tunnel 3 niveaux, plan-mark13.md action 1 ;
+  // selectedModules/selectedClasses/hiddenObjectIds viennent de App.tsx,
+  // aucun state local/chips propre à DiagramPage).
   const filteredObjects = useMemo(() => {
     return objects.filter((o) => {
-      if (selectedModule && o.module !== selectedModule) return false;
-      if (selectedClass && o.class !== selectedClass) return false;
-      if (hiddenClasses.has(o.class)) return false;
+      if (selectedModules.size > 0 && !selectedModules.has(o.module)) return false;
+      if (selectedClasses.size > 0 && !selectedClasses.has(`${o.module}::${o.class}`)) return false;
+      if (hiddenObjectIds.has(o.id)) return false;
       const def = classes.find((c) => c.module === o.module && c.class === o.class);
       // Layer effectif par objet (action 18) : remplace classDef.layers
       // statique seul par le calcul union (voir getObjectEffectiveLayers).
@@ -316,7 +321,7 @@ export default function DiagramPage({ selectedModule, selectedClass, readOnly, s
       if (!isClassVisibleForLayers({ layers: effectiveLayers }, selectedLayers)) return false;
       return true;
     });
-  }, [objects, selectedModule, selectedClass, hiddenClasses, classes, selectedLayers, details]);
+  }, [objects, selectedModules, selectedClasses, hiddenObjectIds, classes, selectedLayers, details]);
 
   // Pointeur logo actif par objet (bug 2, correction post-revue) : extrait
   // ici une seule fois, réutilisé à la fois par l'effet de résolution de
