@@ -495,15 +495,20 @@
   probablement toutes les pages (`NavigationPage.tsx`, `DiagramPage.tsx`,
   `DashboardPage.tsx`, `OverviewPage.tsx`, `ConfigurationPage.tsx`),
   `Navbar.tsx`, `package.json` (nouvelle dépendance).
-- **Statut** : ✅ fait — 4 itérations : (1) mécanisme React Router +
-  `URLSearchParams` pour encoder route/tenant/tunnel/vue/tri-filtre ;
-  (2) correctif d'un `localStorage` destructif sur lien partiel ; (3)
-  lift du colstate dans `App.tsx` pour éliminer une race condition
-  entre deux `useEffect` indépendants App.tsx/NavigationPage.tsx ; (4)
-  garde de premier montage pour ne pas écraser le colstate restauré
-  depuis un lien partagé. `testeur-global` vert (build + typage OK, 5
-  routes + route inconnue en fallback `/navigation` + lien avec
-  colstate répondent 200, conteneurs sains), 2026-12-10.
+- **Statut** : ✅ fait. Historique : 4 itérations précédentes : (1)
+  mécanisme React Router + `URLSearchParams` pour encoder
+  route/tenant/tunnel/vue/tri-filtre ; (2) correctif d'un `localStorage`
+  destructif sur lien partiel ; (3) lift du colstate dans `App.tsx` pour
+  éliminer une race condition entre deux `useEffect` indépendants
+  App.tsx/NavigationPage.tsx ; (4) garde de premier montage pour ne pas
+  écraser le colstate restauré depuis un lien partagé. Itération 2
+  (correctif régression post-clôture, 2026-12-10) : remplacement du
+  flag global `hasUrlState` par une résolution par champ (lecture ET
+  persistance localStorage) ; sous-itération pour corriger le blocage
+  de persistance causé par l'effet de sync état→URL (booléens figés au
+  montage par champ via `useRef`, au lieu de `searchParams.has()` live).
+  testeur-global confirmé vert (build/tsc/routes/tests backend, aucune
+  régression détectée).
 
 ## 8. Rendre l'état actif visible (barre de contexte partagée)
 
@@ -521,22 +526,44 @@
   texte). Un utilisateur peut se retrouver avec une vue amputée sans
   aucun indice visuel de pourquoi, et aucun moyen unique de tout
   réinitialiser d'un coup.
-- **Correctif** : une barre de contexte unique, affichée sur toutes les
-  pages concernées (Navigation, Diagramme au minimum), résumant l'état
-  actif (« tenant · meta-classe/classe · layers actifs · filtres
-  texte ») avec un bouton « tout réinitialiser ». À concevoir en
-  cohérence avec l'action 7 (état dans l'URL) : la barre de contexte et
-  l'URL partageable sont deux faces du même problème (rendre l'état
-  visible et sérialisable) — éviter de les concevoir indépendamment.
-- **Effort** : indéterminé avant conception — probablement moyen une
-  fois l'action 7 tranchée (la barre peut directement lire/écrire le
-  même état centralisé).
+- **Correctif — décidé en démarche interactive (2026-12-10)**, l'action
+  7 (état dans l'URL, React Router + URLSearchParams, commit `714f362`)
+  étant close, la barre lit/écrit directement cet état déjà centralisé
+  dans `App.tsx` :
+  - **Emplacement** : en haut de la zone de contenu, sous la Navbar
+    résiduelle, pleine largeur, au-dessus du contenu de chaque page —
+    espace déjà libre depuis que la Navbar a été vidée (action 11,
+    commit `7c97ec5`). Choix jugé peu coûteux à revoir plus tard (simple
+    déplacement JSX si le composant reste autonome, pas une
+    réarchitecture) — pas bloquant si une meilleure place émerge à
+    l'usage.
+  - **Pages concernées** : toutes les pages utilisant la Sidebar
+    (Navigation, Diagramme, Dashboard, Overview) — affichage partagé,
+    pas réservé à Navigation/Diagramme seules.
+  - **Contenu résumé** : tenant de travail, sélection du tunnel Sidebar
+    (axe layer/module + classes/objets sélectionnés), `hiddenObjectIds`,
+    filtres de colonne actifs (action 2) — s'appuyer sur le même état
+    déjà lu/écrit en URLSearchParams par l'action 7, pas une nouvelle
+    source de vérité.
+  - **Bouton « tout réinitialiser »** : vide complètement le tunnel
+    (layers/modules/classes/objets masqués) + filtres de colonne —
+    équivaut à « aucun narrowing », tout s'affiche dans le périmètre
+    RBAC normal. Ne touche PAS au tenant de travail (reste tel quel,
+    seul le narrowing d'affichage est réinitialisé).
+  - **Puces cliquables** : chaque puce de la barre (ex. « tenant:
+    DemoVin », « 3 classes ») est cliquable et rouvre le niveau
+    correspondant du tunnel Sidebar pour édition — cohérent avec le
+    pattern déjà en place (cliquer la sélection compacte d'un niveau du
+    tunnel le rouvre).
+- **Effort** : moyen — nouveau composant de barre de contexte, lecture
+  du même état centralisé que l'action 7, pas de nouvelle source
+  d'état à synchroniser.
 - **Fichiers** : `frontend/src/App.tsx`, nouveau composant de barre de
-  contexte partagé entre pages, `Sidebar.tsx` (source des filtres
-  layer/classes masquées).
-- **Statut** : 🔲 à faire — démarche interactive à ouvrir avant
-  conception, idéalement après ou avec l'action 7 (même problème sous
-  deux angles).
+  contexte partagé entre pages (ex.
+  `frontend/src/components/ContextBar.tsx`), `Sidebar.tsx` (ouverture
+  d'un niveau depuis une puce de la barre).
+- **Statut** : 🔲 à faire — spec actée (2026-12-10), prête pour
+  dispatch.
 
 ## 9. Socle de composants partagés (IHM)
 

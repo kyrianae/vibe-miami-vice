@@ -1,14 +1,25 @@
 // Encodage d'état dans l'URL (plan-mark13.md action 7, liens partageables).
 //
-// Convention de cohabitation URL/localStorage (décidée en dispatch) :
-// l'URL devient la source de vérité pour TOUT ce module d'état dès que la
-// query string contient AU MOINS UN des paramètres suivis ici (lien partagé
-// ouvert) - dans ce cas chaque paramètre absent prend sa valeur par défaut
-// "neutre" (jamais un repli silencieux vers localStorage, qui pourrait
-// réintroduire un réglage différent de celui réellement partagé). Une visite
-// sans AUCUN de ces paramètres (navigation normale, favori sur l'URL nue)
-// continue de restaurer les réglages persistés en localStorage, comportement
-// inchangé. Voir `App.tsx` (hasUrlState).
+// Convention de cohabitation URL/localStorage (correctif régression, résolu
+// PAR CHAMP - l'ancien flag global `hasUrlState`/`hasAnyUrlState` faisait
+// basculer TOUT le bloc d'état sur la query string dès qu'UN SEUL de ses 8
+// paramètres était présent, retombant les 7 autres à leur défaut neutre au
+// lieu de leur repli localStorage) : chaque champ (`tenant`, `axis`,
+// `layers`, `modules`, `classes`, `hidden`, `view`, `cards`) vérifie
+// indépendamment sa propre présence pour sa lecture initiale
+// (`searchParams.has('xxx')`, voir App.tsx). Itération 2 (régression
+// confirmée par revue croisée, 2026-12-10) : pour les 4 champs réellement
+// PERSISTÉS en localStorage (`tenant`, `view`, `cards`, `layers`), la garde
+// d'ÉCRITURE localStorage ne peut pas relire `searchParams` en direct -
+// l'effet de sync état -> URL de App.tsx réécrit ces mêmes clés en continu
+// dès qu'elles diffèrent de leur défaut neutre, donc une garde live resterait
+// bloquée "vrai" pour toujours dès le premier choix utilisateur non-neutre.
+// Ces 4 champs figent donc un booléen UNE SEULE FOIS au montage
+// (`xWasInUrlAtMount`, App.tsx) - absent de l'URL à l'ouverture, le champ se
+// restaure depuis son propre localStorage et continue d'y être persisté
+// pour toute la session ; présent à l'ouverture (lien partagé), l'URL en est
+// la source de vérité initiale et le localStorage du destinataire n'est
+// jamais réécrit par cette session.
 //
 // Paramètre `colstate` (plan-mark13.md action 7, itération 3) : propre à
 // NavigationPage.tsx (ignoré ailleurs), mais levé dans App.tsx avec le reste
@@ -19,15 +30,8 @@
 // `location.search` du dernier rendu, donc le second effet à s'exécuter
 // écrasait toujours le premier). colstate garde son propre régime de
 // cohabitation URL/localStorage : jamais persisté en localStorage
-// (comportement inchangé), donc PAS dans URL_STATE_KEYS/hasAnyUrlState
-// ci-dessous (qui ne gouvernent que le repli localStorage des 8 autres
-// paramètres) - son état initial est lu directement depuis l'URL, sans garde
-// `hasUrlState`.
-export const URL_STATE_KEYS = ['tenant', 'axis', 'layers', 'modules', 'classes', 'hidden', 'view', 'cards'] as const;
-
-export function hasAnyUrlState(params: URLSearchParams): boolean {
-  return URL_STATE_KEYS.some((k) => params.has(k));
-}
+// (comportement inchangé) - son état initial est lu directement depuis
+// l'URL, sans garde de repli localStorage (rien à y replier).
 
 export function parseStringSetParam(params: URLSearchParams, key: string): Set<string> {
   const raw = params.get(key);
@@ -58,8 +62,8 @@ export function setOrDeleteSetParam(params: URLSearchParams, key: string, value:
 // Tri/filtre de colonne, vue tableau (plan-mark13.md action 2) : JSON compact
 // {[groupKey]: {s?: {a: attrName, d: direction}, f?: {[attrName]: valeurs[]}}},
 // groupes sans tri NI filtre omis. Levé depuis NavigationPage.tsx dans
-// App.tsx par l'action 7 itération 3 (voir commentaire URL_STATE_KEYS
-// ci-dessus) - reste ici pour être importé par les deux (App.tsx écrit,
+// App.tsx par l'action 7 itération 3 (voir commentaire d'en-tête de ce
+// fichier ci-dessus) - reste ici pour être importé par les deux (App.tsx écrit,
 // NavigationPage.tsx lit/modifie via les props reçues).
 export type ColumnSortState = Record<string, { attrName: string; direction: 'asc' | 'desc' } | null>;
 export type ColumnFiltersState = Record<string, Record<string, Set<string> | null>>;

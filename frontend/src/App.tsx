@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import Navbar from './components/Navbar';
 import Sidebar from './components/Sidebar';
@@ -11,7 +11,7 @@ import OverviewPage from './pages/OverviewPage';
 import { getValidAuthToken, setOnForcedLogout, setWorkingTenant as setWorkingTenantInApi, WORKING_TENANT_DEFAULT_SENTINEL } from './api';
 import { getAuthInfo, type AuthInfo } from './auth';
 import type { ViewMode, CardsPerRow, Page, Theme, TunnelAxis } from './types';
-import { hasAnyUrlState, parseStringSetParam, parseNumberSetParam, setOrDeleteParam, setOrDeleteSetParam, parseColState, serializeColState, type ColumnSortState, type ColumnFiltersState } from './urlState';
+import { parseStringSetParam, parseNumberSetParam, setOrDeleteParam, setOrDeleteSetParam, parseColState, serializeColState, type ColumnSortState, type ColumnFiltersState } from './urlState';
 
 // Page <-> route React Router (plan-mark13.md action 7) : remplace l'ancien
 // state `page` piloté uniquement en mémoire - la page active est désormais
@@ -118,13 +118,29 @@ export default function App() {
   const [searchParams, setSearchParams] = useSearchParams();
   const page = pageFromPathname(location.pathname);
 
-  // Cohabitation URL/localStorage (choix acté, voir urlState.ts) : calculé
-  // UNE SEULE FOIS à l'ouverture - si la query string partage au moins un de
-  // ces paramètres, elle devient la source de vérité pour tout ce bloc
-  // d'état (chaque paramètre absent prend sa valeur par défaut neutre,
-  // jamais un repli discret vers localStorage) ; sinon, comportement
-  // inchangé (chaque réglage se restaure depuis son propre localStorage).
-  const [hasUrlState] = useState(() => hasAnyUrlState(searchParams));
+  // Cohabitation URL/localStorage (correctif régression plan-mark13.md
+  // action 7) : résolution PAR CHAMP, plus par flag global - un lien partagé
+  // partiel (ex. `?view=table` seul) ne doit faire basculer en "source de
+  // vérité URL" QUE le(s) champ(s) réellement présent(s) dans la query
+  // string ; tout autre champ absent de l'URL continue de se restaurer
+  // depuis son propre localStorage, même si un AUTRE paramètre est présent.
+  // Itération 2 (correctif régression confirmé par revue croisée,
+  // 2026-12-10) : un flag PAR CHAMP mais lu sur `searchParams` LIVE se fait
+  // piéger par l'effet "Sync état -> URL" plus bas (ligne ~389), qui
+  // réécrit en continu l'URL dès qu'un champ diffère de son défaut neutre
+  // (ex. choisir un tenant non-null pose `?tenant=` dans l'URL). Dès le
+  // premier choix non-neutre en session normale, `searchParams.has('tenant')`
+  // restait vrai pour toujours, bloquant la persistance localStorage sur la
+  // toute première valeur (A->B jamais répercuté). Chaque booléen ci-dessous
+  // est figé UNE SEULE FOIS au montage (`useRef`, jamais réévalué ensuite) -
+  // il capture "ce champ était dans l'URL à l'OUVERTURE (lien partagé)",
+  // indépendamment de ce que l'app elle-même y écrit ensuite. Un par champ
+  // persisté, pas un flag partagé (voir l'historique de bug ci-dessus pour
+  // la raison).
+  const tenantWasInUrlAtMount = useRef(searchParams.has('tenant')).current;
+  const viewWasInUrlAtMount = useRef(searchParams.has('view')).current;
+  const cardsWasInUrlAtMount = useRef(searchParams.has('cards')).current;
+  const layersWasInUrlAtMount = useRef(searchParams.has('layers')).current;
 
   const [readOnly, setReadOnly] = useState(false);
   const [theme, setTheme] = useState<Theme>('dark');
@@ -141,27 +157,27 @@ export default function App() {
   const [selectedModule, setSelectedModule] = useState<string | null>(null);
   const [selectedClass, setSelectedClass] = useState<string | null>(null);
   const [selectedLayers, setSelectedLayers] = useState<Set<string>>(
-    () => (hasUrlState ? parseStringSetParam(searchParams, 'layers') : loadSelectedLayers()),
+    () => (searchParams.has('layers') ? parseStringSetParam(searchParams, 'layers') : loadSelectedLayers()),
   );
   // Axe niveau 1 du tunnel Sidebar (plan-mark13.md action 1, remonté ici par
   // l'action 7) : 'module' = défaut inchangé (ex-state local de
   // Sidebar.tsx). Non persisté en localStorage (comme avant), uniquement en
   // URL (`axis`) si présente.
   const [axis, setAxis] = useState<TunnelAxis>(
-    () => (hasUrlState && searchParams.get('axis') === 'layer' ? 'layer' : 'module'),
+    () => (searchParams.get('axis') === 'layer' ? 'layer' : 'module'),
   );
   // Niveau 1 "Module" du tunnel Sidebar (plan-mark13.md action 1) :
   // orthogonal à selectedLayers (axe "Layer") - un seul des deux est
   // non-vide à la fois, Sidebar.tsx vide l'autre au changement d'axe.
   const [selectedModules, setSelectedModules] = useState<Set<string>>(
-    () => (hasUrlState ? parseStringSetParam(searchParams, 'modules') : new Set()),
+    () => (searchParams.has('modules') ? parseStringSetParam(searchParams, 'modules') : new Set()),
   );
   // Niveau 2 "Classes" du tunnel Sidebar : sélection positive multi-classes
   // (clés composites "<module>::<class>", voir Sidebar.tsx), remplace la
   // granularité mono-sélection pour le filtrage (DiagramPage.tsx). Vide =
   // pas de narrowing (toutes les classes du périmètre niveau 1).
   const [selectedClasses, setSelectedClasses] = useState<Set<string>>(
-    () => (hasUrlState ? parseStringSetParam(searchParams, 'classes') : new Set()),
+    () => (searchParams.has('classes') ? parseStringSetParam(searchParams, 'classes') : new Set()),
   );
   // Niveau 3 "Objets" du tunnel Sidebar : masquage par objet individuel
   // (remplace hiddenClasses: Set<string> par classe - granularité
@@ -169,7 +185,7 @@ export default function App() {
   // (masquage ponctuel de session, même convention que l'ancien
   // hiddenClasses) - uniquement en URL (`hidden`) si présente.
   const [hiddenObjectIds, setHiddenObjectIds] = useState<Set<number>>(
-    () => (hasUrlState ? parseNumberSetParam(searchParams, 'hidden') : new Set()),
+    () => (searchParams.has('hidden') ? parseNumberSetParam(searchParams, 'hidden') : new Set()),
   );
   // Objet sélectionné pour le mini-graphe incrémental (plan-mark5.md action
   // 4) : alimenté par un simple clic sur une ligne de NavigationPage.tsx
@@ -192,23 +208,23 @@ export default function App() {
   // narrowing de lecture réel reste backend (`tenant_read_filter_narrowed`),
   // inchangé - l'URL ne fait que proposer la valeur, jamais ne contourne.
   const [workingTenant, setWorkingTenant] = useState<string | null>(
-    () => (hasUrlState ? (searchParams.get('tenant') ?? null) : loadWorkingTenant()),
+    () => (searchParams.has('tenant') ? (searchParams.get('tenant') ?? null) : loadWorkingTenant()),
   );
   // Vue tableau/carte + cartes par ligne (plan-mark10.md action 1, point D) :
   // état global, panneau Réglages de Sidebar.tsx (migré depuis Navbar.tsx
   // par plan-mark13.md action 11) - voir computeWriteAllowed ci-dessus pour
   // le même traitement appliqué au RO/RW.
   const [viewMode, setViewMode] = useState<ViewMode>(
-    () => (hasUrlState ? (searchParams.get('view') === 'card' ? 'card' : 'table') : loadViewMode()),
+    () => (searchParams.has('view') ? (searchParams.get('view') === 'card' ? 'card' : 'table') : loadViewMode()),
   );
   const [cardsPerRow, setCardsPerRow] = useState<CardsPerRow>(() => {
-    if (!hasUrlState) return loadCardsPerRow();
+    if (!searchParams.has('cards')) return loadCardsPerRow();
     const n = Number(searchParams.get('cards'));
     return n === 2 || n === 3 || n === 4 || n === 6 ? (n as CardsPerRow) : 3;
   });
   // Tri/filtre par colonne, vue tableau (plan-mark13.md action 2) : levé
   // depuis NavigationPage.tsx par l'action 7 itération 3 - `colstate` n'a
-  // jamais été persisté en localStorage (pas de garde `hasUrlState`, lu
+  // jamais été persisté en localStorage (pas de garde de repli, lu
   // directement depuis l'URL si présent, voir urlState.ts).
   const [columnSort, setColumnSort] = useState<ColumnSortState>(
     () => parseColState(searchParams.get('colstate')).columnSort,
@@ -237,16 +253,17 @@ export default function App() {
   // pas une absence de réglage.
   useEffect(() => {
     setWorkingTenantInApi(workingTenant);
-    // Correctif (plan-mark13.md action 7, itération 2) : un lien partagé
-    // partiel (ex. seul `?classes=X` présent) met `hasUrlState=true` pour
-    // TOUT ce bloc d'état, donc les 7 autres valeurs retombent à leur
-    // défaut neutre (tenant=null ici). Sans cette garde, cet effet aurait
-    // écrit ce null dans le localStorage du destinataire et écrasé
-    // durablement ses propres préférences locales, alors qu'il n'a reçu
-    // qu'un lien partiel ne parlant pas du tenant. Ouvrir un lien partagé
-    // ne doit JAMAIS modifier le localStorage du destinataire - voir
+    // Correctif régression (garde PAR CHAMP figée au montage, itération 2) :
+    // un lien partagé partiel (ex. seul `?classes=X` présent) ne doit jamais
+    // écraser durablement le localStorage du destinataire sur un champ dont
+    // l'URL ne parle pas. `tenantWasInUrlAtMount` (pas `searchParams.has`
+    // live) : l'effet "Sync état -> URL" plus bas réécrit `?tenant=` dès que
+    // `workingTenant` devient non-null, y compris en usage normal (pas
+    // seulement lien partagé) - une garde live resterait bloquée "vrai" pour
+    // toujours dès le premier choix de tenant. Ouvrir un lien partagé ne
+    // doit JAMAIS modifier le localStorage du destinataire - voir
     // specifications/05-frontend.md §6.32.
-    if (hasUrlState) return;
+    if (tenantWasInUrlAtMount) return;
     try {
       if (workingTenant === null) localStorage.removeItem(WORKING_TENANT_STORAGE_KEY);
       else localStorage.setItem(WORKING_TENANT_STORAGE_KEY, workingTenant);
@@ -255,21 +272,23 @@ export default function App() {
       // travail reste fonctionnel pour la session en cours, juste non
       // persisté.
     }
-  }, [workingTenant, hasUrlState]);
+  }, [workingTenant]);
 
   // Persistance localStorage vue tableau/carte + cartes par ligne (point D) :
   // mêmes clés que l'ancien état local de NavigationPage.tsx (voir
-  // loadViewMode/loadCardsPerRow ci-dessus). Même garde `hasUrlState` que
-  // ci-dessus (lien partagé jamais écrit en localStorage).
+  // loadViewMode/loadCardsPerRow ci-dessus). Garde PAR CHAMP figée au montage
+  // (`viewWasInUrlAtMount`/`cardsWasInUrlAtMount`, itération 2 - voir
+  // commentaire ci-dessus pour la raison de ne pas utiliser `searchParams`
+  // live).
   useEffect(() => {
-    if (hasUrlState) return;
+    if (viewWasInUrlAtMount) return;
     localStorage.setItem(VIEW_MODE_STORAGE_KEY, viewMode);
-  }, [viewMode, hasUrlState]);
+  }, [viewMode]);
 
   useEffect(() => {
-    if (hasUrlState) return;
+    if (cardsWasInUrlAtMount) return;
     localStorage.setItem(CARDS_PER_ROW_STORAGE_KEY, String(cardsPerRow));
-  }, [cardsPerRow, hasUrlState]);
+  }, [cardsPerRow]);
 
   useEffect(() => {
     let cancelled = false;
@@ -304,11 +323,13 @@ export default function App() {
   // Persistance localStorage (plan-mark3.md action 14, point 2) : écrite à
   // chaque changement ; vide = clé supprimée (pas de "[]" qui traînerait
   // sans jamais gêner, mais plus simple à relire comme "pas de filtre").
-  // Garde `hasUrlState` (plan-mark13.md action 7, itération 2) : même
-  // raisonnement que WORKING_TENANT_STORAGE_KEY ci-dessus - un lien partagé
-  // partiel ne doit jamais écraser le localStorage du destinataire.
+  // Garde PAR CHAMP figée au montage (`layersWasInUrlAtMount`, itération 2) :
+  // même raisonnement que WORKING_TENANT_STORAGE_KEY ci-dessus - un lien
+  // partagé partiel ne doit jamais écraser le localStorage du destinataire,
+  // et une garde live resterait bloquée "vrai" dès le premier choix de
+  // layers (l'effet "Sync état -> URL" écrit `?layers=` en continu).
   useEffect(() => {
-    if (hasUrlState) return;
+    if (layersWasInUrlAtMount) return;
     try {
       if (selectedLayers.size === 0) localStorage.removeItem(SELECTED_LAYERS_STORAGE_KEY);
       else localStorage.setItem(SELECTED_LAYERS_STORAGE_KEY, JSON.stringify([...selectedLayers]));
@@ -316,7 +337,7 @@ export default function App() {
       // Stockage indisponible (mode privé strict, quota...) : le filtre
       // reste fonctionnel pour la session en cours, juste non persisté.
     }
-  }, [selectedLayers, hasUrlState]);
+  }, [selectedLayers]);
 
   // Dérivation selectedModule/selectedClass depuis le tunnel Sidebar
   // (plan-mark13.md action 1, mapping point 5) : singleton -> mono,
@@ -363,7 +384,7 @@ export default function App() {
   };
 
   // Sync état -> URL (plan-mark13.md action 7) : un seul effet, qui réécrit
-  // en continu les paramètres suivis par `URL_STATE_KEYS` (urlState.ts) PLUS
+  // en continu tenant/axis/layers/modules/classes/hidden/view/cards PLUS
   // `colstate` (propre à NavigationPage.tsx) à chaque changement - l'URL
   // reste copiable/partageable à tout instant, pas seulement au chargement
   // initial. `replace` (jamais `push`) : ce ne sont que des mises à jour

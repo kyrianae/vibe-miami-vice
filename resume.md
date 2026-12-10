@@ -43,8 +43,8 @@
 | 4 | Vue tableau (Navigation) : groupes dépliés par défaut | ✅ fait — absorbée et résolue par l'action 6 (voir action 6) |
 | 5 | Palette de couleurs configurable pour les classes | 🔲 à faire |
 | 6 | Modale/carte objet : grouper les attributs par domaine (« sub-card »), hiérarchie carte de groupe→sous-carte | ✅ fait — carte de groupe/sous-carte + encarts par domaine livrés, 2 itérations de correctifs ; testeur-global vert |
-| 7 | État de la vue encodé dans l'URL (liens partageables) | ✅ fait — React Router + URLSearchParams pour tenant/tunnel/vue/tri-filtre, 4 itérations de correctifs (localStorage destructif, race condition colstate, garde premier montage) ; testeur-global vert |
-| 8 | Rendre l'état actif visible (barre de contexte partagée) | 🔲 à faire — démarche interactive à ouvrir, lié à l'action 7 |
+| 7 | État de la vue encodé dans l'URL (liens partageables) | ✅ fait — React Router + URLSearchParams pour tenant/tunnel/vue/tri-filtre, 4 itérations de correctifs (localStorage destructif, race condition colstate, garde premier montage) + itération 2 post-clôture (résolution par champ `hasUrlState`, booléens figés au montage via `useRef`) ; testeur-global vert |
+| 8 | Rendre l'état actif visible (barre de contexte partagée) | 🔲 à faire — spec actée (en haut de contenu, toutes pages Sidebar, puces cliquables), prête pour dispatch |
 | 9 | Socle de composants partagés (IHM) | ✅ fait — 3/3 groupes livrés, socle complet (voir plan-mark13.md) |
 | 10 | Contrat d'erreur unifié | 🔲 à faire — après l'action 9 (toast partagé) |
 | 11 | Basculer la Navbar dans la Sidebar (rail d'icônes par page) | ✅ fait — rail Navigation/Dashboard/Diagramme/Overview + Configuration (gating admin) en bas, panneau Réglages (theme/tenant/RO-RW/vue/déconnexion), Navbar.tsx vidé mais conservé pour Mark 14 ; 4 itérations de correctifs ; testeur-global vert |

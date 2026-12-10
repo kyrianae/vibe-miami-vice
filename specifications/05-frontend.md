@@ -3109,8 +3109,8 @@ instance de `Sidebar` toujours montée, §6.31). Un pathname qui ne correspond
 à aucune des 5 routes (`/`, lien mal formé) est redirigé vers `/navigation`
 en conservant la query string (`replace`, jamais un 404/page blanche).
 
-**Paramètres de query string gérés par `App.tsx`** (clés constantes dans le
-nouveau fichier `frontend/src/urlState.ts`, `URL_STATE_KEYS`) :
+**Paramètres de query string gérés par `App.tsx`** (helpers de parsing dans
+`frontend/src/urlState.ts`) :
 - `tenant` : `workingTenant` (absent = "Tous", comportement par défaut
   inchangé ; valeur = nom de tenant ou le sentinel `WORKING_TENANT_DEFAULT_SENTINEL`
   pour "Défaut (sans tenant)").
@@ -3126,9 +3126,8 @@ nouveau fichier `frontend/src/urlState.ts`, `URL_STATE_KEYS`) :
 - `cards` : `2|3|4|6` (`cardsPerRow`), omis si `3` (défaut).
 - `colstate` : tri/filtre de colonne actif de `NavigationPage.tsx` (§6.30,
   voir ci-dessous) — levé dans `App.tsx` avec les 8 paramètres ci-dessus par
-  l'itération 3 (2026-12-10), **pas** dans `URL_STATE_KEYS`/`hasAnyUrlState`
-  (n'a jamais eu de repli `localStorage`, lu directement depuis l'URL sans
-  garde `hasUrlState`).
+  l'itération 3 (2026-12-10) — n'a jamais eu de repli `localStorage`, lu
+  directement depuis l'URL sans garde de repli.
 
 **Un seul `useEffect`, un seul point d'écriture URL** (dépendances : les 8
 états ci-dessus PLUS `columnSort`/`columnFilters`) réécrit en continu tous
@@ -3174,37 +3173,41 @@ désormais levés dans `App.tsx` (voir ci-dessus), il n'existe plus qu'un seul
 `useEffect`/`setSearchParams` pour tout l'état suivi, donc plus aucune
 concurrence possible entre deux écritures URL.
 
-**Cohabitation URL/localStorage (choix tranché 2026-12-10, documenté en
-commentaire dans `urlState.ts`/`App.tsx`)** : l'URL devient la source de
-vérité pour TOUT ce bloc d'état dès que la query string contient **au moins
-un** des paramètres de `URL_STATE_KEYS` (lien partagé ouvert) — calculé une
-seule fois à l'ouverture (`hasUrlState`, `useState` lazy). Dans ce cas,
-chaque paramètre absent de l'URL prend sa valeur par défaut neutre, **jamais**
-un repli silencieux vers `localStorage` (qui pourrait réintroduire un
-réglage différent de celui réellement partagé). Une visite sans **aucun**
-de ces paramètres (navigation normale, URL nue) continue de restaurer les
-réglages persistés en `localStorage` (`selectedLayers`/`workingTenant`/
-`viewMode`/`cardsPerRow`, §6.27/plan-mark3.md action 14/plan-mark6.md action 8)
-— comportement inchangé.
+**Cohabitation URL/localStorage (résolution PAR CHAMP, correctif régression
+2026-12-10)** : chaque paramètre suivi (`tenant`/`axis`/`layers`/`modules`/
+`classes`/`hidden`/`view`/`cards`) vérifie **indépendamment** sa propre
+présence dans la query string (`searchParams.has('xxx')`, `App.tsx`) —
+présent, l'URL en est la source de vérité pour CE champ uniquement ; absent,
+le champ se restaure depuis son propre `localStorage` (`selectedLayers`/
+`workingTenant`/`viewMode`/`cardsPerRow`, §6.27/plan-mark3.md action 14/
+plan-mark6.md action 8) ou son défaut neutre de session pour les champs non
+persistés (`selectedModules`/`selectedClasses`/`hiddenObjectIds`/`axis`) —
+indépendamment de la présence d'autres paramètres dans le même lien.
+
+Une première implémentation (itération 1, action 7) utilisait un flag
+global `hasUrlState`/`hasAnyUrlState` calculé une seule fois à l'ouverture,
+VRAI dès qu'**un seul** des 8 paramètres était présent — bug confirmé en
+régression : un lien ne contenant qu'un seul paramètre (ex. `?view=table`
+seul) faisait retomber les 7 AUTRES champs à leur valeur par défaut neutre
+(ex. `workingTenant=null`/"Tous") au lieu de leur repli `localStorage`,
+cassant notamment `computeWriteAllowed` (RO/RW forcé en lecture seule sur
+`workingTenant=null`). Corrigé par la résolution par champ ci-dessus —
+`hasUrlState`/`hasAnyUrlState`/`URL_STATE_KEYS` retirés (plus aucune
+référence dans le code, `frontend/src/urlState.ts`/`App.tsx`).
 
 **Ouvrir un lien partagé n'écrit jamais dans le `localStorage` du
-destinataire (corrigé, itération 2, 2026-12-10)** : `hasUrlState` est
-calculé une seule fois, GLOBALEMENT pour tout le bloc d'état — un lien
-partiel ne contenant qu'un seul des 8 paramètres (ex. `?classes=X`) le
-passe quand même à `true`. Les 4 `useEffect` de persistance `localStorage`
-(`workingTenant`, `viewMode`, `cardsPerRow`, `selectedLayers`) gardent
-désormais un garde-fou `if (hasUrlState) return;` en tête — sans lui, les 7
-autres états retombant à leur valeur neutre (ex. `workingTenant=null`)
-auraient été écrits dans le `localStorage` du destinataire, écrasant
-durablement ses propres préférences locales pour un lien qui ne les
-mentionnait même pas. Une visite sous lien partagé (`hasUrlState=true`)
-laisse donc le `localStorage` du destinataire totalement intact, quels que
-soient les paramètres présents ou absents de ce lien ; seule une navigation
-sans query string (`hasUrlState=false`) continue d'écrire à chaque
-changement, comportement inchangé pour ce cas. `selectedModules`/
-`selectedClasses`/`hiddenObjectIds`/`axis` n'ont jamais été persistés en
-`localStorage` (état de session, inchangé) — ils ne vivent qu'en URL
-désormais, jamais de repli, donc pas concernés par ce garde-fou.
+destinataire** : chacun des 4 `useEffect` de persistance `localStorage`
+(`workingTenant`, `viewMode`, `cardsPerRow`, `selectedLayers`) garde
+désormais un garde-fou PAR CHAMP en tête (`if (searchParams.has('tenant'))
+return;`, et son équivalent `view`/`cards`/`layers`) — un lien partagé
+partiel (ex. seul `?classes=X` présent) laisse donc intact le `localStorage`
+de TOUS les champs dont l'URL ne parle pas, plutôt que de les écraser avec
+leur valeur neutre comme dans l'itération 1. Une navigation sans ce
+paramètre précis continue d'écrire à chaque changement, comportement
+inchangé pour ce cas. `selectedModules`/`selectedClasses`/`hiddenObjectIds`/
+`axis` n'ont jamais été persistés en `localStorage` (état de session,
+inchangé) — ils ne vivent qu'en URL, jamais de repli, donc pas concernés par
+ce garde-fou.
 
 **RBAC (tranché 2026-12-10)** : l'URL encode une INTENTION d'affichage — le
 narrowing RBAC backend (`tenant_read_filter_narrowed`, rôles
