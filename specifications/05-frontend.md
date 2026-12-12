@@ -3528,3 +3528,69 @@ d'autres lots.
 
 **Fichiers** : `frontend/src/pages/DiagramPage.tsx`,
 `frontend/src/pages/OverviewPage.tsx`.
+
+## 6.35 Navbar reconvertie en bandeau de recherche (`components/Navbar.tsx`/`App.tsx`/`styles.css`, bake-off Spec Kit, `specs/002-navbar-search/`)
+
+Suite logique du §6.31 (Navbar vidée, "sera repensée en Mark 14 comme
+bandeau de recherche") — remplace le `<h1>Miami Vice</h1>` seul par un
+champ de recherche texte, toujours visible (Navbar montée au niveau
+`App.tsx`, dès authentification).
+
+**Recherche 100% côté client** : aucune nouvelle route backend, aucun
+changement de `model/schema.json`. `Navbar.tsx` charge de façon autonome,
+au montage et à chaque changement de `workingTenant` (jamais à chaque
+frappe) : `apiReadObjects()`, `apiReadClasses()`, puis le détail de
+chaque objet via `apiReadObject(id)` en parallèle (`Promise.allSettled`,
+même pattern que l'auto-load existant de `NavigationPage.tsx`) — ces
+trois fonctions sont des routes déjà existantes et déjà appelées
+ailleurs dans l'app. Décision assumée (plutôt que de lever l'état
+`objects`/`detailCache` de `NavigationPage.tsx` vers `App.tsx`) : `Navbar`
+reste un composant autonome, séparation nette préférée à un refactor
+invasif d'un fichier déjà dense (`specs/002-navbar-search/research.md`,
+Décision 1).
+
+**Matching** : insensible à la casse, sous-chaîne (`String.includes`
+après `toLowerCase()`), sur le nom affiché résolu (copie allégée de
+`resolveDisplayName` de `NavigationPage.tsx` : template `displayname` de
+la classe si présent et champs visibles via `isFieldVisible`, sinon
+concaténation des attributs `domain: 'details'`, sinon repli
+`"<classe> #<id>"`) ET sur la valeur de chaque attribut de type `'string'`
+(seul type "texte libre" du modèle — exclut `file`/`image`/`csv`/
+`secret`/`joint-1-1`/`joint-1-n`/`datasource`/`boolean`/`select`/
+numérique) visible pour l'objet courant (`isFieldVisible`). Résultats
+tronqués à 10 (`MAX_RESULTS`).
+
+**Rendu** : liste déroulante (`<ul className="navbar-search-results">`)
+affichée dès qu'au moins un caractère est tapé ; message "Aucun
+résultat" (`.navbar-search-empty`) si aucun objet ne correspond ; rien
+si le champ est vide. Panneau rendu via `createPortal` vers
+`document.body`, `position: fixed` calculée en JS depuis le champ
+(`getBoundingClientRect`) — même raison que `.navbar-dropdown-panel`
+(§6.27 et suivants) : `.navbar` porte `overflow-x: auto`/
+`overflow-y: hidden`, un enfant `position: absolute` y serait clippé
+verticalement.
+
+**Sélection** : un clic sur un résultat appelle `onSelectObject`
+(= `setSelectedObjectId` dans `App.tsx`), le même callback que celui
+déclenché par un clic simple sur une ligne/carte d'objet dans
+`NavigationPage.tsx` — pas le double-clic (qui ouvre la modale
+d'édition complète). Décision assumée, cf.
+`specs/002-navbar-search/research.md` Décision 2 : "clic normal" dans la
+spec figée du bake-off désigne le clic simple de sélection, pas
+l'ouverture de la fiche d'édition.
+
+**Hors périmètre, exclu explicitement** (contrainte de fidélité du
+bake-off) : pas de raccourci clavier (navigation flèches/Entrée dans la
+liste), pas de recherche floue/fuzzy, pas d'historique de recherche.
+
+**Fichiers** : `frontend/src/components/Navbar.tsx` (réécrite),
+`frontend/src/App.tsx` (`<Navbar workingTenant={workingTenant}
+onSelectObject={setSelectedObjectId} />`, auparavant `<Navbar />` sans
+prop), `frontend/src/styles.css` (`.navbar-search*` ajoutées).
+
+**Documentation bake-off** : spec/plan/tasks complets sous
+`specs/002-navbar-search/` (pipeline Spec Kit : `/speckit-specify` →
+`/speckit-plan` → `/speckit-tasks` → `/speckit-analyze` →
+`/speckit-implement`), rapport de méthodologie dans
+`etude/bakeoff-speckit-openspec-agents/speckit/rapport.md` (hors
+périmètre de ce repo).

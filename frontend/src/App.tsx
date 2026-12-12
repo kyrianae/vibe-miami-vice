@@ -452,7 +452,7 @@ export default function App() {
 
   return (
     <>
-      <Navbar />
+      <Navbar workingTenant={workingTenant} onSelectObject={setSelectedObjectId} />
       <div className="layout">
         {/* Sidebar toujours montée (plan-mark13.md action 11) : le rail
             d'icônes est désormais le point d'entrée de navigation entre les
