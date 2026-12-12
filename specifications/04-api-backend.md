@@ -390,8 +390,9 @@ réutilisation d'un logo existant (`NavigationPage.tsx`).
 
 **`GET /api/class_icon/<string:module>/<string:cls>`** (Blueprint
 `routes/routes_read.py`, génération dans `backend/files/class_icon.py`) — sert le SVG de
-secours généré localement (rond coloré + initiales, mis en cache disque
-sous `<FILE_STORAGE_ROOT>/_class_icon_cache/`) pour une classe sans logo ni
+secours généré localement (rond coloré + initiales) à la volée à chaque
+appel, sans aucune persistance disque (décision 2026-12-12, plan-mark14.md
+action 7), pour une classe sans logo ni
 icône choisie manuellement (jeu fixe `frontend/src/classIcons.tsx`, voir
 §6.8 de [05-frontend.md](05-frontend.md)). `404` si la classe n'existe pas
 dans le modèle, ou si son champ `auto_color_icon` vaut explicitement

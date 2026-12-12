@@ -20,16 +20,34 @@
 
 ## Mark 14 — préparé (reporté de Mark 12 action 1 + Mark 13 action 11)
 
-| # | Action | Statut |
-|---|--------|--------|
-| 1 | Notion de classe dérivée (héritage) | 🔲 à faire — conception actée et découpée en 6 sous-tâches (1a prête pour dispatch ; 1b/1c/1d en attente de 1a ; 1e audit en attente de 1a/1c ; 1f jointure class_id : démarche interactive à ouvrir, ordre vs 1a-1d à confirmer) |
-| 2 | Reconvertir Navbar en bandeau de recherche (zone de texte) | 🔲 à faire — reporté explicitement de Mark 13 action 11 (2026-12-10), une fois ses contrôles migrés vers la Sidebar |
-| 3 | Configuration des colonnes visibles par classe (vue tableau) | 🔲 à faire — démarche interactive à ouvrir (ajoutée 2026-12-12) |
-| 4 | Vision ergonomique IHM (passe de design globale) | 🔲 à faire — démarche interactive à ouvrir (ajoutée 2026-12-12) |
-| 5 | Thread de vérification de connexion (reco/déco auto) | 🔲 à faire — démarche interactive à ouvrir (ajoutée 2026-12-12) |
-| 6 | Remplacer Spec Kit par OpenSpec (convention projet) | 🔲 à faire — démarche interactive à ouvrir (ajoutée 2026-12-12) |
-| 7 | Supprimer le cache disque des icônes de classe (SVG à la volée) | 🔲 à faire — prête pour dispatch (ajoutée 2026-12-12) |
-| 8 | Ajouter des hooks (type à clarifier) | 🔲 à faire — démarche interactive à ouvrir (ajoutée 2026-12-12) |
-| 9 | Définition de workflow configurant des contraintes | 🔲 à faire — démarche interactive à ouvrir, chevauchement possible avec 6/8 (ajoutée 2026-12-12) |
-| 10 | Gestion/affichage de l'historique des valeurs d'attribut | 🔲 à faire — démarche interactive à ouvrir (ajoutée 2026-12-12) |
+> Colonnes ajoutées 2026-12-12 : **Complexité** aligne l'échelle Effort
+> du plan (faible/moyen/élevé, détail dans `plan-mark14.md`) sur les 3
+> paliers de revue croisée de l'orchestrateur (`.claude/agents/
+> orchestrateur.md` étape 3) — un seul vocabulaire au lieu de deux :
+> **Minimal** (≈ faible effort → testeur seul), **Réduit** (≈ effort
+> moyen → testeur + 1 analyste combiné), **Normal** (≈ effort élevé →
+> trio testeur/pessimiste/candide complet). Le palier réel reste jugé
+> par l'orchestrateur au dispatch (étape 1, cadrage) si le résumé du
+> worker révèle une complexité différente de ce qui est noté ici.
+> **Risque** (2e critère ajouté 2026-12-12) : évalue le danger de
+> régression/l'ampleur des dégâts possibles si le correctif est mal
+> exécuté — pas la même chose que la Complexité (une tâche simple peut
+> toucher un point très sensible, et inversement). Complexité et Risque
+> des actions encore en démarche interactive sont des ESTIMATIONS avant
+> cadrage, à confirmer une fois le périmètre réellement connu — pas des
+> valeurs figées. **Commentaire** regroupe démarche interactive (DI,
+> oui/non/partiel) et dépendances sur une autre action du même plan.
+
+| # | Action | Statut | Complexité | Risque | Commentaire |
+|---|--------|--------|------------|--------|-------------|
+| 1 | Notion de classe dérivée (héritage) | 🔲 à faire — découpée en 6 sous-tâches (1a prête ; 1b/1c/1d attendent 1a ; 1e attend 1a/1c ; 1f : DI à ouvrir) | Normal (global) — détail : 1a Réduit, 1b/1d Normal, 1c Réduit, 1e Minimal, 1f Normal/Élevé | **Élevé** — 1b/1d/1f touchent le cœur de lecture/écriture et le tunnel Sidebar déjà fragile (5+ itérations en Mark 13) ; 1f comparable au renommage meta_class→module (4 passes nécessaires) | DI partielle (1a-1e actées, 1f à ouvrir). Dépendances : 1b/1c/1d → 1a ; 1e → 1a+1c ; 1f ordre vs 1a-1d à confirmer |
+| 2 | Reconvertir Navbar en bandeau de recherche (zone de texte) | 🔲 à faire — reporté de Mark 13 action 11 (2026-12-10) | Réduit (estimé) | Faible — composant déjà vidé/isolé, pas de flux existant à casser | DI oui. Aucune dépendance |
+| 3 | Configuration des colonnes visibles par classe (vue tableau) | 🔲 à faire (ajoutée 2026-12-12) | Réduit (estimé) | Moyen — touche `NavigationPage.tsx`, interagit avec le tri/filtre colonne déjà stabilisé (Mark13 action 2) | DI oui. Aucune dépendance |
+| 4 | Vision ergonomique IHM (passe de design globale) | 🔲 à faire (ajoutée 2026-12-12) | Indéterminé (c'est un cadrage, pas une implémentation — produira ses propres actions à évaluer ensuite) | Faible pour la démarche elle-même (pur cadrage, aucun code) — risque réel reporté sur les actions qu'elle produira | DI oui. Aucune dépendance connue, peut produire de nouvelles actions |
+| 5 | Thread de vérification de connexion (reco/déco auto) | 🔲 à faire (ajoutée 2026-12-12) | Réduit si polling sur le mécanisme d'auth existant, Normal si architecture type WebSocket | Moyen — touche l'auth/session globale (`App.tsx`/`api.ts`), un bug peut provoquer des déconnexions intempestives même avec un code change réduit | DI oui. Aucune dépendance |
+| 6 | Remplacer Spec Kit par OpenSpec (convention projet) | 🔲 à faire — méthode actée (bake-off réversible) (ajoutée 2026-12-12) | Réduit | Faible — convention/outillage seulement, aucun code applicatif touché, bake-off explicitement réversible avant toute décision | DI partielle (métrique/méthode actées, fonction de test + devenir historique Spec Kit à définir). Aucune dépendance |
+| 7 | Supprimer le cache disque des icônes de classe (SVG à la volée) | ✅ fait (2026-12-12) | Minimal | Faible — retrait pur dans un seul fichier, comportement observable inchangé | DI non, prête. Aucune dépendance |
+| 8 | Ajouter des hooks (type à clarifier) | 🔲 à faire (ajoutée 2026-12-12) | Indéterminé (dépend du type retenu) | Indéterminé — Claude Code hooks mal réglés peuvent bloquer des actions légitimes (risque Moyen), hooks React/git plutôt Faible | DI oui. Chevauchement possible avec 6/9 |
+| 9 | Définition de workflow configurant des contraintes | 🔲 à faire (ajoutée 2026-12-12) | Indéterminé (dépend du périmètre retenu) | Indéterminé — dépend fortement de ce que "contraintes" couvre réellement | DI oui. Chevauchement possible avec 6/8 |
+| 10 | Gestion/affichage de l'historique des valeurs d'attribut | 🔲 à faire (ajoutée 2026-12-12) | Réduit (estimé) | Faible — lecture seule, additive, aucun chemin d'écriture touché, RBAC réutilise un pattern déjà établi | DI oui. Aucune dépendance |
 

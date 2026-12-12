@@ -86,13 +86,22 @@ def test_fallback_icon_uses_initials_for_long_class_name():
     assert _initials_for_class("srv") == "SRV"
 
 
-def test_fallback_icon_cached_on_disk(isolated_storage_root):
-    from files.class_icon import generate_class_fallback_icon, _cache_file_path, _cache_key
-    from files.color_palette import DEFAULT_PALETTE_ID
+def test_fallback_icon_not_persisted_to_disk(isolated_storage_root):
+    """Non-régression (plan-mark14.md action 7) : la génération du SVG de
+    secours ne doit plus jamais écrire sur disque - aucun fichier sous
+    FILE_STORAGE_ROOT après deux appels successifs, et les deux appels
+    produisent le même SVG (fonction pure, sans cache)."""
+    from files.class_icon import generate_class_fallback_icon
 
-    generate_class_fallback_icon("contrat_support")
-    cache_path = _cache_file_path(_cache_key("contrat_support", DEFAULT_PALETTE_ID, None, None))
-    assert os.path.isfile(cache_path)
+    first = generate_class_fallback_icon("contrat_support")
+    second = generate_class_fallback_icon("contrat_support")
+    assert first == second
+
+    storage_root = isolated_storage_root
+    cache_dir = os.path.join(storage_root, "_class_icon_cache")
+    assert not os.path.isdir(cache_dir)
+    for _root, _dirs, files in os.walk(storage_root):
+        assert files == []
 
 
 def test_fallback_icon_no_cache_collision_between_homonym_classes_different_db_id():

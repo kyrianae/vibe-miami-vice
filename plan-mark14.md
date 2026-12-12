@@ -438,23 +438,27 @@
   `git status` tout au long de cette session (`famille_pierre.svg`,
   `gisement.svg`, `pierre.svg`) — du bruit git récurrent généré par la
   simple consultation de ces classes dans l'app, jamais nettoyé.
-- **Correctif** : supprimer le cache DISQUE (`_cache_file_path`,
-  lecture/écriture de fichier dans `_class_icon_cache/`) — générer le
-  SVG à la volée à chaque appel (ou garder uniquement le cache mémoire
-  process, à trancher au dispatch : régénérer à CHAQUE requête a un
-  coût CPU négligeable vu la simplicité du SVG généré — rond + texte —
-  donc le cache mémoire seul pourrait suffire sans perte de
-  performance perceptible). Dans tous les cas, plus d'écriture sur le
+- **Correctif — portée tranchée (2026-12-12)** : supprimer TOUT cache,
+  disque ET mémoire (`_cache_file_path`, `_memory_cache` dans
+  `class_icon.py`) — génération 100% à la volée à chaque appel, aucun
+  état conservé entre deux requêtes. Fonction devient pure (même entrée
+  → même sortie, aucun effet de bord). Justifié : le calcul (rond +
+  initiales, pas d'I/O externe) est trivial, le coût CPU de le refaire
+  à chaque requête est négligeable comparé au bruit git et à la
+  complexité d'un cache à maintenir. Plus d'écriture sur le
   `FILE_STORAGE_ROOT` pour ce besoin — élimine le bruit git et la
-  question de nettoyage de ces fichiers orphelins.
+  question de nettoyage de ces fichiers orphelins (déjà nettoyés
+  manuellement ce jour, voir commit `dc4b592`).
 - **Effort** : faible — retrait d'une fonction de cache disque dans un
   seul fichier backend, pas de changement d'API ni de comportement
   visible côté frontend (le SVG produit reste identique, juste non
   persisté).
 - **Fichiers** : `backend/files/class_icon.py`.
-- **Statut** : 🔲 à faire — prête pour dispatch (pas de démarche
-  interactive nécessaire, correctif mécanique bien cadré par la lecture
-  de code déjà faite).
+- **Statut** : ✅ fait — cache mémoire+disque retiré de
+  `backend/files/class_icon.py`, fonction pure (génération 100% à la
+  volée). 27/27 tests ciblés OK, 393 passed/1 échec préexistant sans
+  lien sur la suite complète, testeur-global OK (aucune régression,
+  build frontend OK).
 
 ## 8. Ajouter des hooks
 
