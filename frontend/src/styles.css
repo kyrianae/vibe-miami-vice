@@ -1360,6 +1360,24 @@ tr:hover {
   color: #1a1a2e;
 }
 
+/* Distinction vide/échec dans l'arbre Sidebar (plan-mark13.md action 10,
+   lot 3) - ne pas confondre avec `.checkable-filter-list-error` (regex
+   invalide côté composant) : s'affiche au-dessus d'une liste dont le
+   contenu reste valide mais dont une donnée annexe (comptages) a échoué à
+   charger. */
+.sidebar-inline-warning {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: #e74c3c;
+  padding: 4px 2px;
+}
+
+.sidebar-object-eye-list-error {
+  color: #e74c3c;
+}
+
 .loading-spinner {
   display: inline-block;
   width: 28px;

@@ -3,6 +3,8 @@ import * as echarts from 'echarts';
 import { apiReadObjects, apiReadObject, apiReadClasses, apiReadObjectFileBlob, apiReadClassIconBlob } from '../api';
 import { findClassIcon, classIconDataUri } from '../classIcons';
 import ObjectGraphExplorer from '../components/ObjectGraphExplorer';
+import EmptyState from '../components/EmptyState';
+import { useToast } from '../components/ToastProvider';
 import type { ObjectSummary, ObjectDetail, ClassInfo, AttributeDefinition } from '../types';
 
 // Cache des blobs logo résolus (même pattern que fileBlobCache,
@@ -206,6 +208,7 @@ function getObjectEffectiveLayers(
 }
 
 export default function DiagramPage({ selectedModules, selectedClasses, readOnly, selectedLayers, hiddenObjectIds, selectedObjectId, workingTenant }: DiagramPageProps) {
+  const { addToast } = useToast();
   const chartRef = useRef<HTMLDivElement>(null);
   const chartInstance = useRef<echarts.ECharts | null>(null);
 
@@ -218,11 +221,25 @@ export default function DiagramPage({ selectedModules, selectedClasses, readOnly
   // distincts, ce switch ne fait que choisir laquelle des deux monter.
   const [viewMode, setViewMode] = useState<'overview' | 'incremental'>('overview');
   const [loading, setLoading] = useState(true);
+  // Échec du chargement initial objets/classes (contrat d'erreur unifié,
+  // plan-mark13.md action 10) : distingue un graphe réellement vide (aucun
+  // objet dans le périmètre sélectionné) d'un échec réseau/RBAC, les deux
+  // se traduisant sinon par le même graphe vide sans aucun signal.
+  const [loadError, setLoadError] = useState(false);
   // Logos d'objet résolus en object URL (bug 2, correction post-revue) :
   // pointeur + url pour détecter un pointeur devenu obsolète (nouvel
   // upload/référence) avant de réutiliser une entrée en cache.
   const [resolvedLogos, setResolvedLogos] = useState<Map<number, { pointer: string; url: string }>>(new Map());
   const resolvedLogosRef = useRef<Map<number, { pointer: string; url: string }>>(new Map());
+  // Échecs déjà notifiés par toast (contrat d'erreur unifié, action 10) :
+  // évite un toast répété à chaque recalcul tant que l'échec persiste.
+  // useRef local au composant, pas un cache module-level (contrairement à
+  // logoBlobCache ci-dessus) - DiagramPage étant démonté/remonté à chaque
+  // changement de page (App.tsx, ternaire conditionnel), le dédoublonnage
+  // vaut pour un montage du composant, pas pour toute la session de
+  // navigation : revenir sur la page Diagramme peut re-signaler un échec
+  // déjà vu lors d'un montage précédent.
+  const warnedLogoFailuresRef = useRef<Set<string>>(new Set());
   // Parents dont le groupe de feuilles a été "déplié" par clic sur son nœud de
   // synthèse (action 10, plan-mark5.md) : l'agrégation est sautée pour ces
   // parents dans graphData, jusqu'à re-clic (toggle), changement de filtre
@@ -247,15 +264,23 @@ export default function DiagramPage({ selectedModules, selectedClasses, readOnly
   // backend, mais sans cette dépendance le graphe restait figé sur l'ancien
   // périmètre tant que la page n'était pas démontée/remontée.
   useEffect(() => {
+    let cancelled = false;
     setLoading(true);
+    setLoadError(false);
     Promise.all([apiReadObjects(), apiReadClasses()])
       .then(([objs, cls]) => {
+        if (cancelled) return;
         setObjects(objs);
         setClasses(cls);
       })
-      .catch(() => {})
-      .finally(() => setLoading(false));
-  }, [workingTenant]);
+      .catch((e) => {
+        if (cancelled) return;
+        setLoadError(true);
+        addToast('error', e instanceof Error ? e.message : 'Échec du chargement des objets/classes');
+      })
+      .finally(() => { if (!cancelled) setLoading(false); });
+    return () => { cancelled = true; };
+  }, [workingTenant, addToast]);
 
   // Load all object details
   useEffect(() => {
@@ -265,10 +290,19 @@ export default function DiagramPage({ selectedModules, selectedClasses, readOnly
     Promise.all(toLoad.map((o) => apiReadObject(o.id).catch(() => null)))
       .then((results) => {
         const newDetails: Record<number, ObjectDetail> = { ...details };
+        let failedCount = 0;
         for (const d of results) {
           if (d) newDetails[d.id] = d;
+          else failedCount++;
         }
         setDetails(newDetails);
+        // Toast agrégé plutôt qu'un par objet (bruit potentiel sur un
+        // graphe multi-classes avec plusieurs échecs simultanés) - les
+        // objets en échec restent sans détail (repli déjà géré en aval :
+        // label `${classe} #id}`, pas de logo/icône résolue pour eux).
+        if (failedCount > 0) {
+          addToast('error', `${failedCount} objet(s) n'ont pas pu être chargé(s)`);
+        }
       });
   }, [objects]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -364,7 +398,17 @@ export default function DiagramPage({ selectedModules, selectedClasses, readOnly
           resolvedLogosRef.current = next;
           return next;
         });
-      }).catch(() => {});
+      }).catch(() => {
+        if (cancelled) return;
+        // Le repli couleur/icône de classe (§6.4 ci-dessous) reste disponible,
+        // donc pas bloquant pour le rendu - un seul toast par objet:pointeur
+        // (warnedLogoFailuresRef) pour ne pas spammer sur un graphe à de
+        // nombreux objets en échec simultané.
+        const key = `${objectId}:${pointer}`;
+        if (warnedLogoFailuresRef.current.has(key)) return;
+        warnedLogoFailuresRef.current.add(key);
+        addToast('error', `Échec du chargement du logo de l'objet #${objectId}`);
+      });
     }
     // Révoque les entrées dont l'objet/pointeur n'est plus actif (logo
     // changé ou objet sorti du filtre) - jamais de fuite d'object URL.
@@ -383,7 +427,7 @@ export default function DiagramPage({ selectedModules, selectedClasses, readOnly
       return next;
     });
     return () => { cancelled = true; };
-  }, [activeLogoPointers]);
+  }, [activeLogoPointers, addToast]);
 
   // Révocation finale au démontage (bug 2) : pas seulement sur changement
   // de dataset ci-dessus.
@@ -400,6 +444,7 @@ export default function DiagramPage({ selectedModules, selectedClasses, readOnly
   // classe ne change pas en session, inutile de révoquer/refetcher.
   const [resolvedClassIcons, setResolvedClassIcons] = useState<Map<string, string>>(new Map());
   const resolvedClassIconsRef = useRef<Map<string, string>>(new Map());
+  const warnedClassIconFailuresRef = useRef<Set<string>>(new Set());
 
   // Classes nécessitant le fallback auto-généré (pas d'icône manuelle,
   // cf. priorité de rendu §6.4 ci-dessous) parmi les objets actuellement
@@ -430,10 +475,17 @@ export default function DiagramPage({ selectedModules, selectedClasses, readOnly
           resolvedClassIconsRef.current = next;
           return next;
         });
-      }).catch(() => {});
+      }).catch(() => {
+        if (cancelled) return;
+        // Repli couleur de palette toujours disponible (§6.4) - un seul
+        // toast par classe pour ne pas spammer si plusieurs classes échouent.
+        if (warnedClassIconFailuresRef.current.has(key)) return;
+        warnedClassIconFailuresRef.current.add(key);
+        addToast('error', `Échec du chargement de l'icône de secours pour la classe ${cls}`);
+      });
     }
     return () => { cancelled = true; };
-  }, [fallbackIconClassKeys]);
+  }, [fallbackIconClassKeys, addToast]);
 
   // Révocation finale au démontage : les icônes de classe sont gardées en
   // cache toute la session (pas de révocation sur changement de filtre,
@@ -953,6 +1005,14 @@ export default function DiagramPage({ selectedModules, selectedClasses, readOnly
     return (
       <div className="diagram-page">
         <div className="diagram-loading">Chargement des données…</div>
+      </div>
+    );
+  }
+
+  if (loadError) {
+    return (
+      <div className="diagram-page">
+        <EmptyState message="Échec du chargement des objets/classes. Réessayez ou vérifiez votre connexion." />
       </div>
     );
   }

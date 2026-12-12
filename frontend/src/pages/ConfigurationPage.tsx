@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback, useRef } from 'react';
+import { useEffect, useState, useCallback } from 'react';
 import {
   apiReadModule, apiWriteModule, apiInit, apiReadClasses,
   apiGetPurgeGracePeriod, apiSetPurgeGracePeriod,
@@ -16,6 +16,8 @@ import type { AuthInfo } from '../auth';
 import { CLASS_ICONS, classIconDataUri } from '../classIcons';
 import Tabs, { type TabDefinition } from '../components/Tabs';
 import DualListModal from '../components/DualListModal';
+import EmptyState from '../components/EmptyState';
+import { useToast } from '../components/ToastProvider';
 
 interface ConfigurationPageProps {
   selectedModule: string | null;
@@ -49,10 +51,9 @@ function emptyClass(): ClassDefinition {
 }
 
 export default function ConfigurationPage({ selectedModule, authInfo, onSelectModule, onSelectClass }: ConfigurationPageProps) {
+  const { addToast } = useToast();
   const [moduleName, setModuleName] = useState('');
   const [classDefs, setClassDefs] = useState<ClassDefinition[]>([emptyClass()]);
-  const [toasts, setToasts] = useState<{ id: number; type: 'success' | 'error'; text: string; fading: boolean }[]>([]);
-  const toastIdRef = useRef(0);
   const [loading, setLoading] = useState(false);
   const [allClasses, setAllClasses] = useState<ClassInfo[]>([]);
   const [expandedClasses, setExpandedClasses] = useState<Set<number>>(new Set());
@@ -97,6 +98,7 @@ export default function ConfigurationPage({ selectedModule, authInfo, onSelectMo
   // jamais re-consultable - purement local à l'IHM, jamais relu depuis le
   // backend (il ne le stocke pas).
   const [serviceTokens, setServiceTokens] = useState<ServiceToken[]>([]);
+  const [serviceTokensLoadFailed, setServiceTokensLoadFailed] = useState(false);
   const [serviceTokensSaving, setServiceTokensSaving] = useState(false);
   const emptyServiceTokenForm = () => ({ name: '', roles: [] as string[], expiresAt: '' });
   const [serviceTokenForm, setServiceTokenForm] = useState(emptyServiceTokenForm());
@@ -109,8 +111,13 @@ export default function ConfigurationPage({ selectedModule, authInfo, onSelectMo
   const [rotatingTokenId, setRotatingTokenId] = useState<number | null>(null);
 
   const reloadServiceTokens = useCallback(() => {
-    apiListServiceTokens().then(setServiceTokens).catch(() => {});
-  }, []);
+    apiListServiceTokens()
+      .then((res) => { setServiceTokens(res); setServiceTokensLoadFailed(false); })
+      .catch(() => {
+        setServiceTokensLoadFailed(true);
+        addToast('error', 'Échec du chargement des tokens de service');
+      });
+  }, [addToast]);
 
   useEffect(() => {
     if (!authInfo.isGlobalAdmin) return;
@@ -216,6 +223,7 @@ export default function ConfigurationPage({ selectedModule, authInfo, onSelectMo
   // selectedModule. emptyBindingForm() sert à la fois à l'initialisation
   // et à la réinitialisation après création/annulation d'édition.
   const [ingestionBindings, setIngestionBindings] = useState<IngestionBinding[]>([]);
+  const [ingestionBindingsLoadFailed, setIngestionBindingsLoadFailed] = useState(false);
   const [bindingForm, setBindingForm] = useState<{ id: number | null; name: string; target_module: string; target_class: string; mapping: FieldMapping[] }>(
     { id: null, name: '', target_module: '', target_class: '', mapping: [{ source_field: '', target_attribute: '' }] }
   );
@@ -227,8 +235,13 @@ export default function ConfigurationPage({ selectedModule, authInfo, onSelectMo
   const [bindingRunResults, setBindingRunResults] = useState<Record<number, { created: number; errors: { row: number; message: string }[] } | 'loading'>>({});
 
   const reloadIngestionBindings = useCallback(() => {
-    apiListIngestionBindings().then(setIngestionBindings).catch(() => {});
-  }, []);
+    apiListIngestionBindings()
+      .then((res) => { setIngestionBindings(res); setIngestionBindingsLoadFailed(false); })
+      .catch(() => {
+        setIngestionBindingsLoadFailed(true);
+        addToast('error', "Échec du chargement des bindings d'ingestion");
+      });
+  }, [addToast]);
 
   useEffect(() => {
     reloadIngestionBindings();
@@ -335,21 +348,12 @@ export default function ConfigurationPage({ selectedModule, authInfo, onSelectMo
     }
   };
 
-  const addToast = useCallback((type: 'success' | 'error', text: string) => {
-    const id = ++toastIdRef.current;
-    setToasts((prev) => [...prev, { id, type, text, fading: false }]);
-    setTimeout(() => {
-      setToasts((prev) => prev.map((t) => t.id === id ? { ...t, fading: true } : t));
-      setTimeout(() => { setToasts((prev) => prev.filter((t) => t.id !== id)); }, 400);
-    }, 5000);
-  }, []);
-
   // Load all classes for joint target suggestions (filtrées par tenant pour
   // un tenant-admin, cf. isClassVisibleForTenant)
   useEffect(() => {
     apiReadClasses()
       .then((cls) => setAllClasses(cls.filter((c) => isClassVisibleForTenant(c, authInfo))))
-      .catch(() => {});
+      .catch(() => addToast('error', 'Échec du chargement des classes existantes'));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [authInfo]);
 
@@ -359,7 +363,7 @@ export default function ConfigurationPage({ selectedModule, authInfo, onSelectMo
     if (!authInfo.isGlobalAdmin) return;
     apiGetPurgeGracePeriod()
       .then((res) => setPurgeGraceDays(String(res.value)))
-      .catch(() => {});
+      .catch(() => addToast('error', 'Échec du chargement de la période de grâce de purge'));
   }, [authInfo.isGlobalAdmin]);
 
   const handleSavePurgeGraceDays = async () => {
@@ -390,7 +394,7 @@ export default function ConfigurationPage({ selectedModule, authInfo, onSelectMo
         setDefaultLayersStored(res.value);
         setDefaultLayersDraft(res.value.join(', '));
       })
-      .catch(() => {});
+      .catch(() => addToast('error', 'Échec du chargement des layers par défaut'));
   }, []);
 
   const handleSaveDefaultLayers = async () => {
@@ -417,17 +421,29 @@ export default function ConfigurationPage({ selectedModule, authInfo, onSelectMo
   // Moteur de permission générique (plan-mark4.md action 5) : lecture
   // réservée global-admin (contrairement à default_layers), donc gatée par
   // authInfo.isGlobalAdmin ici (sinon la requête renverrait 403).
+  const [permissionRulesLoadFailed, setPermissionRulesLoadFailed] = useState(false);
   useEffect(() => {
     if (!authInfo.isGlobalAdmin) return;
-    apiGetPermissionRules().then((res) => setPermissionRules(res.value)).catch(() => {});
+    apiGetPermissionRules()
+      .then((res) => { setPermissionRules(res.value); setPermissionRulesLoadFailed(false); })
+      .catch(() => {
+        setPermissionRulesLoadFailed(true);
+        addToast('error', 'Échec du chargement des règles de permission');
+      });
   }, [authInfo.isGlobalAdmin]);
 
   // Registre des tenants connus (plan-mark5.md action 12) : lecture
   // réservée global-admin (même raison que permissionRules ci-dessus),
   // gatée par authInfo.isGlobalAdmin.
+  const [knownTenantsLoadFailed, setKnownTenantsLoadFailed] = useState(false);
   useEffect(() => {
     if (!authInfo.isGlobalAdmin) return;
-    apiGetKnownTenants().then((res) => setKnownTenants(res.value)).catch(() => {});
+    apiGetKnownTenants()
+      .then((res) => { setKnownTenants(res.value); setKnownTenantsLoadFailed(false); })
+      .catch(() => {
+        setKnownTenantsLoadFailed(true);
+        addToast('error', 'Échec du chargement des tenants connus');
+      });
   }, [authInfo.isGlobalAdmin]);
 
   const handleAddKnownTenant = async () => {
@@ -600,6 +616,7 @@ export default function ConfigurationPage({ selectedModule, authInfo, onSelectMo
         setModuleName(selectedModule);
         setClassDefs([emptyClass()]);
         setExpandedClasses(new Set([0]));
+        addToast('error', `Échec du chargement du module "${selectedModule}"`);
       })
       .finally(() => setLoading(false));
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -941,7 +958,8 @@ export default function ConfigurationPage({ selectedModule, authInfo, onSelectMo
     try {
       const res = await apiWriteModule(data);
       addToast('success', `Module "${res.module}" ${res.action === 'created' ? 'créé' : 'mis à jour'}`);
-      apiReadClasses().then(setAllClasses).catch(() => {});
+      apiReadClasses().then(setAllClasses)
+        .catch(() => addToast('error', 'Module sauvegardé, mais échec du rafraîchissement de la liste des classes'));
     } catch (e: unknown) {
       addToast('error', e instanceof Error ? e.message : 'Erreur');
     }
@@ -951,7 +969,8 @@ export default function ConfigurationPage({ selectedModule, authInfo, onSelectMo
     try {
       const res = await apiInit();
       addToast('success', `Initialisé : ${res.loaded.join(', ')}`);
-      apiReadClasses().then(setAllClasses).catch(() => {});
+      apiReadClasses().then(setAllClasses)
+        .catch(() => addToast('error', 'Initialisation effectuée, mais échec du rafraîchissement de la liste des classes'));
     } catch (e: unknown) {
       addToast('error', e instanceof Error ? e.message : 'Erreur');
     }
@@ -1082,7 +1101,9 @@ export default function ConfigurationPage({ selectedModule, authInfo, onSelectMo
                   <div className="card">
                     <div className="form-group" style={{ marginBottom: 0 }}>
                       <label>Tenants connus</label>
-                      {knownTenants.length > 0 && (
+                      {knownTenantsLoadFailed ? (
+                        <EmptyState message="Échec du chargement des tenants connus." />
+                      ) : knownTenants.length > 0 && (
                         <ul style={{ listStyle: 'none', padding: 0, margin: '0 0 8px 0' }}>
                           {knownTenants.map((tenant) => (
                             <li key={tenant} style={{ display: 'flex', gap: 8, alignItems: 'center', padding: '2px 0' }}>
@@ -1617,7 +1638,9 @@ export default function ConfigurationPage({ selectedModule, authInfo, onSelectMo
                       indépendamment de ces règles.
                     </p>
 
-                    {permissionRules.length > 0 && (
+                    {permissionRulesLoadFailed ? (
+                      <EmptyState message="Échec du chargement des règles de permission." />
+                    ) : permissionRules.length > 0 && (
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginBottom: 16 }}>
                         {permissionRules.map((rule, idx) => (
                           <div key={idx} style={{
@@ -1789,7 +1812,9 @@ export default function ConfigurationPage({ selectedModule, authInfo, onSelectMo
                       </div>
                     )}
 
-                    {serviceTokens.length > 0 && (
+                    {serviceTokensLoadFailed ? (
+                      <EmptyState message="Échec du chargement des tokens de service." />
+                    ) : serviceTokens.length > 0 && (
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 16 }}>
                         {serviceTokens.map((t) => (
                           <div key={t.id} style={{ border: '1px solid var(--color-border)', borderRadius: 6, padding: 10 }}>
@@ -1902,7 +1927,9 @@ export default function ConfigurationPage({ selectedModule, authInfo, onSelectMo
                     >Ajouter</button>
                   </div>
 
-                  {ingestionBindings.length === 0 ? (
+                  {ingestionBindingsLoadFailed ? (
+                    <EmptyState message="Échec du chargement des bindings d'ingestion." />
+                  ) : ingestionBindings.length === 0 ? (
                     <p style={{ color: 'var(--color-text-muted)', fontSize: 13 }}>Aucun binding d'ingestion configuré.</p>
                   ) : (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 16 }}>
@@ -2087,17 +2114,6 @@ export default function ConfigurationPage({ selectedModule, authInfo, onSelectMo
   return (
     <div>
       <Tabs tabs={tabs} />
-
-      {/* Toast stack */}
-      {toasts.length > 0 && (
-        <div className="toast-container">
-          {toasts.map((t) => (
-            <div key={t.id} className={`toast toast-${t.type}${t.fading ? ' toast-exit' : ''}`}>
-              {t.text}
-            </div>
-          ))}
-        </div>
-      )}
     </div>
   );
 }

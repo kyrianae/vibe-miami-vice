@@ -6,6 +6,8 @@ import type { AuthInfo } from '../auth';
 import type { ColumnSortState, ColumnFiltersState } from '../urlState';
 import Modal from '../components/Modal';
 import CheckableFilterList, { type CheckableFilterListItem } from '../components/CheckableFilterList';
+import EmptyState from '../components/EmptyState';
+import { useToast } from '../components/ToastProvider';
 
 // --- Types file/image/csv (plan-mark3.md action 3) ---
 //
@@ -177,19 +179,22 @@ function getCachedFileBlob(objectId: number, attribute: string, version: number)
 // sécurité SVG : jamais d'<img> direct pour un SVG, cf. routes_files.py).
 function ImagePreview({ objectId, attribute, version }: { objectId: number; attribute: string; version: number }) {
   const [src, setSrc] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
   useEffect(() => {
     let revoked = false;
     let objectUrl: string | null = null;
+    setFailed(false);
     getCachedFileBlob(objectId, attribute, version).then(({ blob }) => {
       if (revoked) return;
       objectUrl = URL.createObjectURL(blob);
       setSrc(objectUrl);
-    }).catch(() => {});
+    }).catch(() => { if (!revoked) setFailed(true); });
     return () => {
       revoked = true;
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
   }, [objectId, attribute, version]);
+  if (failed) return <span style={{ color: 'var(--color-text-muted)', fontSize: 11 }}>aperçu indisponible</span>;
   if (!src) return <span style={{ color: 'var(--color-text-muted)', fontSize: 11 }}>chargement…</span>;
   return <img src={src} alt={attribute} style={{ maxWidth: 80, maxHeight: 80, borderRadius: 4, display: 'block' }} />;
 }
@@ -198,18 +203,21 @@ function ImagePreview({ objectId, attribute, version }: { objectId: number; attr
 // client avec le separator défini sur l'attribut (défaut ',' si absent).
 function CsvPreviewTable({ objectId, attribute, version, separator }: { objectId: number; attribute: string; version: number; separator: string }) {
   const [rows, setRows] = useState<string[][] | null>(null);
+  const [failed, setFailed] = useState(false);
   useEffect(() => {
     let cancelled = false;
+    setFailed(false);
     getCachedFileBlob(objectId, attribute, version).then(async ({ blob }) => {
       const text = await blob.text();
       if (cancelled) return;
       const parsed = text.split(/\r?\n/).filter((l) => l.length > 0).map((line) => line.split(separator));
       setRows(parsed);
-    }).catch(() => { if (!cancelled) setRows([]); });
+    }).catch(() => { if (!cancelled) { setRows([]); setFailed(true); } });
     return () => { cancelled = true; };
   }, [objectId, attribute, version, separator]);
 
   if (rows === null) return <span style={{ color: 'var(--color-text-muted)', fontSize: 11 }}>chargement…</span>;
+  if (failed) return <span style={{ color: 'var(--color-text-muted)', fontSize: 11 }}>aperçu indisponible — échec du chargement</span>;
   if (rows.length === 0) return <span style={{ color: 'var(--color-text-muted)' }}>—</span>;
   return (
     <table style={{ fontSize: 11, borderCollapse: 'collapse' }}>
@@ -298,6 +306,12 @@ function AutosuggestInput({ value, onChange, onCommit, onCancel, module, cls, at
     debounceRef.current = setTimeout(() => {
       apiSuggest(module, cls, attribute, value)
         .then((res) => setSuggestions(res.suggestions))
+        // Silencieux volontaire (plan-mark13.md action 10, lot 1) : liste
+        // d'autocomplétion non bloquante, déclenchée à chaque frappe - un
+        // toast ici serait plus bruyant que l'échec lui-même (répétition à
+        // chaque caractère tapé pendant une panne réseau). L'absence de
+        // suggestions reste silencieuse, l'utilisateur garde la main sur le
+        // champ texte libre.
         .catch(() => setSuggestions([]));
     }, 300);
     return () => { if (debounceRef.current) clearTimeout(debounceRef.current); };
@@ -718,19 +732,14 @@ export default function NavigationPage({ selectedModule, selectedClass, selected
   const [showCreate, setShowCreate] = useState(false);
   const [editingObjectId, setEditingObjectId] = useState<number | null>(null);
   const [classes, setClasses] = useState<ClassInfo[]>([]);
-  const [toasts, setToasts] = useState<{ id: number; type: 'success' | 'error'; text: string; fading: boolean }[]>([]);
-  const toastIdRef = useRef(0);
-
-  const addToast = useCallback((type: 'success' | 'error', text: string) => {
-    const id = ++toastIdRef.current;
-    setToasts((prev) => [...prev, { id, type, text, fading: false }]);
-    setTimeout(() => {
-      setToasts((prev) => prev.map((t) => t.id === id ? { ...t, fading: true } : t));
-      setTimeout(() => {
-        setToasts((prev) => prev.filter((t) => t.id !== id));
-      }, 400);
-    }, 5000);
-  }, []);
+  // Toast partagé (plan-mark13.md action 10, lot 1) : remplace l'ancien
+  // mécanisme local dupliqué (state toasts + addToast ici même) par le hook
+  // du socle commun - même signature d'appel (type, text), aucun appelant
+  // ci-dessous n'a dû changer.
+  const { addToast } = useToast();
+  // Distingue "liste vide" de "échec du chargement" (plan-mark13.md action
+  // 10, audit UX 3.8/9.1) pour le rendu de la grille d'objets ci-dessous.
+  const [objectsLoadFailed, setObjectsLoadFailed] = useState(false);
 
   // Form state (create + edit modal)
   const [newModule, setNewModule] = useState('');
@@ -802,21 +811,28 @@ export default function NavigationPage({ selectedModule, selectedClass, selected
   // page n'était pas démontée/remontée (changement de tenant de travail
   // depuis la Navbar sans navigation entre pages).
   const loadObjects = useCallback(() => {
-    apiReadObjects().then(setObjects).catch(() => {});
-  }, [workingTenant]);
+    apiReadObjects().then((res) => { setObjects(res); setObjectsLoadFailed(false); }).catch(() => {
+      setObjectsLoadFailed(true);
+      addToast('error', 'Échec du chargement des objets.');
+    });
+  }, [workingTenant, addToast]);
 
   useEffect(() => {
     loadObjects();
-    apiReadClasses().then(setClasses).catch(() => {});
-  }, [loadObjects]);
+    apiReadClasses().then(setClasses).catch(() => {
+      addToast('error', 'Échec du chargement des classes.');
+    });
+  }, [loadObjects, addToast]);
 
   // Registre des tenants connus (plan-mark5.md action 12) : gating strict
   // sur isGlobalAdmin, cohérent avec le registre strictement global-admin
   // côté backend (évite un appel voué à un 403 pour tout autre rôle).
   useEffect(() => {
     if (!authInfo.isGlobalAdmin) return;
-    apiGetKnownTenants().then((res) => setKnownTenants(res.value)).catch(() => {});
-  }, [authInfo.isGlobalAdmin]);
+    apiGetKnownTenants().then((res) => setKnownTenants(res.value)).catch(() => {
+      addToast('error', 'Échec du chargement des tenants.');
+    });
+  }, [authInfo.isGlobalAdmin, addToast]);
 
   // Quand la sélection sidebar change (dépend des vrais Set, pas seulement
   // du mono dérivé : un 1->2 classes doit redéclencher le reset de l'UI
@@ -1199,7 +1215,10 @@ export default function NavigationPage({ selectedModule, selectedClass, selected
     if (!showCreate) { setAvailableLogos([]); return; }
     const hasLogoAttr = selectedClassDef?.attributes.some((a) => a.name === 'logo' && a.type === 'image');
     if (!hasLogoAttr) { setAvailableLogos([]); return; }
-    apiListLogos().then(setAvailableLogos).catch(() => setAvailableLogos([]));
+    apiListLogos().then(setAvailableLogos).catch(() => {
+      setAvailableLogos([]);
+      addToast('error', 'Échec du chargement des logos disponibles.');
+    });
   }, [showCreate, selectedClassDef]);
 
   const loadCandidatesForDef = (def: ClassInfo) => {
@@ -1923,7 +1942,7 @@ export default function NavigationPage({ selectedModule, selectedClass, selected
           {cardObjects.length === 0 ? (
             classObjects.length === 0 ? (
               <div className="object-subcard">
-                <p style={{ textAlign: 'center', color: 'var(--color-text-muted)', margin: 0 }}>Aucun objet trouvé</p>
+                <EmptyState message={objectsLoadFailed ? 'Échec du chargement des objets.' : 'Aucun objet trouvé'} />
               </div>
             ) : (
               <div className="object-subcard">
@@ -3029,9 +3048,7 @@ export default function NavigationPage({ selectedModule, selectedClass, selected
       {viewMode === 'card' && Object.entries(grouped).map(([groupKey, group]) => renderCardGroup(groupKey, group))}
 
       {filtered.length === 0 && Object.keys(grouped).length === 0 && (
-        <div className="card">
-          <p style={{ textAlign: 'center', color: 'var(--color-text-muted)', margin: 0 }}>Aucun objet trouvé</p>
-        </div>
+        <EmptyState message={objectsLoadFailed ? 'Échec du chargement des objets.' : 'Aucun objet trouvé'} />
       )}
 
       {/* Modale de filtre de colonne (vue tableau, plan-mark13.md action 2) */}
@@ -3062,17 +3079,6 @@ export default function NavigationPage({ selectedModule, selectedClass, selected
             autoFocusSearch
           />
         </Modal>
-      )}
-
-      {/* Toast stack */}
-      {toasts.length > 0 && (
-        <div className="toast-container">
-          {toasts.map((t) => (
-            <div key={t.id} className={`toast toast-${t.type}${t.fading ? ' toast-exit' : ''}`}>
-              {t.text}
-            </div>
-          ))}
-        </div>
       )}
     </div>
   );

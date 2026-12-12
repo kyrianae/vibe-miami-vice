@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import * as echarts from 'echarts';
 import Tabs, { type TabDefinition } from '../components/Tabs';
+import { useToast } from '../components/ToastProvider';
 import {
   apiReadClasses,
   apiCountObjects,
@@ -365,6 +366,7 @@ function renderCountTable(title: string, map: Record<string, number>) {
 }
 
 function StatsObjetsTab({ authInfo, workingTenant }: { authInfo: AuthInfo; workingTenant: string | null }) {
+  const { addToast } = useToast();
   const [classes, setClasses] = useState<ClassInfo[]>([]);
   const [counts, setCounts] = useState<ObjectCountEntry[]>([]);
   const [dimension, setDimension] = useState<OverviewTrendDimension>('module');
@@ -378,9 +380,13 @@ function StatsObjetsTab({ authInfo, workingTenant }: { authInfo: AuthInfo; worki
   // périmètre tant que la page n'était pas démontée/remontée (même bug que
   // Sidebar.tsx/NavigationPage.tsx/DiagramPage.tsx/DashboardPage.tsx).
   useEffect(() => {
-    apiReadClasses().then(setClasses).catch(() => {});
-    apiCountObjects().then(setCounts).catch(() => {});
-  }, [workingTenant]);
+    apiReadClasses().then(setClasses).catch((e) => {
+      addToast('error', e instanceof Error ? e.message : 'Échec du chargement des classes');
+    });
+    apiCountObjects().then(setCounts).catch((e) => {
+      addToast('error', e instanceof Error ? e.message : 'Échec du chargement des comptages d\'objets');
+    });
+  }, [workingTenant, addToast]);
 
   // Tendance historique réservée global-admin (GET /api/overview/object_counts/trend
   // -> 403 sinon, routes_overview.py) : section masquée pour les autres

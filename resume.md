@@ -32,6 +32,10 @@
 |---|--------|--------|
 | 1 | Notion de classe dérivée (héritage) | 🔲 à faire — démarche interactive différée, explicitement pas maintenant |
 | 2 | Reconvertir Navbar en bandeau de recherche (zone de texte) | 🔲 à faire — reporté explicitement de Mark 13 action 11 (2026-12-10), une fois ses contrôles migrés vers la Sidebar |
+| 3 | Configuration des colonnes visibles par classe (vue tableau) | 🔲 à faire — démarche interactive à ouvrir (ajoutée 2026-12-12) |
+| 4 | Vision ergonomique IHM (passe de design globale) | 🔲 à faire — démarche interactive à ouvrir (ajoutée 2026-12-12) |
+| 5 | Thread de vérification de connexion (reco/déco auto) | 🔲 à faire — démarche interactive à ouvrir (ajoutée 2026-12-12) |
+| 6 | Remplacer Spec Kit par OpenSpec (convention projet) | 🔲 à faire — démarche interactive à ouvrir (ajoutée 2026-12-12) |
 
 ## Mark 13 — en cours (démarré 2026-12-09, par l'action 9 — décision explicite utilisateur)
 
@@ -46,5 +50,5 @@
 | 7 | État de la vue encodé dans l'URL (liens partageables) | ✅ fait — React Router + URLSearchParams pour tenant/tunnel/vue/tri-filtre, 4 itérations de correctifs (localStorage destructif, race condition colstate, garde premier montage) + itération 2 post-clôture (résolution par champ `hasUrlState`, booléens figés au montage via `useRef`) ; testeur-global vert |
 | 8 | Rendre l'état actif visible (barre de contexte partagée) | ✅ fait — ContextBar livrée (props depuis App.tsx, aucune nouvelle source d'état), ouverture tunnel/reset via `forwardRef`/`useImperativeHandle` sur Sidebar, puces masquées sur Dashboard/Overview, 2 itérations (1 correctif) ; testeur-global vert |
 | 9 | Socle de composants partagés (IHM) | ✅ fait — 3/3 groupes livrés, socle complet (voir plan-mark13.md) |
-| 10 | Contrat d'erreur unifié | 🔲 à faire — après l'action 9 (toast partagé) |
+| 10 | Contrat d'erreur unifié | ✅ fait — ToastProvider à la racine, toasts locaux remplacés par `useToast()`, ~23 `.catch(() => {})` corrigés (Sidebar/NavigationPage/DiagramPage/OverviewPage/ConfigurationPage), distinction vide/échec via EmptyState/LoadingState ; testeur-global vert |
 | 11 | Basculer la Navbar dans la Sidebar (rail d'icônes par page) | ✅ fait — rail Navigation/Dashboard/Diagramme/Overview + Configuration (gating admin) en bas, panneau Réglages (theme/tenant/RO-RW/vue/déconnexion), Navbar.tsx vidé mais conservé pour Mark 14 ; 4 itérations de correctifs ; testeur-global vert |

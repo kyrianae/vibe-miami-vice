@@ -687,8 +687,18 @@
   bénéficie d'être fait après l'action 9 (toast partagé disponible).
 - **Fichiers** : très large (tous les fichiers listés au point
   Problème ci-dessus).
-- **Statut** : 🔲 à faire — après clôture de Mark 12 ; idéalement après
-  l'action 9 (toast partagé).
+- **Statut** : ✅ fait (2026-12-12) — ToastProvider monté à la racine
+  (`main.tsx`), toasts locaux dupliqués de `NavigationPage.tsx` /
+  `ConfigurationPage.tsx` remplacés par le hook partagé `useToast()`,
+  les ~23 `.catch(() => {})` silencieux corrigés à travers
+  `Sidebar.tsx` / `NavigationPage.tsx` / `DiagramPage.tsx` /
+  `OverviewPage.tsx` / `ConfigurationPage.tsx` (`Navbar.tsx` n'en avait
+  aucun — vérifié, rien à faire sur ce fichier), distinction
+  vide/échec via `EmptyState`/`LoadingState` du socle là où pertinent.
+  2 corrections d'itération : `Sidebar.tsx` flags `classesError` /
+  `layersError` séparés, `DiagramPage.tsx` garde `cancelled` sur le
+  chargement principal. Testeur-global vert : tsc propre, 391/392
+  backend, build prod OK.
 
 ## 11. Basculer la Navbar dans la Sidebar (rail d'icônes par page)
 

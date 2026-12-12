@@ -7,6 +7,8 @@ import type { AuthInfo } from '../auth';
 import type { ClassInfo, ObjectCountEntry, ObjectSummary, Page, Theme, ViewMode, CardsPerRow, TunnelAxis } from '../types';
 import SegmentedControl from './SegmentedControl';
 import CheckableFilterList, { type CheckableFilterListItem } from './CheckableFilterList';
+import EmptyState from './EmptyState';
+import { useToast } from './ToastProvider';
 
 const THEME_LABELS: Record<Theme, string> = {
   dark: '🌑 Dark',
@@ -177,8 +179,13 @@ const Sidebar = forwardRef<SidebarHandle, SidebarProps>(function Sidebar({
   workingTenant,
   onWorkingTenantChange,
 }: SidebarProps, ref) {
+  const { addToast } = useToast();
   const [classes, setClasses] = useState<ClassInfo[]>([]);
+  const [classesError, setClassesError] = useState(false);
+  const [layersError, setLayersError] = useState(false);
   const [defaultLayers, setDefaultLayers] = useState<string[]>([]);
+  const [countsError, setCountsError] = useState(false);
+  const [objectsError, setObjectsError] = useState(false);
   // Registre des tenants connus (plan-mark5.md action 12, migré depuis
   // Navbar.tsx par plan-mark13.md action 11) : uniquement nécessaire pour
   // un global-admin.
@@ -189,8 +196,9 @@ const Sidebar = forwardRef<SidebarHandle, SidebarProps>(function Sidebar({
 
   useEffect(() => {
     if (!authInfo.isGlobalAdmin) return;
-    apiGetKnownTenants().then((res) => setKnownTenants(res.value)).catch(() => {});
-  }, [authInfo.isGlobalAdmin]);
+    apiGetKnownTenants().then((res) => setKnownTenants(res.value))
+      .catch(() => addToast('error', "Échec du chargement de la liste des tenants connus."));
+  }, [authInfo.isGlobalAdmin, addToast]);
 
   useEffect(() => {
     if (!settingsOpen) return;
@@ -249,16 +257,28 @@ const Sidebar = forwardRef<SidebarHandle, SidebarProps>(function Sidebar({
   const [level3Collapsed, setLevel3Collapsed] = useState(() => selectedClasses.size > 0 || hiddenObjectIds.size > 0);
 
   useEffect(() => {
-    apiReadClasses().then(setClasses).catch(() => {});
-  }, []);
+    apiReadClasses().then((r) => { setClasses(r); setClassesError(false); })
+      .catch(() => {
+        setClassesError(true);
+        addToast('error', "Échec du chargement de l'arbre des classes — le contenu affiché peut être incomplet ou vide à tort.");
+      });
+  }, [addToast]);
 
   useEffect(() => {
-    apiGetDefaultLayers().then((r) => setDefaultLayers(r.value)).catch(() => {});
-  }, []);
+    apiGetDefaultLayers().then((r) => { setDefaultLayers(r.value); setLayersError(false); })
+      .catch(() => {
+        setLayersError(true);
+        addToast('error', "Échec du chargement des layers par défaut — le filtre Layer peut afficher une liste incomplète ou vide à tort.");
+      });
+  }, [addToast]);
 
   useEffect(() => {
-    apiCountObjects().then(setCounts).catch(() => {});
-  }, [workingTenant]);
+    apiCountObjects().then((r) => { setCounts(r); setCountsError(false); })
+      .catch(() => {
+        setCountsError(true);
+        addToast('error', "Échec du chargement des compteurs d'objets — les chiffres affichés peuvent être inexacts (pas forcément 0 réel).");
+      });
+  }, [workingTenant, addToast]);
 
   // Lazy : fetch complet d'objets déclenché au premier accès au niveau 3 du
   // tunnel seulement (pas au montage - correctif post revue croisée
@@ -269,8 +289,13 @@ const Sidebar = forwardRef<SidebarHandle, SidebarProps>(function Sidebar({
     if (openLevel !== 3) return;
     if (fetchedObjectsForTenantRef.current === workingTenant) return;
     fetchedObjectsForTenantRef.current = workingTenant;
-    apiReadObjects().then(setObjects).catch(() => {});
-  }, [openLevel, workingTenant]);
+    apiReadObjects().then((r) => { setObjects(r); setObjectsError(false); })
+      .catch(() => {
+        setObjectsError(true);
+        fetchedObjectsForTenantRef.current = undefined;
+        addToast('error', "Échec du chargement de la liste des objets — la liste affichée peut être vide à tort.");
+      });
+  }, [openLevel, workingTenant, addToast]);
 
   const availableLayers = [...new Set([
     ...classes.flatMap((c) => (c.layers || []).map((l) => l.trim()).filter(Boolean)),
@@ -718,49 +743,87 @@ const Sidebar = forwardRef<SidebarHandle, SidebarProps>(function Sidebar({
 
         <div className="sidebar-panel-body">
           {openLevel === 1 && (
-            <CheckableFilterList
-              inline
-              items={level1Items}
-              selectedValues={level1Selected}
-              onChange={(vals) => (axis === 'layer' ? onSelectedLayersChange(new Set(vals)) : onSelectedModulesChange(new Set(vals)))}
-              placeholder="Rien sélectionné (= tous)"
-              searchPlaceholder={axis === 'layer' ? 'Rechercher un layer...' : 'Rechercher un module...'}
-              ariaLabel={axis === 'layer' ? 'Sélection des layers' : 'Sélection des modules'}
-              autoFocusSearch={keyboardReopenLevelRef.current === 1}
-            />
+            (classesError || layersError) && level1Items.length === 0 ? (
+              <EmptyState
+                icon="⚠️"
+                message={
+                  axis === 'layer'
+                    ? (layersError
+                      ? "Échec du chargement des layers par défaut — le filtre Layer peut afficher une liste incomplète ou vide à tort."
+                      : "Échec du chargement de l'arbre des classes — le contenu affiché peut être incomplet ou vide à tort.")
+                    : "Échec du chargement de l'arbre des classes — le contenu affiché peut être incomplet ou vide à tort."
+                }
+              />
+            ) : (
+              <>
+                {countsError && (
+                  <div className="sidebar-inline-warning">⚠️ Compteurs indisponibles — les chiffres entre parenthèses peuvent être inexacts.</div>
+                )}
+                <CheckableFilterList
+                  inline
+                  items={level1Items}
+                  selectedValues={level1Selected}
+                  onChange={(vals) => (axis === 'layer' ? onSelectedLayersChange(new Set(vals)) : onSelectedModulesChange(new Set(vals)))}
+                  placeholder="Rien sélectionné (= tous)"
+                  searchPlaceholder={axis === 'layer' ? 'Rechercher un layer...' : 'Rechercher un module...'}
+                  ariaLabel={axis === 'layer' ? 'Sélection des layers' : 'Sélection des modules'}
+                  autoFocusSearch={keyboardReopenLevelRef.current === 1}
+                />
+              </>
+            )
           )}
 
           {openLevel === 2 && level1Done && (
-            <CheckableFilterList
-              inline
-              items={level2Items}
-              selectedValues={[...selectedClasses]}
-              onChange={(vals) => onSelectedClassesChange(new Set(vals))}
-              placeholder="Rien sélectionné (= toutes)"
-              searchPlaceholder="Rechercher une classe..."
-              ariaLabel="Sélection des classes"
-              autoFocusSearch={keyboardReopenLevelRef.current === 2}
-            />
+            classesError && level2Items.length === 0 ? (
+              <EmptyState icon="⚠️" message="Échec du chargement des classes — pas forcément vide, réessayez plus tard." />
+            ) : (
+              <>
+                {countsError && (
+                  <div className="sidebar-inline-warning">⚠️ Compteurs indisponibles — les chiffres entre parenthèses peuvent être inexacts.</div>
+                )}
+                <CheckableFilterList
+                  inline
+                  items={level2Items}
+                  selectedValues={[...selectedClasses]}
+                  onChange={(vals) => onSelectedClassesChange(new Set(vals))}
+                  placeholder="Rien sélectionné (= toutes)"
+                  searchPlaceholder="Rechercher une classe..."
+                  ariaLabel="Sélection des classes"
+                  autoFocusSearch={keyboardReopenLevelRef.current === 2}
+                />
+              </>
+            )
           )}
 
           {openLevel === 3 && level2Done && !level3Collapsed && (
-            <CheckableFilterList
-              inline
-              items={level3Items}
-              selectedValues={visibleObjectIds.map(String)}
-              onChange={(vals) => {
-                const visibleSet = new Set(vals);
-                const next = new Set(hiddenObjectIds);
-                for (const o of scopedObjects) {
-                  if (visibleSet.has(String(o.id))) next.delete(o.id);
-                  else next.add(o.id);
+            (objectsError || classesError) && level3Items.length === 0 ? (
+              <EmptyState
+                icon="⚠️"
+                message={
+                  classesError
+                    ? "Impossible de filtrer : échec du chargement des classes — la liste d'objets peut être vide à tort."
+                    : "Échec du chargement des objets — pas forcément vide, réessayez plus tard."
                 }
-                onHiddenObjectIdsChange(next);
-              }}
-              placeholder="Aucun objet visible"
-              searchPlaceholder="Rechercher un objet..."
-              ariaLabel="Sélection des objets visibles"
-            />
+              />
+            ) : (
+              <CheckableFilterList
+                inline
+                items={level3Items}
+                selectedValues={visibleObjectIds.map(String)}
+                onChange={(vals) => {
+                  const visibleSet = new Set(vals);
+                  const next = new Set(hiddenObjectIds);
+                  for (const o of scopedObjects) {
+                    if (visibleSet.has(String(o.id))) next.delete(o.id);
+                    else next.add(o.id);
+                  }
+                  onHiddenObjectIdsChange(next);
+                }}
+                placeholder="Aucun objet visible"
+                searchPlaceholder="Rechercher un objet..."
+                ariaLabel="Sélection des objets visibles"
+              />
+            )
           )}
 
           {openLevel === 3 && level2Done && level3Collapsed && (
@@ -778,7 +841,10 @@ const Sidebar = forwardRef<SidebarHandle, SidebarProps>(function Sidebar({
                   </button>
                 </li>
               ))}
-              {scopedObjects.length === 0 && (
+              {scopedObjects.length === 0 && objectsError && (
+                <li className="sidebar-object-eye-list-empty sidebar-object-eye-list-error">⚠️ Échec du chargement des objets — pas forcément vide</li>
+              )}
+              {scopedObjects.length === 0 && !objectsError && (
                 <li className="sidebar-object-eye-list-empty">Aucun objet dans ce périmètre</li>
               )}
             </ul>

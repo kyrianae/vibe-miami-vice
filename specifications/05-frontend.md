@@ -474,15 +474,14 @@ dépliables par groupe.
 
 ## 6.3 Page Configuration (`pages/ConfigurationPage.tsx`)
 
-Navigation par onglets (ajout 2026-12-01, `plan-mark5.md` action 6) : la
-pile de toasts reste hors onglets ; le reste de la page est réparti en
-onglets via le composant générique `components/Tabs.tsx` (`{ tabs: { id,
-label, content }[] }`, state local `activeTab`, repli automatique sur le
-premier onglet si l'`id` actif disparaît de la liste). Le bloc header
-titre « Configuration des définitions » a été retiré (`plan-mark6.md`
-action 2, 2026-12-03) — redondant avec le bouton Navbar « Configuration »
-et les libellés d'onglet ; les onglets commencent directement en haut de
-la page :
+Navigation par onglets (ajout 2026-12-01, `plan-mark5.md` action 6) : le
+reste de la page est réparti en onglets via le composant générique
+`components/Tabs.tsx` (`{ tabs: { id, label, content }[] }`, state local
+`activeTab`, repli automatique sur le premier onglet si l'`id` actif
+disparaît de la liste). Le bloc header titre « Configuration des
+définitions » a été retiré (`plan-mark6.md` action 2, 2026-12-03) —
+redondant avec le bouton Navbar « Configuration » et les libellés
+d'onglet ; les onglets commencent directement en haut de la page :
 - **Général** (ajout `plan-mark5.md` action 11, 1er onglet) : regroupe les
   3 réglages globaux auparavant dispersés ailleurs dans la page — bloc
   « Période de grâce avant purge physique » et bloc « Layers par défaut »
@@ -2612,21 +2611,72 @@ ne les importe encore. Adoption prévue par les actions 1/2/6/10 de
   partagé. Types `'success'|'error'|'info'|'warning'` (2 derniers
   ajoutés par rapport à l'existant, classes CSS `.toast-info`/
   `.toast-warning` ajoutées dans `styles.css`). Provider par nature :
-  nécessite d'englober l'arbre consommant `useToast()` — non branché
-  dans `App.tsx` à ce stade (hors périmètre de cette action). Le
-  contexte lui-même (`ToastContext`) est exporté en plus du hook
-  `useToast()`, pour permettre aux consommateurs non critiques (ex.
-  `FileField.tsx`) de le lire via `useContext` sans dépendance dure au
-  provider (voir ci-dessous). **`<ToastProvider>` n'est monté nulle
-  part dans l'app à ce jour (ni `App.tsx` ni `main.tsx`) : c'est un
-  prérequis explicite avant toute adoption de `FileField`/`Toast` par
-  une page réelle (actions 1/2/6 de `plan-mark13.md`)** — tant que ce
-  montage n'existe pas, `useToast()` lèverait une exception si une page
-  l'appelait directement.
+  nécessite d'englober l'arbre consommant `useToast()`. Le contexte
+  lui-même (`ToastContext`) est exporté en plus du hook `useToast()`,
+  pour permettre aux consommateurs non critiques (ex. `FileField.tsx`)
+  de le lire via `useContext` sans dépendance dure au provider (voir
+  ci-dessous). **`<ToastProvider>` est monté dans `frontend/src/main.tsx`
+  (lot 0, prérequis de l'action 10 de `plan-mark13.md`), englobant tout
+  `<App />` (y compris l'écran de connexion, `authenticated !== true`) —
+  un seul point de montage, pas de montage additionnel dans `App.tsx`.**
+  `useToast()` est donc désormais appelable depuis n'importe quelle page
+  de l'app (adoption effective par les lots suivants de l'action 10).
 - **`EmptyState.tsx`** / **`LoadingState.tsx`** : états vide/chargement
   standardisés (point 9.9), classe `.card` existante + un spinner CSS
   neuf (`.loading-spinner`, `styles.css`), à la place des libellés texte
-  dupliqués (« Aucun objet trouvé », etc.).
+  dupliqués (« Aucun objet trouvé », etc.). **Adopté par `Sidebar.tsx`**
+  (action 10 de `plan-mark13.md`, lot 3) : `EmptyState` remplace la liste
+  vide (`CheckableFilterList`) des niveaux 1/2/3 du tunnel quand le
+  chargement sous-jacent a échoué ET qu'aucune donnée n'est disponible —
+  distinction vide-légitime (« Rien sélectionné » / « Aucun objet dans
+  ce périmètre ») vs échec (icône ⚠️ + message explicite, pas de
+  `LoadingState` dédié ici : les 5 requêtes ne bloquent pas le premier
+  rendu). **Correctif post revue croisée (pessimiste + candide,
+  2026-12-12)** : `apiReadClasses()` et `apiGetDefaultLayers()` portent
+  chacun leur propre flag d'échec (`classesError` / `layersError`), plus
+  de flag unique partagé entre les deux `useEffect` — l'ancienne version
+  faisait que le succès de l'un remettait à `false` l'échec réel de
+  l'autre (le flag unique se trouvait réinitialisé en croix), masquant
+  silencieusement un échec de `apiReadClasses()` dès que
+  `apiGetDefaultLayers()` répondait ensuite avec succès. Niveau 1 affiche
+  `EmptyState` si `classesError` **ou** `layersError` est vrai (message
+  selon l'axe actif et le flag en cause) ; niveau 2 ne dépend que de
+  `classesError`. Niveau 3 (`scopedObjects`) affiche aussi `EmptyState`
+  si `classesError` est vrai (même si `apiReadObjects()` a réussi) : sans
+  classes chargées, le filtrage par classe ne peut produire qu'une liste
+  vide par construction, ce qui serait sinon confondu avec un vide
+  légitime. Si l'échec porte uniquement sur `apiCountObjects()` (les
+  classes/layers/objets, eux, ont bien chargé), la liste reste affichée
+  normalement, mais une bannière compacte `.sidebar-inline-warning`
+  (rouge `#e74c3c`, même teinte que `.toast-error`, pas un `EmptyState`
+  complet — la Sidebar est un panneau étroit, `min(33vw, 480px)`) prévient
+  que les comptages entre parenthèses peuvent être inexacts. Les 5
+  échecs réseau déclenchent aussi systématiquement un
+  `addToast('error', ...)` (`useToast()`, action 10 lot 3) — plus aucun
+  `.catch(() => {})` silencieux dans `Sidebar.tsx`.
+- **Adopté par `ConfigurationPage.tsx`** (action 10 de `plan-mark13.md`,
+  lot 2, point 8.12 de l'audit) : le mécanisme de toast local
+  (`toasts`/`toastIdRef`/`addToast` dupliqué à l'identique de
+  `NavigationPage.tsx`) est retiré au profit de `useToast()` — signature
+  de `addToast('success'|'error', texte)` inchangée pour tous les appels
+  existants. Plus aucun `.catch(() => {})` silencieux dans ce fichier :
+  chaque chargement réseau (classes existantes, période de grâce de
+  purge, layers par défaut, règles de permission, tenants connus, tokens
+  de service, bindings d'ingestion, rechargement post-sauvegarde/
+  post-init du module) déclenche désormais `addToast('error', ...)` sur
+  échec. `EmptyState` remplace, pour les listes affichées à l'écran
+  (tokens de service, bindings d'ingestion, règles de permission, tenants
+  connus), le silence précédent par une distinction vide-légitime
+  (inchangée, ex. « Aucun binding d'ingestion configuré ») vs échec
+  (message « Échec du chargement de... », pas de `LoadingState` dédié —
+  même raisonnement que `Sidebar.tsx` ci-dessus, chargements non
+  bloquants pour le premier rendu). Hors scope de ce lot (laissé en
+  l'état, cf. points 8.1/8.4/8.8 de l'audit) : les confirmations
+  d'écrasement/suppression/rechargement, un échec de chargement du
+  module sélectionné (`apiReadModule`, §6.3 ci-dessus) continue de
+  réinitialiser silencieusement le formulaire sur un module vierge, un
+  `addToast('error', ...)` est seulement ajouté en plus de ce
+  comportement existant.
 - **`SegmentedControl.tsx`** (point 9.3) : sélecteur à N options
   mutuellement exclusives, contrôlé (`options`/`value`/`onChange`),
   destiné à remplacer les 5 implémentations ad-hoc relevées par l'audit
@@ -3344,3 +3394,104 @@ export `SidebarHandle`/`TunnelLevel`, `resetTunnelView`), `frontend/src/App.tsx`
 - Format des puces (seuil "≤ 3 valeurs nommées sinon un compte") choisi
   librement (spec laissait le format "à discrétion"), pas challengé plus
   avant.
+
+## 6.34 Contrat d'erreur unifié — lot 1 `pages/NavigationPage.tsx` (`plan-mark13.md` action 10, 2026-12-12)
+
+Premier lot d'adoption du socle §6.28 (prérequis lot 0 : `<ToastProvider>`
+monté dans `main.tsx`). Périmètre strict `NavigationPage.tsx` — les autres
+fichiers listés par l'audit (`Sidebar.tsx`, `DiagramPage.tsx`,
+`OverviewPage.tsx`, `ConfigurationPage.tsx`, `Navbar.tsx`) restent à traiter
+par des lots séparés.
+
+- **Toast** : l'ancien pattern local (state `toasts`, `toastIdRef`,
+  fonction `addToast`, rendu JSX `.toast-container` dupliqué, décrit en
+  §6.2) est supprimé. `const { addToast } = useToast();` consomme
+  désormais `ToastProvider` (§6.28). Même signature d'appel
+  `(type: 'success'|'error', text)` partout — aucun site d'appel existant
+  n'a dû changer.
+- **Distinction vide/échec** : un état `objectsLoadFailed` (nouveau) suit
+  l'échec du chargement principal (`apiReadObjects`, via `loadObjects`) —
+  les deux rendus "liste vide" (vue tableau et vue carte) utilisent
+  désormais `EmptyState` avec un message conditionnel (« Aucun objet
+  trouvé » si vide réel, « Échec du chargement des objets. » si
+  `objectsLoadFailed`), plus un toast d'erreur déclenché au même moment.
+  `apiReadClasses`/`apiGetKnownTenants` (chargements secondaires, pas de
+  liste dédiée affichée) et `apiListLogos` (liste de logos dans la modale
+  de création/édition) déclenchent un toast d'erreur seul, sans
+  `EmptyState` dédié (liste secondaire, risque de bruit jugé plus faible
+  que l'intérêt d'un état vide distinct).
+- **Cas jugés non pertinents pour un toast** (documentés plutôt que
+  silencieusement laissés tels quels) :
+  - `AutosuggestInput` (autocomplétion `apiSuggest`, débounce 300ms par
+    frappe) : reste silencieux côté erreur — un toast déclenché à chaque
+    frappe pendant une panne réseau serait plus bruyant que l'absence de
+    suggestions elle-même ; le champ texte libre reste pleinement
+    utilisable sans la liste de suggestions.
+  - Cache module-level de blob fichier (`fileBlobCache`/
+    `getCachedFileBlob`) : `.catch(() => fileBlobCache.delete(key))`
+    inchangé, purge interne de cache, pas un retour utilisateur direct.
+  - `ImagePreview`/`CsvPreviewTable` (aperçu inline d'un fichier/image
+    déjà attaché) : pas de toast (cellule isolée d'un tableau potentiellement
+    multi-lignes, un toast par cellule en échec serait disproportionné),
+    mais un état d'échec local désormais distinct du "chargement…" en
+    cours (« aperçu indisponible » / « aperçu indisponible — échec du
+    chargement » à la place d'un libellé de chargement qui restait figé
+    indéfiniment en cas d'échec).
+
+**Fichiers** : `frontend/src/pages/NavigationPage.tsx` uniquement.
+
+## 6.35 Contrat d'erreur unifié — lot 4 `pages/DiagramPage.tsx` / `pages/OverviewPage.tsx` (`plan-mark13.md` action 10, 2026-12-12)
+
+Troisième lot (numéroté 4 côté dispatch) d'adoption du socle §6.28. Périmètre
+strict `DiagramPage.tsx` + `OverviewPage.tsx` — `Sidebar.tsx`,
+`NavigationPage.tsx`, `ConfigurationPage.tsx`, `Navbar.tsx` traités par
+d'autres lots.
+
+- **`DiagramPage.tsx`** :
+  - Chargement principal (`Promise.all([apiReadObjects(), apiReadClasses()])`) :
+    nouvel état `loadError` + `addToast('error', ...)`. En cas d'échec, la
+    page rend désormais `EmptyState` (message « Échec du chargement des
+    objets/classes... ») au lieu d'un graphe vide indiscernable d'un
+    périmètre de sélection réellement vide (0 nœud/0 lien). Correctif
+    post-revue (lot 4, 2026-12-12) : garde `cancelled` (même pattern que
+    `NavigationPage.tsx`) autour de chaque `setState` du `.then`/`.catch`/
+    `.finally` — sans elle, un changement de `workingTenant` en cours de
+    requête pouvait faire écraser un graphe du tenant B déjà chargé avec
+    succès par l'erreur tardive d'une requête A périmée.
+  - Chargement des détails d'objet (`Promise.all` par item avec
+    `.catch(() => null)`, dégradation partielle intentionnelle conservée) :
+    toast agrégé `"N objet(s) n'ont pas pu être chargé(s)"` si au moins un
+    item échoue, plutôt qu'un toast par objet (bruit potentiel sur un
+    graphe multi-classes). Chaque objet en échec garde son repli existant
+    (label `<classe> #<id>`, pas de logo/icône résolue) — pas de nouvel
+    `EmptyState`, le graphe reste exploitable pour les objets chargés avec
+    succès.
+  - Résolution asynchrone des logos/icônes de classe de secours (deux
+    boucles `useEffect`, caches module-level `logoBlobCache`/
+    `classIconBlobCache`) : toast d'erreur par clé en échec
+    (`<objectId>:<pointeur>` / `<module>:<classe>`), mais un seul par clé
+    pour la durée du montage du composant (refs `warnedLogoFailuresRef`/
+    `warnedClassIconFailuresRef`, `useRef` locaux — pas des caches
+    module-level comme `logoBlobCache`/`classIconBlobCache` ci-dessus) :
+    `DiagramPage` étant démonté/remonté à chaque changement de page
+    (`App.tsx`), ce dédoublonnage n'est pas valable pour toute la session de
+    navigation — revenir sur la page Diagramme peut re-signaler un échec
+    déjà vu lors d'un montage précédent. Le repli couleur de palette (§6.4,
+    priorité de rendu) reste toujours disponible, pas de nouvel
+    `EmptyState` nécessaire ici (dégradation purement visuelle).
+  - Caches de blob eux-mêmes (`entry.catch(() => { ...Cache.delete(key); })`
+    dans `getCachedLogoBlob`/`getCachedClassIconBlob`) : inchangés, purge
+    interne, pas un retour utilisateur direct (même raisonnement que
+    `fileBlobCache` en §6.34).
+- **`OverviewPage.tsx`** : `StatsObjetsTab` — `apiReadClasses()`/
+  `apiCountObjects()` (`.catch(() => {})` silencieux auparavant) déclenchent
+  désormais `addToast('error', ...)` via `useToast()`. Le pattern d'erreur
+  inline existant ailleurs sur cette page (au moins 6 états de ce type :
+  `error`, `logsError`, `tracesError`, `spansError`, `latencyError`,
+  `trendError`, tous rendus en `<p>` rouge) n'est pas touché (hors périmètre
+  strict de ce lot, ces `.catch` n'étaient pas silencieux) — convertir ces
+  inline en toast pour une cohérence visuelle totale avec le reste de
+  l'app reste un point ouvert, non traité ici faute de mandat explicite.
+
+**Fichiers** : `frontend/src/pages/DiagramPage.tsx`,
+`frontend/src/pages/OverviewPage.tsx`.
