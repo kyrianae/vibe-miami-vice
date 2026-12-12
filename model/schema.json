@@ -53,7 +53,16 @@
                     },
                     "icon": {
                         "type": "string",
-                        "description": "Icône par défaut d'un objet de cette classe (plan-mark3.md action 4, point 1). Identifiant choisi dans le jeu fixe d'icônes embarquées côté frontend (frontend/src/classIcons.tsx) - PAS un upload libre, pas de validation de valeur côté backend (un identifiant inconnu du frontend est simplement ignoré, repli sur l'icône auto-générée puis la couleur de palette). Absent = pas d'icône manuelle choisie."
+                        "description": "Icône par défaut d'un objet de cette classe (plan-mark3.md action 4, point 1). Identifiant choisi dans le jeu fixe d'icônes embarquées côté frontend (frontend/src/classIcons.tsx) - PAS un upload libre, pas de validation de valeur côté backend (un identifiant inconnu du frontend est simplement ignoré). Ordre de repli si absent (plan-mark13.md action 5) : icône de secours auto-générée (voir 'auto_color_icon' ci-dessous) colorée via 'color_index', puis simple couleur de palette sur le nœud du diagramme."
+                    },
+                    "color_index": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "description": "Index dans la palette de couleur active (plan-mark13.md action 5, config globale GET/PUT /api/config/class_color_palette) utilisé pour l'icône de secours auto-générée et la couleur de la classe dans les diagrammes. Absent ou hors bornes = repli déterministe sur `class_db_id % longueur de la palette` (voir backend/files/color_palette.py, routes_read.py stable_ids)."
+                    },
+                    "auto_color_icon": {
+                        "type": "boolean",
+                        "description": "Génère à la volée un SVG de secours (rond + initiales, backend/files/class_icon.py) dans la couleur résolue de la classe (voir 'color_index') quand l'objet n'a ni logo actif ni icône manuelle ('icon' ci-dessus). Absent = true (comportement historique conservé). false désactive explicitement ce fallback pour la classe (GET /api/class_icon/<module>/<class> renvoie alors 404) : l'objet retombe sur la simple couleur de palette, sans icône. Rien n'est jamais persisté sur disque au-delà du cache transitoire déjà existant."
                     },
                     "card_visible_domains": {
                         "type": "array",

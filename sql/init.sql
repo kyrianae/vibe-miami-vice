@@ -117,6 +117,13 @@ INSERT INTO app_config (key, value) VALUES ('permission_rules', '[]');
 -- en lecture, même traitement que permission_rules ci-dessus.
 INSERT INTO app_config (key, value) VALUES ('known_tenants', '[]');
 
+-- Palette de couleur active pour les classes (plan-mark13.md action 5),
+-- identifiant JSON string parmi STANDARD_PALETTES (backend/files/
+-- color_palette.py) ; configurable à chaud via GET/PUT
+-- /api/config/class_color_palette, lecture ouverte (même esprit que
+-- default_layers ci-dessus, pure métadonnée d'affichage).
+INSERT INTO app_config (key, value) VALUES ('class_color_palette', '"defaut"');
+
 -- Outil d'ingestion avec binding (plan-mark4.md action 7) : stockage DÉDIÉ,
 -- hors du modèle dynamique (object/attribute/attribute_value/module) -
 -- un binding n'est pas un objet métier et n'apparaît jamais dans Navigation.

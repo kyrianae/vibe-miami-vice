@@ -390,26 +390,49 @@ réutilisation d'un logo existant (`NavigationPage.tsx`).
 
 **`GET /api/class_icon/<string:module>/<string:cls>`** (Blueprint
 `routes/routes_read.py`, génération dans `backend/files/class_icon.py`) — sert le SVG de
-secours généré localement (rond coloré + initiales, hash déterministe du
-nom de classe, mis en cache disque sous
-`<FILE_STORAGE_ROOT>/_class_icon_cache/`) pour une classe sans logo ni
+secours généré localement (rond coloré + initiales, mis en cache disque
+sous `<FILE_STORAGE_ROOT>/_class_icon_cache/`) pour une classe sans logo ni
 icône choisie manuellement (jeu fixe `frontend/src/classIcons.tsx`, voir
 §6.8 de [05-frontend.md](05-frontend.md)). `404` si la classe n'existe pas
-dans le modèle. **Volontairement non filtrée tenant** — à la différence des
-routes de lecture d'objet — car le SVG généré ne dépend que du **nom** de
-la classe, jamais d'une donnée d'objet : aucune fuite possible, cohérent
-avec les autres routes de lecture de schéma déjà non filtrées tenant
-(`GET /api/read/class`, `GET /api/read/class/<id>`,
-`GET /api/read/<module>`). Protégée comme toute route `/api/*` depuis
-plan-mark8.md action 1 (`401` sans Bearer token valide) — régression
-fonctionnelle initialement signalée (une URL brute `image://...` d'ECharts
-ne porte jamais l'en-tête `Authorization`), **résolue côté frontend** (pas
-de nouvelle exemption backend, modèle liste noire gardé à une seule
-exception `/api/telemetry/v1/*`) : `apiReadClassIconBlob`
-(`frontend/src/api.ts`) récupère le SVG en `fetch` authentifié, transformé
-en Blob/object URL mis en cache par classe (`classIconBlobCache`,
-`DiagramPage.tsx`), identique au mécanisme déjà en place pour les logos
-d'objet.
+dans le modèle, ou si son champ `auto_color_icon` vaut explicitement
+`false` (plan-mark13.md action 5 — le frontend ne doit de toute façon pas
+appeler cette route dans ce cas, ce `404` est une défense en profondeur).
+**Couleur résolue (plan-mark13.md action 5, remplace l'ancien hash
+SHA-256 déterministe du nom de classe)** : `resolve_class_color`
+(`backend/files/color_palette.py`) — `color_index` du schéma de la classe
+si présent et dans les bornes de la palette active
+(`app_config.class_color_palette`), sinon repli déterministe
+`class_db_id % longueur palette` (id stable table `class`, plan-mark11.md
+action 8) ; clé de cache mémoire/disque désormais composite (palette +
+color_index + nom de classe), pas seulement le nom, pour qu'un changement
+de palette/`color_index` produise bien un SVG différent. `404` si la
+classe n'existe pas dans le modèle. **Volontairement non filtrée tenant** —
+à la différence des routes de lecture d'objet — car le SVG généré ne
+dépend que du **nom/couleur résolue** de la classe, jamais d'une donnée
+d'objet : aucune fuite possible, cohérent avec les autres routes de
+lecture de schéma déjà non filtrées tenant (`GET /api/read/class`,
+`GET /api/read/class/<id>`, `GET /api/read/<module>`). Protégée comme
+toute route `/api/*` depuis plan-mark8.md action 1 (`401` sans Bearer token
+valide) — régression fonctionnelle initialement signalée (une URL brute
+`image://...` d'ECharts ne porte jamais l'en-tête `Authorization`),
+**résolue côté frontend** (pas de nouvelle exemption backend, modèle liste
+noire gardé à une seule exception `/api/telemetry/v1/*`) :
+`apiReadClassIconBlob` (`frontend/src/api.ts`) récupère le SVG en `fetch`
+authentifié, transformé en Blob/object URL mis en cache par classe
+(`classIconBlobCache`, `DiagramPage.tsx`), identique au mécanisme déjà en
+place pour les logos d'objet.
+
+**`GET`/`PUT /api/config/class_color_palette`** (`backend/routes/
+routes_admin.py`, plan-mark13.md action 5) — palette de couleur active
+pour les classes, même pattern RBAC que `default_layers` ci-dessous :
+`GET` ouvert (pure métadonnée d'affichage, consommée par le backend
+lui-même pour l'icône de secours), `PUT` réservé `global-admin`. `GET`
+renvoie `{"value": "<id de palette>", "palettes": [{"id", "label",
+"colors": [...]}]}` — la liste des palettes standards
+(`STANDARD_PALETTES`, `backend/files/color_palette.py` : `defaut`
+historique, `material`, `daltonisme` Okabe-Ito) est l'unique source de
+vérité des valeurs hex, jamais dupliquée côté frontend. `PUT` body
+`{"value": "<id>"}`, `400` si l'id n'est pas une palette standard connue.
 
 **`POST /api/admin/sweep_orphan_files`** (`backend/routes/routes_admin.py`) —
 purge les fichiers présents sur `FileStorage` mais jamais indexés par une

@@ -176,6 +176,25 @@ class FileFakeCursor(FakeCursor):
             self._results = rows
             return
 
+        # get_class_fallback_icon (routes_read.py, plan-mark13.md action 5) :
+        # id stable de la classe en base (table `class`, non modélisée par ce
+        # FakeDB - cf. test_class_table_action_8.py pour sa couverture dédiée)
+        # et palette active (app_config, non modélisée non plus) - None dans
+        # les deux cas, la route retombe alors sur DEFAULT_PALETTE_ID et le
+        # repli "première couleur de la palette" (resolve_class_color),
+        # suffisant pour ces tests qui ne vérifient que la forme du SVG.
+        if sql_norm.startswith("SELECT id FROM class WHERE module_id = %s AND name = %s"):
+            self._result = None
+            self._results = None
+            self.rowcount = 0
+            return
+
+        if sql_norm.startswith("SELECT value FROM app_config WHERE key = 'class_color_palette'"):
+            self._result = None
+            self._results = None
+            self.rowcount = 0
+            return
+
         super().execute(sql, params)
 
 

@@ -600,8 +600,29 @@ Graphe interactif (bibliothèque **ECharts**, composant `series: graph` ou
   gravité), **Circulaire**, **Organigramme** (reconstruction d'un arbre à
   partir des nœuds sans arête entrante comme racines ; les nœuds orphelins
   non atteints sont ajoutés séparément).
-- Chaque classe a une couleur assignée depuis une palette fixe de 10
-  couleurs (cyclique si plus de 10 classes).
+- **Couleur par classe (`plan-mark13.md` action 5)** : résolue via
+  `resolveClassColor` (`frontend/src/classColor.ts`, partagé avec
+  `ConfigurationPage.tsx`) — `color_index` du schéma de la classe si
+  présent et dans les bornes de la palette active, sinon repli
+  déterministe `class_db_id % longueur palette`. Palette active chargée
+  **une seule fois** au montage via `GET /api/config/class_color_palette`
+  (`apiGetClassColorPalette`) : aucune valeur hex n'est plus dupliquée en
+  dur côté frontend (avant cette action, `CLASS_COLORS` local dupliquait
+  les mêmes 10 hex que `backend/files/class_icon.py` et assignait par
+  INDEX D'APPARITION parmi les objets chargés en session — non
+  déterministe, dépendait de l'ordre de chargement ; corrigé). Même règle
+  de résolution strictement côté backend pour l'icône de secours
+  (`backend/files/color_palette.py`, `resolve_class_color`), garantissant
+  une couleur identique entre l'icône de secours et le nœud du diagramme.
+  Trois palettes standards disponibles (`defaut`/`material`/`daltonisme`,
+  Okabe-Ito), sélection de la palette active dans l'onglet « Général » de
+  `ConfigurationPage.tsx` (réservé global-admin en écriture).
+  **Correctif annexe** : les couleurs/labels passés aux options ECharts
+  qui référençaient une variable CSS brute (`var(--color-text, ...)`,
+  `var(--color-text-muted, ...)`) sont désormais résolues en valeur
+  concrète via `getComputedStyle` (`resolveCssVar`) avant d'être transmises
+  à ECharts — un `<canvas>` ne résout jamais `var(--...)`, ce qui rendait
+  ce texte illisible en thème clair.
 - Filtres : **`Sidebar.tsx` est la seule source de filtrage/comptage sur
   cette page depuis l'action 9 de `plan-mark5.md`** — l'ancienne barre de
   filtre propre à `DiagramPage.tsx` (chips par classe avec compteur calculé
@@ -814,6 +835,18 @@ direct comme symbole ECharts ou `<img src=...>` sans requête réseau.
 Sélecteur en grille dans `pages/ConfigurationPage.tsx` (une classe choisit
 au plus une icône via le champ `icon`, bouton « aucune icône » pour
 revenir au fallback).
+
+**Couleur de classe et icône de secours colorée (`plan-mark13.md` action
+5)** — juste en dessous du sélecteur d'icône dans `ConfigurationPage.tsx` :
+sélecteur de couleur en grille de ronds (palette active, `color_index` du
+schéma, bouton « ✕ automatique » pour revenir au repli `class_db_id`) et
+case à cocher « Icône de secours générée automatiquement » (`auto_color_icon`,
+absent/coché = comportement historique conservé, décoché = `auto_color_icon:
+false` persisté, la classe n'a alors plus d'icône de secours — simple
+couleur de palette sur le nœud du diagramme). Palette active sélectionnée
+dans l'onglet « Général » (`SegmentedControl`, 3 palettes standards) — voir
+§6.4 pour la règle de résolution complète (`resolveClassColor`,
+`frontend/src/classColor.ts`).
 
 **Rendu logo/icône dans `pages/DiagramPage.tsx`** — ordre de priorité
 explicite pour le `symbol` d'un nœud :

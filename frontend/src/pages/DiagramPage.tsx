@@ -1,7 +1,9 @@
 import { useEffect, useState, useCallback, useRef, useMemo } from 'react';
 import * as echarts from 'echarts';
-import { apiReadObjects, apiReadObject, apiReadClasses, apiReadObjectFileBlob, apiReadClassIconBlob } from '../api';
+import { apiReadObjects, apiReadObject, apiReadClasses, apiReadObjectFileBlob, apiReadClassIconBlob, apiGetClassColorPalette } from '../api';
+import type { StandardPalette } from '../api';
 import { findClassIcon, classIconDataUri } from '../classIcons';
+import { resolveClassColor } from '../classColor';
 import ObjectGraphExplorer from '../components/ObjectGraphExplorer';
 import EmptyState from '../components/EmptyState';
 import { useToast } from '../components/ToastProvider';
@@ -91,11 +93,18 @@ const LAYOUT_LABELS: Record<LayoutType, string> = {
   tree: '🌳 Organigramme',
 };
 
-// Couleurs par classe (palette harmonisée)
-const CLASS_COLORS = [
-  '#e06c75', '#61afef', '#98c379', '#c678dd', '#e5c07b',
-  '#56b6c2', '#d19a66', '#be5046', '#7ec8e3', '#f0a0c0',
-];
+// Résout une variable CSS en valeur hex/couleur concrète (plan-mark13.md
+// action 5, correctif) : les options ECharts sont rendues sur un <canvas>,
+// qui ne comprend jamais une chaîne `var(--...)` brute (contrairement au DOM
+// CSS) - un thème clair rendait ainsi ce texte illisible (couleur de thème
+// sombre figée dans le fallback littéral). `fallback` est renvoyé tel quel
+// si la variable est absente/vide (ex. rendu hors navigateur, SSR inexistant
+// ici mais défense en profondeur).
+function resolveCssVar(varName: string, fallback: string): string {
+  if (typeof document === 'undefined') return fallback;
+  const value = getComputedStyle(document.documentElement).getPropertyValue(varName).trim();
+  return value || fallback;
+}
 
 // Nœuds masqués consécutifs max traversés pour reconstituer un lien transitif
 // (A -[membres]-> B -[employeur]-> C avec B masqué = 1 nœud masqué ; avec un
@@ -215,6 +224,10 @@ export default function DiagramPage({ selectedModules, selectedClasses, readOnly
   const [objects, setObjects] = useState<ObjectSummary[]>([]);
   const [details, setDetails] = useState<Record<number, ObjectDetail>>({});
   const [classes, setClasses] = useState<ClassInfo[]>([]);
+  // Palette de couleur active (plan-mark13.md action 5) : chargée une fois
+  // au montage, jamais de hex dupliqué en dur ici (contrairement à l'ancien
+  // CLASS_COLORS local) - source unique GET /api/config/class_color_palette.
+  const [activePalette, setActivePalette] = useState<StandardPalette | undefined>(undefined);
   const [layout, setLayout] = useState<LayoutType>('force');
   // Vue d'ensemble (existante, inchangée) vs vue incrémentale (action 4,
   // ObjectGraphExplorer.tsx) : deux mécanismes de graphe entièrement
@@ -282,6 +295,23 @@ export default function DiagramPage({ selectedModules, selectedClasses, readOnly
     return () => { cancelled = true; };
   }, [workingTenant, addToast]);
 
+  // Charge la palette de couleur active (plan-mark13.md action 5) - une
+  // seule fois, pas de dépendance workingTenant (métadonnée d'affichage
+  // globale, pas tenant-scopée).
+  useEffect(() => {
+    let cancelled = false;
+    apiGetClassColorPalette()
+      .then((res) => {
+        if (cancelled) return;
+        const palette = res.palettes.find((p) => p.id === res.value);
+        setActivePalette(palette || res.palettes[0]);
+      })
+      .catch(() => {
+        if (!cancelled) addToast('error', 'Échec du chargement de la palette de couleur active');
+      });
+    return () => { cancelled = true; };
+  }, [addToast]);
+
   // Load all object details
   useEffect(() => {
     if (objects.length === 0) return;
@@ -329,15 +359,27 @@ export default function DiagramPage({ selectedModules, selectedClasses, readOnly
     [classes]
   );
 
-  // Color map per class
+  // Color map per class (plan-mark13.md action 5) : résolution par
+  // class_db_id/color_index (resolveClassColor, même règle que le backend
+  // files/color_palette.py), PLUS DU TOUT un index d'apparition parmi les
+  // objets chargés en session (non déterministe, dépendait de l'ordre de
+  // chargement - cause du bug de couleur instable). Clé "<module>::<class>"
+  // (pas juste le nom de classe) : deux modules peuvent avoir une classe
+  // homonyme avec un class_db_id distinct, même esprit que Sidebar.tsx
+  // classKey.
   const classColorMap = useMemo(() => {
-    const uniqueClasses = [...new Set(objects.map((o) => o.class))];
     const map: Record<string, string> = {};
-    uniqueClasses.forEach((c, i) => {
-      map[c] = CLASS_COLORS[i % CLASS_COLORS.length];
-    });
+    for (const classDef of classes) {
+      const key = `${classDef.module}::${classDef.class}`;
+      map[key] = resolveClassColor(activePalette, classDef.class_db_id, classDef.color_index);
+    }
     return map;
-  }, [objects]);
+  }, [classes, activePalette]);
+
+  const colorForObject = useCallback(
+    (obj: { module: string; class: string }) => classColorMap[`${obj.module}::${obj.class}`] || '#888',
+    [classColorMap]
+  );
 
   // Filter objects based on selection (Sidebar.tsx est la seule source de
   // filtrage sur cette page - tunnel 3 niveaux, plan-mark13.md action 1 ;
@@ -454,7 +496,7 @@ export default function DiagramPage({ selectedModules, selectedClasses, readOnly
     const keys = new Set<string>();
     for (const obj of filteredObjects) {
       const classDef = classes.find((c) => c.module === obj.module && c.class === obj.class);
-      if (!classDef || findClassIcon(classDef.icon)) continue;
+      if (!classDef || findClassIcon(classDef.icon) || classDef.auto_color_icon === false) continue;
       keys.add(classIconKey(classDef.module, classDef.class));
     }
     return keys;
@@ -567,7 +609,8 @@ export default function DiagramPage({ selectedModules, selectedClasses, readOnly
     const usedClasses = [...new Set(filteredObjects.map((o) => o.class))];
     usedClasses.forEach((cls, i) => {
       catIndex[cls] = i;
-      categories.push({ name: cls, itemStyle: { color: classColorMap[cls] || '#888' } });
+      const sampleObj = filteredObjects.find((o) => o.class === cls);
+      categories.push({ name: cls, itemStyle: { color: sampleObj ? colorForObject(sampleObj) : '#888' } });
     });
 
     const reconstructedEdgeCountByEntryNode = new Map<number, number>();
@@ -627,7 +670,7 @@ export default function DiagramPage({ selectedModules, selectedClasses, readOnly
         category: catIndex[obj.class] ?? 0,
         symbolSize: 40,
         ...(symbol ? { symbol } : {}),
-        itemStyle: { color: classColorMap[obj.class] || '#888' },
+        itemStyle: { color: colorForObject(obj) },
         label: { show: true, color: '#fff', fontSize: 11 },
       });
 
@@ -638,7 +681,7 @@ export default function DiagramPage({ selectedModules, selectedClasses, readOnly
           links.push({
             source: String(obj.id),
             target: String(edge.targetId),
-            label: { show: true, formatter: edge.attrName, fontSize: 9, color: 'var(--color-text-muted, #999)' },
+            label: { show: true, formatter: edge.attrName, fontSize: 9, color: resolveCssVar('--color-text-muted', '#999') },
             lineStyle: { type: 'solid' },
           });
           continue;
@@ -764,7 +807,7 @@ export default function DiagramPage({ selectedModules, selectedClasses, readOnly
     }
 
     return { nodes: aggregatedNodes, links: aggregatedLinks, categories, tooMany: false as const, nodeCount: aggregatedNodes.length };
-  }, [filteredObjects, objects, details, resolveDisplayName, classColorMap, classes, activeLogoPointers, resolvedLogos, resolvedClassIcons, expandedAggregateParents]);
+  }, [filteredObjects, objects, details, resolveDisplayName, colorForObject, classes, activeLogoPointers, resolvedLogos, resolvedClassIcons, expandedAggregateParents]);
 
   // Initialize and update chart
   useEffect(() => {
@@ -819,7 +862,7 @@ export default function DiagramPage({ selectedModules, selectedClasses, readOnly
           orient: 'vertical',
           right: 10,
           top: 10,
-          textStyle: { color: 'var(--color-text, #ccc)' },
+          textStyle: { color: resolveCssVar('--color-text', '#ccc') },
           inactiveColor: '#555',
         },
         animationDuration: 800,
@@ -947,7 +990,7 @@ export default function DiagramPage({ selectedModules, selectedClasses, readOnly
               position: 'bottom',
               verticalAlign: 'middle',
               fontSize: 11,
-              color: 'var(--color-text, #ccc)',
+              color: resolveCssVar('--color-text', '#ccc'),
             },
             lineStyle: { color: '#666', width: 1.5 },
             emphasis: { focus: 'descendant' },

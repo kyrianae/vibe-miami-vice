@@ -9,6 +9,7 @@ from werkzeug.exceptions import HTTPException
 
 import app
 from files.file_storage import LocalFileStorage
+from files.color_palette import is_valid_palette_id, list_palettes_for_api
 from auth.rbac import _check_existing_class_tenant_scope, is_valid_tenant_name
 from auth.permissions import _PERMISSION_ACTIONS, _PERMISSION_FIELDS, _PERMISSION_OPS
 from routes.routes_write import create_or_update_object
@@ -140,6 +141,56 @@ def set_default_layers():
             )
         conn.commit()
         return jsonify({"status": "ok", "value": cleaned})
+    except Exception as e:
+        conn.rollback()
+        raise e
+
+
+@admin_bp.route("/api/config/class_color_palette", methods=["GET"])
+def get_class_color_palette():
+    """Lit la palette de couleur active pour les classes (plan-mark13.md
+    action 5), même pattern RBAC que `default_layers` ci-dessus : lecture
+    ouverte, AUCUN check d'auth/admin - pure métadonnée d'affichage UI (le
+    backend s'en sert lui-même pour générer l'icône de secours colorée, cf.
+    GET /api/class_icon/<module>/<class>, routes_read.py). Expose aussi la
+    liste des palettes standards disponibles (nom + hex) pour que le
+    frontend peuple son sélecteur sans dupliquer les valeurs hex (cause du
+    bug de couleurs incohérentes avant cette action)."""
+    with app.get_db().cursor() as cur:
+        cur.execute("SELECT value FROM app_config WHERE key = 'class_color_palette'")
+        row = cur.fetchone()
+    if row is None:
+        abort(500, description="Paramètre 'class_color_palette' absent de app_config")
+    return jsonify({"value": json.loads(row[0]), "palettes": list_palettes_for_api()})
+
+
+@admin_bp.route("/api/config/class_color_palette", methods=["PUT"])
+def set_class_color_palette():
+    """Modifie la palette de couleur active. Réservé à global-admin (seule
+    l'écriture, pas la lecture - cf. get_class_color_palette ci-dessus).
+    Body {"value": "<id de palette>"}, doit être l'un des identifiants de
+    `STANDARD_PALETTES` (files/color_palette.py) - 400 sinon."""
+    ctx = app.get_auth_context()
+    if not ctx.is_global_admin:
+        abort(403, description="Réservé à global-admin")
+
+    body = request.get_json()
+    if not body or "value" not in body:
+        abort(400, description="Champ 'value' requis")
+
+    raw_value = body["value"]
+    if not isinstance(raw_value, str) or not is_valid_palette_id(raw_value):
+        abort(400, description=f"'value' doit être un identifiant de palette standard valide : {raw_value!r}")
+
+    conn = app.get_db()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                "UPDATE app_config SET value = %s WHERE key = 'class_color_palette'",
+                (json.dumps(raw_value),)
+            )
+        conn.commit()
+        return jsonify({"status": "ok", "value": raw_value})
     except Exception as e:
         conn.rollback()
         raise e

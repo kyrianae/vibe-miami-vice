@@ -1,9 +1,12 @@
+import json
+
 import psycopg2.extras
 from flask import Blueprint, Response, jsonify, abort, request, g
 from rapidfuzz import process, fuzz
 
 import app
 from files.class_icon import generate_class_fallback_icon
+from files.color_palette import DEFAULT_PALETTE_ID
 from auth.rbac import _tenant_read_filter, tenant_read_filter_narrowed, _tenants_db_to_list
 from auth.permissions import has_permission, ACTION_SECRET_REVEAL
 from secret_crypto import SecretEncryptionKeyError, decrypt_secret
@@ -91,6 +94,12 @@ def list_classes():
                     # malgré sa présence en base.
                     "layers": cls.get("layers"),
                     "icon": cls.get("icon"),
+                    # Palette de couleur par classe (plan-mark13.md action 5) :
+                    # même passthrough que "layers"/"icon" ci-dessus. Absent =
+                    # repli déterministe sur class_db_id côté résolution
+                    # (voir files/color_palette.py).
+                    "color_index": cls.get("color_index"),
+                    "auto_color_icon": cls.get("auto_color_icon"),
                     # Domaines visibles en carte (plan-mark5.md action 2) :
                     # même passthrough que "layers"/"icon" ci-dessus.
                     "card_visible_domains": cls.get("card_visible_domains"),
@@ -132,6 +141,9 @@ def get_class_by_id(class_id):
                         # commentaire de list_classes ci-dessus.
                         "layers": cls.get("layers"),
                         "icon": cls.get("icon"),
+                        # Palette de couleur par classe (plan-mark13.md action 5).
+                        "color_index": cls.get("color_index"),
+                        "auto_color_icon": cls.get("auto_color_icon"),
                         # Domaines visibles en carte (plan-mark5.md action 2),
                         # cf. commentaire de list_classes ci-dessus.
                         "card_visible_domains": cls.get("card_visible_domains"),
@@ -173,6 +185,9 @@ def get_classes_by_module(module):
                 # de la page malgré leur présence en base.
                 "layers": cls.get("layers"),
                 "icon": cls.get("icon"),
+                # Palette de couleur par classe (plan-mark13.md action 5).
+                "color_index": cls.get("color_index"),
+                "auto_color_icon": cls.get("auto_color_icon"),
                 # Domaines visibles en carte (plan-mark5.md action 2),
                 # cf. commentaire de list_classes ci-dessus.
                 "card_visible_domains": cls.get("card_visible_domains"),
@@ -901,19 +916,45 @@ def get_class_fallback_icon(module, cls):
     d'objet) : cohérent avec les autres routes de lecture de schéma déjà
     non filtrées par tenant (list_classes, get_class_by_id,
     get_classes_by_module ci-dessus) - le SVG généré ne dépend que du
-    NOM de la classe, jamais d'une donnée d'objet, donc aucune fuite
-    possible. 404 si la classe n'existe pas dans le modèle, pour éviter de
-    générer/cacher un SVG pour un nom de classe arbitraire non défini."""
-    with app.get_db().cursor() as cur:
-        cur.execute("SELECT data FROM module WHERE name = %s", (module,))
+    NOM/couleur résolue de la classe, jamais d'une donnée d'objet, donc
+    aucune fuite possible. 404 si la classe n'existe pas dans le modèle,
+    pour éviter de générer/cacher un SVG pour un nom de classe arbitraire
+    non défini.
+
+    `auto_color_icon` (plan-mark13.md action 5, champ optionnel de schéma,
+    absent/True = comportement historique conservé) : si explicitement
+    False sur la classe, 404 - le frontend ne doit de toute façon pas
+    appeler cette route dans ce cas (cf. DiagramPage.tsx,
+    fallbackIconClassKeys), ce 404 est une défense en profondeur, pas le
+    chemin nominal."""
+    with app.get_db().cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+        cur.execute("SELECT id, data FROM module WHERE name = %s", (module,))
         row = cur.fetchone()
     if not row:
         abort(404, description=f"Module '{module}' non trouvé")
-    class_def = next((c for c in row[0].get("classes", []) if c["class"] == cls), None)
+    module_id = row["id"]
+    data = row["data"]
+    class_def = next((c for c in data.get("classes", []) if c["class"] == cls), None)
     if class_def is None:
         abort(404, description=f"Classe '{cls}' non trouvée dans le module '{module}'")
+    if class_def.get("auto_color_icon") is False:
+        abort(404, description=f"Icône de secours désactivée pour la classe '{cls}'")
 
-    svg = generate_class_fallback_icon(cls)
+    with app.get_db().cursor() as cur:
+        cur.execute("SELECT id FROM class WHERE module_id = %s AND name = %s", (module_id, cls))
+        class_row = cur.fetchone()
+        class_db_id = class_row[0] if class_row else None
+
+        cur.execute("SELECT value FROM app_config WHERE key = 'class_color_palette'")
+        palette_row = cur.fetchone()
+    palette_id = json.loads(palette_row[0]) if palette_row else DEFAULT_PALETTE_ID
+
+    svg = generate_class_fallback_icon(
+        cls,
+        class_db_id=class_db_id,
+        color_index=class_def.get("color_index"),
+        palette_id=palette_id,
+    )
     response = Response(svg, content_type="image/svg+xml")
     response.headers["Cache-Control"] = "public, max-age=86400"
     return response

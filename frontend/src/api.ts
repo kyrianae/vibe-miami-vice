@@ -463,6 +463,31 @@ export const apiSetDefaultLayers = (layers: string[]) =>
     }
   );
 
+// Config - palette de couleur active pour les classes (plan-mark13.md
+// action 5). GET ouvert (même esprit que apiGetDefaultLayers ci-dessus) -
+// expose aussi la liste des palettes standards disponibles (nom + hex) pour
+// que le frontend n'ait JAMAIS à dupliquer de valeurs hex en dur (cause du
+// bug de couleurs incohérentes entre icône de secours backend et diagramme
+// avant cette action). PUT réservé global-admin côté backend.
+export interface StandardPalette {
+  id: string;
+  label: string;
+  colors: string[];
+}
+
+export const apiGetClassColorPalette = () =>
+  fetchJson<{ value: string; palettes: StandardPalette[] }>(`${BASE}/config/class_color_palette`);
+
+export const apiSetClassColorPalette = (value: string) =>
+  fetchJsonAuth<{ status: string; value: string }>(
+    `${BASE}/config/class_color_palette`,
+    {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ value }),
+    }
+  );
+
 // Révélation d'un attribut `secret` en clair (plan-mark3.md action 8,
 // branchement du moteur de permission plan-mark4.md action 5) :
 // GET /api/read/object/<id>/secret/<attribute>, 200 seulement si

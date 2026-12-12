@@ -134,6 +134,13 @@ export interface ClassDefinition {
   // upload libre. Absent = pas d'icône manuelle choisie (repli sur l'icône
   // auto-générée backend, puis la couleur de palette, cf. DiagramPage.tsx).
   icon?: string;
+  // Index dans la palette de couleur active (plan-mark13.md action 5) ;
+  // absent/hors bornes = repli déterministe sur `class_db_id % longueur
+  // palette`, cf. DiagramPage.tsx/resolveClassColor.
+  color_index?: number;
+  // Génère l'icône de secours colorée (true/absent) ou la désactive
+  // explicitement (false) pour cette classe, cf. ClassInfo ci-dessous.
+  auto_color_icon?: boolean;
   // Domaines visibles dans la vue carte de Navigation (plan-mark5.md
   // action 2, vue carte fusionnée dans NavigationPage.tsx par plan-mark6.md
   // action 8) : liste des valeurs `domain` (AttributeDefinition.domain) à
@@ -158,11 +165,21 @@ export interface ModuleInfo {
 export interface ClassInfo {
   module: string;
   class: string;
+  // Id stable de la classe en base (plan-mark11.md action 8), distinct de
+  // l'index global 1-based "id" de GET /api/read/class/<id> - repli de
+  // couleur déterministe (plan-mark13.md action 5) quand `color_index` est
+  // absent. `undefined` si la classe n'a pas encore été synchronisée
+  // (aucun /api/init n'a encore chargé ce fichier).
+  class_db_id?: number;
   displayname?: string;
   tenants?: string[];
   // Calques thématiques (plan-mark3.md action 14), cf. ClassDefinition.layers.
   layers?: string[];
   icon?: string;
+  // Palette de couleur par classe (plan-mark13.md action 5), cf.
+  // ClassDefinition.color_index/auto_color_icon.
+  color_index?: number;
+  auto_color_icon?: boolean;
   // Domaines visibles dans la vue carte de Navigation (plan-mark5.md
   // action 2), cf. ClassDefinition.card_visible_domains.
   card_visible_domains?: string[];

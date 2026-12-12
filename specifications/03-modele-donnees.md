@@ -77,8 +77,23 @@ Trois ajouts à `model/schema.json`, livrés par `plan-mark3.md` actions 3-5
   (`frontend/src/classIcons.tsx`, 18 icônes), pas un upload libre, pas de
   validation de valeur côté backend. Utilisé par `DiagramPage`/
   `NavigationPage` comme représentation par défaut d'un objet de cette
-  classe, après un éventuel logo d'objet (voir ci-dessous) et avant le
-  repli couleur de palette (§6.4). Détail frontend : §6.8 de
+  classe, après un éventuel logo d'objet (voir ci-dessous) et avant
+  l'icône de secours auto-générée puis le repli couleur de palette (§6.4).
+  Détail frontend : §6.8 de [05-frontend.md](05-frontend.md).
+- **Champs `"color_index"` (entier, optionnel) et `"auto_color_icon"`
+  (booléen, optionnel)** sur une classe (`plan-mark13.md` action 5) —
+  `color_index` : index dans la palette de couleur active (config globale
+  `GET`/`PUT /api/config/class_color_palette`) utilisé pour l'icône de
+  secours auto-générée et la couleur du nœud dans les diagrammes ; absent
+  ou hors bornes = repli déterministe `class_db_id % longueur palette`
+  (`class_db_id`, id stable de la table `class`, §10.8 de
+  [07-roadmap.md](07-roadmap.md) action 8). `auto_color_icon` : absent/`true`
+  = génère l'icône de secours colorée (comportement historique) quand
+  l'objet n'a ni logo ni icône manuelle ; `false` la désactive
+  explicitement pour la classe (repli direct sur la couleur de palette,
+  sans icône). Palettes standards définies une seule fois côté backend
+  (`backend/files/color_palette.py`, `STANDARD_PALETTES`), jamais
+  dupliquées côté frontend. Détail frontend : §6.4/§6.8 de
   [05-frontend.md](05-frontend.md).
 - **Convention « logo d'objet »** (pas un champ de schéma dédié, une
   convention de nommage) : une classe qui « a un logo » porte un attribut

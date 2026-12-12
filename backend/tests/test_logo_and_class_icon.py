@@ -62,10 +62,21 @@ def test_fallback_icon_deterministic_same_class_same_result():
     assert first == second
 
 
-def test_fallback_icon_color_deterministic_across_fresh_memory_cache():
-    from files.class_icon import _color_for_class
+def test_fallback_icon_color_deterministic_for_same_class_db_id():
+    from files.class_icon import generate_class_fallback_icon
 
-    assert _color_for_class("serveur") == _color_for_class("serveur")
+    first = generate_class_fallback_icon("serveur", class_db_id=42)
+    second = generate_class_fallback_icon("serveur", class_db_id=42)
+    assert first == second
+
+
+def test_fallback_icon_color_uses_color_index_over_class_db_id():
+    from files.class_icon import generate_class_fallback_icon
+    from files.color_palette import get_palette_colors
+
+    colors = get_palette_colors("defaut")
+    svg = generate_class_fallback_icon("serveur_colored", class_db_id=0, color_index=3)
+    assert colors[3] in svg
 
 
 def test_fallback_icon_uses_initials_for_long_class_name():
@@ -76,11 +87,26 @@ def test_fallback_icon_uses_initials_for_long_class_name():
 
 
 def test_fallback_icon_cached_on_disk(isolated_storage_root):
-    from files.class_icon import generate_class_fallback_icon, _cache_file_path
+    from files.class_icon import generate_class_fallback_icon, _cache_file_path, _cache_key
+    from files.color_palette import DEFAULT_PALETTE_ID
 
     generate_class_fallback_icon("contrat_support")
-    cache_path = _cache_file_path("contrat_support")
+    cache_path = _cache_file_path(_cache_key("contrat_support", DEFAULT_PALETTE_ID, None, None))
     assert os.path.isfile(cache_path)
+
+
+def test_fallback_icon_no_cache_collision_between_homonym_classes_different_db_id():
+    """Non-régression (revue croisée 2026-12-12) : deux classes de modules
+    différents portant le MÊME nom mais un class_db_id distinct (ex.
+    mineral/pierre id=3 vs chantier/pierre id=11), sans color_index explicite
+    (cas par défaut), ne doivent jamais partager la même entrée de cache -
+    sinon la 2e appelée récupère silencieusement la couleur résolue pour la
+    1re."""
+    from files.class_icon import generate_class_fallback_icon
+
+    first = generate_class_fallback_icon("pierre", class_db_id=3)
+    second = generate_class_fallback_icon("pierre", class_db_id=11)
+    assert first != second
 
 
 def test_fallback_icon_route_serves_svg_for_known_class(client, db_and_ctx):

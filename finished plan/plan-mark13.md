@@ -348,7 +348,17 @@
   pages/ConfigurationPage.tsx`, `frontend/src/pages/DiagramPage.tsx`,
   `frontend/src/components/ObjectGraphExplorer.tsx`,
   `frontend/src/types.ts`.
-- **Statut** : 🔲 à faire — après clôture de Mark 12.
+- **Statut** : ✅ fait — palettes livrées (defaut/material/daltonisme),
+  mécanisme unifié backend (`color_palette.py`/`resolve_class_color`) +
+  frontend (`classColor.ts`), config globale
+  `app_config.class_color_palette` (routes GET/PUT pattern
+  `default_layers`), champs schéma `color_index`/`auto_color_icon`,
+  correctif `var(--...)` ECharts (résolution en hex concret avant
+  passage au canvas), 2 itérations (1 correctif bloquant : collision de
+  clé de cache SVG entre classes homonymes de modules différents,
+  corrigée en incluant `class_db_id` dans la clé) ; testeur-global vert
+  (393 passed + 1 échec préexistant connu sans lien, tsc -b propre,
+  12/12 services up).
 
 ## 6. Modale et carte objet : grouper les attributs par domaine (« sub-card »)
 
@@ -773,3 +783,42 @@
   masqué jusqu'ici par un échec antérieur du même test qui l'empêchait
   d'être atteint. Pas corrigé ici (hors scope action 11) — à traiter
   dans une action future si besoin.
+
+## Clôture de Mark 13
+
+Toutes les actions (1 à 11) sont closes, plan terminé (2026-12-12).
+
+- **1** — Sidebar refondue en tunnel 3 niveaux (Layer/Module → Classes →
+  Objets), rail d'icônes + survol. ✅ fait.
+- **2** — Tri/filtre de colonnes en vue tableau Navigation, widget
+  partagé avec l'action 1. ✅ fait.
+- **3** — Icônes œil meta-classe/layer vs classe. ✅ résolu par
+  conception, absorbée dans la refonte de l'action 1, aucun dispatch
+  séparé.
+- **4** — Vue tableau groupes dépliés par défaut. ✅ fait, absorbée et
+  résolue par l'action 6.
+- **5** — Palette de couleurs configurable pour les classes. ✅ fait —
+  mécanisme unifié backend/frontend, config globale, 2 itérations (1
+  correctif : collision cache SVG class_db_id).
+- **6** — Modale/carte objet : regroupement des attributs par domaine,
+  hiérarchie carte de groupe → sous-carte. ✅ fait, 2 itérations.
+- **7** — État de la vue encodé dans l'URL (liens partageables), React
+  Router + URLSearchParams. ✅ fait, 4 itérations + 1 itération
+  post-clôture.
+- **8** — Barre de contexte partagée (ContextBar), état actif visible.
+  ✅ fait, 2 itérations.
+- **9** — Socle de composants partagés IHM (Toast, EmptyState,
+  LoadingState, SegmentedControl, CheckableFilterList, Modal,
+  FileField). ✅ fait, 3/3 groupes livrés.
+- **10** — Contrat d'erreur unifié (ToastProvider, ~23
+  `.catch(() => {})` corrigés). ✅ fait, 2 itérations.
+- **11** — Bascule de la Navbar dans la Sidebar (rail d'icônes par
+  page). ✅ fait, 4 itérations.
+
+**Report volontaire signalé** : action 11 — `Navbar.tsx` a été vidé de
+ses contrôles (theme, tenant de travail, RO/RW, vue carte/tableau,
+déconnexion, migrés vers la Sidebar) mais **conservé tel quel, non
+supprimé**, dans l'attente explicite de sa reconversion en bandeau de
+recherche (zone de texte) — reportée à Mark 14 action 2 (voir
+`resume.md`, tableau Mark 14). Aucun autre abandon ou report constaté
+sur ce plan.

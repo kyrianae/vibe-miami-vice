@@ -10,13 +10,16 @@ import {
   apiListServiceTokens, apiCreateServiceToken, apiUpdateServiceTokenExpiration,
   apiDeleteServiceToken, apiRotateServiceToken,
   apiSeedDemo,
+  apiGetClassColorPalette, apiSetClassColorPalette,
 } from '../api';
 import type { ModuleDefinition, ClassDefinition, AttributeDefinition, ClassInfo, IngestionBinding, FieldMapping, PermissionRule, PermissionCondition, ServiceToken, SeedDemoResponse } from '../types';
 import type { AuthInfo } from '../auth';
+import type { StandardPalette } from '../api';
 import { CLASS_ICONS, classIconDataUri } from '../classIcons';
 import Tabs, { type TabDefinition } from '../components/Tabs';
 import DualListModal from '../components/DualListModal';
 import EmptyState from '../components/EmptyState';
+import SegmentedControl from '../components/SegmentedControl';
 import { useToast } from '../components/ToastProvider';
 
 interface ConfigurationPageProps {
@@ -66,6 +69,15 @@ export default function ConfigurationPage({ selectedModule, authInfo, onSelectMo
   const [defaultLayersStored, setDefaultLayersStored] = useState<string[]>([]);
   const [defaultLayersDraft, setDefaultLayersDraft] = useState<string>('');
   const [defaultLayersSaving, setDefaultLayersSaving] = useState(false);
+
+  // Palette de couleur active pour les classes (plan-mark13.md action 5) :
+  // fetch ouvert (même esprit que default_layers ci-dessus), édition
+  // réservée global-admin. `standardPalettes` sert aussi de source unique
+  // de hex pour le sélecteur de couleur par classe plus bas (onglet
+  // 'modele') - jamais de duplication de valeurs hex côté frontend.
+  const [standardPalettes, setStandardPalettes] = useState<StandardPalette[]>([]);
+  const [classColorPalette, setClassColorPalette] = useState<string>('');
+  const [classColorPaletteSaving, setClassColorPaletteSaving] = useState(false);
 
   // Registre des tenants connus (plan-mark5.md action 12) : réservé
   // strictement global-admin, y compris en lecture (cf. apiGetKnownTenants)
@@ -415,6 +427,32 @@ export default function ConfigurationPage({ selectedModule, authInfo, onSelectMo
       addToast('error', e instanceof Error ? e.message : 'Erreur');
     } finally {
       setDefaultLayersSaving(false);
+    }
+  };
+
+  // Palette de couleur active (plan-mark13.md action 5) : lecture ouverte,
+  // aucune condition authInfo.isGlobalAdmin ici - même esprit que
+  // defaultLayers ci-dessus, `standardPalettes` sert aussi hors de la
+  // section admin (sélecteur de couleur par classe de l'onglet 'modele').
+  useEffect(() => {
+    apiGetClassColorPalette()
+      .then((res) => {
+        setStandardPalettes(res.palettes);
+        setClassColorPalette(res.value);
+      })
+      .catch(() => addToast('error', 'Échec du chargement de la palette de couleur active'));
+  }, []);
+
+  const handleSaveClassColorPalette = async (paletteId: string) => {
+    setClassColorPaletteSaving(true);
+    try {
+      const res = await apiSetClassColorPalette(paletteId);
+      setClassColorPalette(res.value);
+      addToast('success', `Palette de couleur active mise à jour : ${res.value}`);
+    } catch (e: unknown) {
+      addToast('error', e instanceof Error ? e.message : 'Erreur');
+    } finally {
+      setClassColorPaletteSaving(false);
     }
   };
 
@@ -843,6 +881,12 @@ export default function ConfigurationPage({ selectedModule, authInfo, onSelectMo
         if (c.tenants && c.tenants.length > 0) def.tenants = c.tenants;
         if (c.layers && c.layers.length > 0) def.layers = c.layers;
         if (c.icon) def.icon = c.icon;
+        // Couleur de classe (plan-mark13.md action 5) : color_index absent
+        // (undefined, "automatique") n'est jamais persisté ; auto_color_icon
+        // n'est persisté QUE s'il vaut explicitement false (true/absent =
+        // comportement par défaut, pas besoin de l'écrire).
+        if (c.color_index !== undefined) def.color_index = c.color_index;
+        if (c.auto_color_icon === false) def.auto_color_icon = false;
         // card_visible_domains (plan-mark5.md action 2) : filtre contre les
         // domaines réellement présents sur cleanAttrs au moment de la
         // sauvegarde (même garde-fou que layer_map ci-dessus, évite un
@@ -1091,6 +1135,30 @@ export default function ConfigurationPage({ selectedModule, authInfo, onSelectMo
                   </div>
                 )}
 
+                {/* Palette de couleur active pour les classes (plan-mark13.md
+                    action 5) - lecture ouverte, édition réservée
+                    global-admin (même esprit que les blocs ci-dessus).
+                    SegmentedControl : volumétrie fixe à 3 palettes
+                    standards, adapté. */}
+                {authInfo.isGlobalAdmin && standardPalettes.length > 0 && (
+                  <div className="card">
+                    <div className="form-group" style={{ marginBottom: 0 }}>
+                      <label>Palette de couleur des classes <span style={{ color: 'var(--color-text-muted)' }}>(icône de secours + diagrammes)</span></label>
+                      <SegmentedControl
+                        ariaLabel="Palette de couleur active"
+                        options={standardPalettes.map((p) => ({ value: p.id, label: p.label, disabled: classColorPaletteSaving }))}
+                        value={classColorPalette}
+                        onChange={handleSaveClassColorPalette}
+                      />
+                      <div style={{ display: 'flex', gap: 4, marginTop: 8 }}>
+                        {(standardPalettes.find((p) => p.id === classColorPalette)?.colors || []).map((c, i) => (
+                          <span key={i} style={{ width: 20, height: 20, borderRadius: 4, background: c, border: '1px solid var(--color-border)' }} />
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                )}
+
                 {/* Registre des tenants connus (plan-mark5.md action 12) -
                     global-admin uniquement : seul endroit où un tenant se
                     crée (pas de création inline sur le formulaire objet,
@@ -1307,6 +1375,57 @@ export default function ConfigurationPage({ selectedModule, authInfo, onSelectMo
                                   ))}
                                 </div>
                               </div>
+
+                              {/* Couleur de classe (plan-mark13.md action 5) : sélection d'un
+                                  index dans la palette active (standardPalettes, chargée
+                                  plus haut via apiGetClassColorPalette) - jamais de hex en
+                                  dur ici. "Automatique" (bouton ✕, même pattern que l'icône
+                                  ci-dessus) efface color_index : repli déterministe sur
+                                  class_db_id côté résolution (backend + DiagramPage.tsx). */}
+                              {standardPalettes.length > 0 && (() => {
+                                const activePaletteColors = standardPalettes.find((p) => p.id === classColorPalette)?.colors
+                                  || standardPalettes[0].colors;
+                                return (
+                                  <div className="form-group">
+                                    <label style={{ fontSize: 12 }}>
+                                      Couleur de classe <span style={{ color: 'var(--color-text-muted)' }}>(palette active, optionnel)</span>
+                                    </label>
+                                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                                      <button
+                                        type="button"
+                                        onClick={() => updateClass(classIdx, { color_index: undefined })}
+                                        title="Automatique (basé sur l'id de la classe en base)"
+                                        style={{
+                                          width: 28, height: 28, borderRadius: '50%', cursor: 'pointer',
+                                          border: cls.color_index === undefined ? '2px solid var(--color-accent)' : '1px solid var(--color-border)',
+                                          background: 'var(--color-bg)', color: 'var(--color-text-muted)',
+                                          display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 10,
+                                        }}
+                                      >✕</button>
+                                      {activePaletteColors.map((c, i) => (
+                                        <button
+                                          type="button"
+                                          key={i}
+                                          onClick={() => updateClass(classIdx, { color_index: i })}
+                                          title={`Couleur ${i + 1}`}
+                                          style={{
+                                            width: 28, height: 28, borderRadius: '50%', cursor: 'pointer', background: c,
+                                            border: cls.color_index === i ? '2px solid var(--color-accent)' : '1px solid var(--color-border)',
+                                          }}
+                                        />
+                                      ))}
+                                    </div>
+                                    <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, marginTop: 8 }}>
+                                      <input
+                                        type="checkbox"
+                                        checked={cls.auto_color_icon !== false}
+                                        onChange={(e) => updateClass(classIdx, { auto_color_icon: e.target.checked ? undefined : false })}
+                                      />
+                                      Icône de secours générée automatiquement <span style={{ color: 'var(--color-text-muted)' }}>(rond coloré + initiales, si ni logo ni icône manuelle)</span>
+                                    </label>
+                                  </div>
+                                );
+                              })()}
 
                               {/* Domaines visibles dans les cartes (plan-mark5.md action 2,
                                   vue carte fusionnée dans Navigation par plan-mark6.md action 8) :

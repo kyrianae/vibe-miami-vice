@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as echarts from 'echarts';
-import { apiReadObject, apiReadObjectRelated } from '../api';
+import { apiReadObject, apiReadObjectRelated, apiGetClassColorPalette } from '../api';
+import type { StandardPalette } from '../api';
 import type { ClassInfo, ObjectDetail } from '../types';
+import { resolveClassColor } from '../classColor';
 
 // Nœud/arête du graphe ECharts (`series: graph`) - mêmes raisons que
 // DiagramPage.tsx (types internes echarts@5.6 non réexportés), redéfinis
@@ -53,10 +55,14 @@ interface ContextMenuState {
   truncatedCount: number | null;
 }
 
-const CLASS_COLORS = [
-  '#e06c75', '#61afef', '#98c379', '#c678dd', '#e5c07b',
-  '#56b6c2', '#d19a66', '#be5046', '#7ec8e3', '#f0a0c0',
-];
+// Résout une variable CSS en valeur concrète avant transmission à ECharts
+// (même correctif que DiagramPage.tsx, `resolveCssVar`) : un `<canvas>` ne
+// comprend jamais une chaîne `var(--...)` brute.
+function resolveCssVar(varName: string, fallback: string): string {
+  if (typeof document === 'undefined') return fallback;
+  const value = getComputedStyle(document.documentElement).getPropertyValue(varName).trim();
+  return value || fallback;
+}
 
 interface ObjectGraphExplorerProps {
   rootObjectId: number;
@@ -77,6 +83,21 @@ export default function ObjectGraphExplorer({ rootObjectId, classes }: ObjectGra
   // à `#<id>` + "Aucun objet lié à ajouter" laisse croire à tort que
   // l'objet existe mais n'a aucune relation.
   const [rootResolutionFailed, setRootResolutionFailed] = useState(false);
+  // Palette de couleur active (plan-mark13.md action 5) - même mécanisme
+  // que DiagramPage.tsx, jamais de hex dupliqué en dur ici (contrairement
+  // à l'ancien CLASS_COLORS local, assigné par index d'apparition non
+  // déterministe parmi les détails chargés).
+  const [activePalette, setActivePalette] = useState<StandardPalette | undefined>(undefined);
+  useEffect(() => {
+    let cancelled = false;
+    apiGetClassColorPalette()
+      .then((res) => {
+        if (cancelled) return;
+        setActivePalette(res.palettes.find((p) => p.id === res.value) || res.palettes[0]);
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, []);
 
   const nodeIdsRef = useRef(nodeIds);
   useEffect(() => { nodeIdsRef.current = nodeIds; }, [nodeIds]);
@@ -134,12 +155,22 @@ export default function ObjectGraphExplorer({ rootObjectId, classes }: ObjectGra
     [classes]
   );
 
+  // Couleur par classe (plan-mark13.md action 5) : même règle de
+  // résolution que DiagramPage.tsx/backend (resolveClassColor,
+  // frontend/src/classColor.ts) - color_index du schéma si présent, sinon
+  // repli déterministe sur class_db_id. Clé = nom de classe seul (pas
+  // "<module>::<class>") : dette de collision module déjà présente avant
+  // cette action (nodes/details de ce graphe incrémental n'indexent pas
+  // par module), non corrigée ici (hors périmètre de cette action).
   const classColorMap = useMemo(() => {
     const uniqueClasses = [...new Set(Object.values(details).map((d) => d.class))];
     const map: Record<string, string> = {};
-    uniqueClasses.forEach((c, i) => { map[c] = CLASS_COLORS[i % CLASS_COLORS.length]; });
+    for (const c of uniqueClasses) {
+      const classDef = classes.find((cd) => cd.class === c);
+      map[c] = resolveClassColor(activePalette, classDef?.class_db_id, classDef?.color_index);
+    }
     return map;
-  }, [details]);
+  }, [details, classes, activePalette]);
 
   const graphData = useMemo(() => {
     const catIndex: Record<string, number> = {};
@@ -164,7 +195,7 @@ export default function ObjectGraphExplorer({ rootObjectId, classes }: ObjectGra
     const links: GraphLink[] = edges.map((e) => ({
       source: String(e.source),
       target: String(e.target),
-      label: { show: true, formatter: e.attribute, fontSize: 9, color: 'var(--color-text-muted, #999)' },
+      label: { show: true, formatter: e.attribute, fontSize: 9, color: resolveCssVar('--color-text-muted', '#999') },
       lineStyle: { type: 'solid' },
     }));
     return { nodes, links, categories };
@@ -351,7 +382,7 @@ export default function ObjectGraphExplorer({ rootObjectId, classes }: ObjectGra
         orient: 'vertical',
         right: 10,
         top: 10,
-        textStyle: { color: 'var(--color-text, #ccc)' },
+        textStyle: { color: resolveCssVar('--color-text', '#ccc') },
         inactiveColor: '#555',
       },
       animationDuration: 500,
