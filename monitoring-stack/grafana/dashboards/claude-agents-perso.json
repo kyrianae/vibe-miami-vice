@@ -19,6 +19,7 @@
   "editable": true,
   "fiscalYearStartMonth": 0,
   "graphTooltip": 0,
+  "id": null,
   "links": [],
   "panels": [
     {
@@ -222,7 +223,7 @@
       },
       "gridPos": {
         "h": 5,
-        "w": 10,
+        "w": 3,
         "x": 14,
         "y": 9
       },
@@ -258,6 +259,77 @@
         }
       ],
       "title": "Total tokens générés (cumulé, tous agents)",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 80
+              }
+            ]
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 5,
+        "w": 7,
+        "x": 17,
+        "y": 9
+      },
+      "id": 11,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "percentChangeColorMode": "standard",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "showPercentChange": false,
+        "textMode": "auto",
+        "wideLayout": true
+      },
+      "pluginVersion": "11.3.1",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "exemplar": false,
+          "expr": "rate(claude_agent_tokens_total[5m])",
+          "instant": true,
+          "legendFormat": "{{agent}}",
+          "range": false,
+          "refId": "A"
+        }
+      ],
+      "title": "Débit de tokens générés (tokens/s, rate 5m) par agent",
       "type": "stat"
     },
     {
@@ -317,7 +389,7 @@
         "overrides": []
       },
       "gridPos": {
-        "h": 6,
+        "h": 4,
         "w": 14,
         "x": 0,
         "y": 12
@@ -364,18 +436,46 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
       "gridPos": {
-        "h": 11,
+        "h": 14,
         "w": 10,
         "x": 14,
         "y": 14
       },
       "id": 6,
       "options": {
+        "baidu": {
+          "callback": "bmapReady",
+          "key": ""
+        },
+        "editor": {
+          "format": "auto"
+        },
         "editorMode": "code",
+        "gaode": {
+          "key": "",
+          "plugin": "AMap.Scale,AMap.ToolBar"
+        },
         "getOption": "const theme = context.grafana.theme;\nconst textColor = theme.colors.text.primary;\nconst subtleColor = theme.colors.text.secondary;\n\nconst frame = context.panel.data.series[0];\nconst field = (name) => frame && frame.fields.find((f) => f.name === name);\nconst firstValue = (f) => {\n  if (!f) return undefined;\n  const v = f.values.buffer || f.values;\n  return v && v.length ? v[v.length - 1] : undefined;\n};\n\nconst task = firstValue(field('task')) || 'en attente';\nconst agent = firstValue(field('agent')) || 'none';\n\nconst agentIcons = {\n  worker: '🛠',\n  testeur: '✅',\n  pessimiste: '⚠️',\n  candide: '🔍',\n  orchestrateur: '🧭',\n  'testeur-global': '🧪',\n  main: '💬',\n  none: '💤',\n};\nconst agentColors = {\n  worker: '#5794F2',\n  testeur: '#73BF69',\n  pessimiste: '#F2495C',\n  candide: '#FFB357',\n  orchestrateur: '#B877D9',\n  'testeur-global': '#33A2E5',\n  main: '#8E8E8E',\n  none: '#666666',\n};\nconst icon = agentIcons[agent] || '•';\nconst color = agentColors[agent] || '#888888';\n\nreturn {\n  backgroundColor: 'transparent',\n  title: [\n    {\n      text: `{icon|${icon}}  {task|${task}}`,\n      left: 'center',\n      top: '38%',\n      textStyle: {\n        rich: {\n          icon: { fontSize: 26, padding: [0, 10, 0, 0] },\n          task: {\n            fontSize: 18,\n            fontWeight: 600,\n            color: textColor,\n            lineHeight: 24,\n          },\n        },\n        width: 360,\n        overflow: 'break',\n      },\n    },\n  ],\n  graphic: {\n    elements: [\n      {\n        type: 'text',\n        left: 'center',\n        top: '74%',\n        style: {\n          text: agent,\n          fontSize: 13,\n          fontWeight: 'bold',\n          fill: '#fff',\n          backgroundColor: color,\n          padding: [5, 14],\n          borderRadius: 14,\n        },\n      },\n      {\n        type: 'text',\n        left: 'center',\n        top: '88%',\n        style: {\n          text: 'claude_current_task — rafraîchi en continu',\n          fontSize: 10,\n          fill: subtleColor,\n        },\n      },\n    ],\n  },\n};\n",
+        "google": {
+          "callback": "gmapReady",
+          "key": ""
+        },
         "map": "",
-        "renderer": "canvas"
+        "renderer": "canvas",
+        "themeEditor": {
+          "config": "{}",
+          "name": "default"
+        },
+        "visualEditor": {
+          "code": "return {\n  dataset: context.editor.dataset,\n  series: context.editor.series,\n  xAxis: {\n    type: 'time',\n  },\n  yAxis: {\n    type: 'value',\n    min: 'dataMin',\n  },\n}\n",
+          "dataset": [],
+          "series": []
+        }
       },
       "pluginVersion": "7.2.2",
       "targets": [
@@ -427,14 +527,14 @@
               "tooltip": false,
               "viz": false
             },
-            "insertNulls": false,
+            "insertNulls": 1000,
             "lineInterpolation": "linear",
             "lineWidth": 2,
             "pointSize": 5,
             "scaleDistribution": {
               "type": "linear"
             },
-            "showPoints": "auto",
+            "showPoints": "never",
             "spanNulls": true,
             "stacking": {
               "group": "A",
@@ -463,10 +563,10 @@
         "overrides": []
       },
       "gridPos": {
-        "h": 7,
+        "h": 5,
         "w": 14,
         "x": 0,
-        "y": 18
+        "y": 16
       },
       "id": 3,
       "options": {
@@ -491,8 +591,10 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
+          "editorMode": "code",
           "expr": "rate(claude_agent_tokens_total[5m])",
           "legendFormat": "{{agent}}",
+          "range": true,
           "refId": "A"
         }
       ],
@@ -504,6 +606,158 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "axisBorderShow": false,
+            "axisCenteredZero": false,
+            "axisColorMode": "text",
+            "axisLabel": "",
+            "axisPlacement": "auto",
+            "barAlignment": 0,
+            "barWidthFactor": 0.6,
+            "drawStyle": "line",
+            "fillOpacity": 15,
+            "gradientMode": "none",
+            "hideFrom": {
+              "legend": false,
+              "tooltip": false,
+              "viz": false
+            },
+            "insertNulls": 1000,
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "pointSize": 5,
+            "scaleDistribution": {
+              "type": "linear"
+            },
+            "showPoints": "never",
+            "spanNulls": true,
+            "stacking": {
+              "group": "A",
+              "mode": "normal"
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 80
+              }
+            ]
+          },
+          "unit": "short"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "total"
+            },
+            "properties": [
+              {
+                "id": "custom.stacking",
+                "value": {
+                  "group": "A",
+                  "mode": "none"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 7,
+        "w": 14,
+        "x": 0,
+        "y": 21
+      },
+      "id": 12,
+      "interval": "5m",
+      "options": {
+        "legend": {
+          "calcs": [
+            "mean",
+            "max",
+            "sum"
+          ],
+          "displayMode": "table",
+          "placement": "right",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      },
+      "pluginVersion": "11.3.1",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "rate(claude_agent_tokens_total[5m])",
+          "hide": true,
+          "legendFormat": "{{agent}}",
+          "range": true,
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "disableTextWrap": false,
+          "editorMode": "code",
+          "expr": "max by(agent) (max_over_time(claude_agent_tokens_total[$__interval])) - min by(agent) (min_over_time(claude_agent_tokens_total[$__interval]))",
+          "fullMetaSearch": false,
+          "hide": false,
+          "includeNullMetadata": true,
+          "legendFormat": "{{agent}}",
+          "range": true,
+          "refId": "B",
+          "useBackend": false
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "disableTextWrap": false,
+          "editorMode": "code",
+          "expr": "sum (max_over_time(claude_agent_tokens_total[$__interval])) - sum (min_over_time(claude_agent_tokens_total[$__interval]))",
+          "fullMetaSearch": false,
+          "hide": false,
+          "includeNullMetadata": true,
+          "legendFormat": "total",
+          "range": true,
+          "refId": "C",
+          "useBackend": false
+        }
+      ],
+      "title": "Débit de tokens générés (tokens/s, rate 5m) par agent",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "description": "Nom de métrique Prometheus deviné par convention OTel→Prometheus (claude_code.session.count → claude_code_session_count_total), jamais vérifié empiriquement. Si \"No data\" : vérifier le nom réel exposé sur http://localhost:8889/metrics (via le collector) et ajuster l'expr si besoin.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -527,10 +781,9 @@
         "h": 5,
         "w": 6,
         "x": 0,
-        "y": 25
+        "y": 28
       },
       "id": 7,
-      "description": "Nom de métrique Prometheus deviné par convention OTel→Prometheus (claude_code.session.count → claude_code_session_count_total), jamais vérifié empiriquement. Si \"No data\" : vérifier le nom réel exposé sur http://localhost:8889/metrics (via le collector) et ajuster l'expr si besoin.",
       "options": {
         "colorMode": "value",
         "graphMode": "area",
@@ -569,6 +822,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
+      "description": "Nom de métrique Prometheus deviné par convention OTel→Prometheus (claude_code.token.usage → claude_code_token_usage_total), jamais vérifié empiriquement. Si \"No data\" : vérifier le nom réel exposé sur http://localhost:8889/metrics (via le collector) et ajuster l'expr si besoin.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -592,10 +846,9 @@
         "h": 5,
         "w": 6,
         "x": 6,
-        "y": 25
+        "y": 28
       },
       "id": 8,
-      "description": "Nom de métrique Prometheus deviné par convention OTel→Prometheus (claude_code.token.usage → claude_code_token_usage_total), jamais vérifié empiriquement. Si \"No data\" : vérifier le nom réel exposé sur http://localhost:8889/metrics (via le collector) et ajuster l'expr si besoin.",
       "options": {
         "colorMode": "value",
         "graphMode": "area",
@@ -634,6 +887,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
+      "description": "Nom de métrique Prometheus deviné par convention OTel→Prometheus (claude_code.cost.usage → claude_code_cost_usage_total), jamais vérifié empiriquement. Si \"No data\" : vérifier le nom réel exposé sur http://localhost:8889/metrics (via le collector) et ajuster l'expr si besoin.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -657,10 +911,9 @@
         "h": 5,
         "w": 6,
         "x": 12,
-        "y": 25
+        "y": 28
       },
       "id": 9,
-      "description": "Nom de métrique Prometheus deviné par convention OTel→Prometheus (claude_code.cost.usage → claude_code_cost_usage_total), jamais vérifié empiriquement. Si \"No data\" : vérifier le nom réel exposé sur http://localhost:8889/metrics (via le collector) et ajuster l'expr si besoin.",
       "options": {
         "colorMode": "value",
         "graphMode": "area",
@@ -699,6 +952,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
+      "description": "Nom de métrique Prometheus deviné par convention OTel→Prometheus (claude_code.active_time.total → claude_code_active_time_total), jamais vérifié empiriquement. Si \"No data\" : vérifier le nom réel exposé sur http://localhost:8889/metrics (via le collector) et ajuster l'expr si besoin.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -722,10 +976,9 @@
         "h": 5,
         "w": 6,
         "x": 18,
-        "y": 25
+        "y": 28
       },
       "id": 10,
-      "description": "Nom de métrique Prometheus deviné par convention OTel→Prometheus (claude_code.active_time.total → claude_code_active_time_total), jamais vérifié empiriquement. Si \"No data\" : vérifier le nom réel exposé sur http://localhost:8889/metrics (via le collector) et ajuster l'expr si besoin.",
       "options": {
         "colorMode": "value",
         "graphMode": "area",
@@ -775,6 +1028,6 @@
   "timezone": "browser",
   "title": "Claude Agents Activity Perso",
   "uid": "fg5i5otexjcowd",
-  "version": 5,
+  "version": 9,
   "weekStart": ""
 }
