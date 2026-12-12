@@ -7,37 +7,548 @@
 > l'utilisateur (2026-12-09) : « implémente 12.2 et reporte 12.1 sur
 > mark 14, comme ça on termine 12 ».
 
-## 1. Notion de classe dérivée (héritage) — conception à ouvrir plus tard
+## 1. Notion de classe dérivée (héritage)
 
-> Demande utilisateur (2026-12-08) : « notion de classe dérivée ».
-> Clarifié en échange : besoin de modélisation général (pas motivé par
-> un cas précis type gémologie), mais conception détaillée explicitement
-> **différée** par l'utilisateur (« interactif plus tard ») — ne pas
-> concevoir seul, ne pas deviner la portée de l'héritage (attributs/
-> layers/icon-couleur/tenants) tant que la démarche interactive n'a pas
-> été rouverte avec l'utilisateur.
+> Demande utilisateur (2026-12-08, puis démarche interactive rouverte
+> et tranchée 2026-12-12) : « notion de classe dérivée [...] ajout d'un
+> flag sur une classe pour dire qu'elle peut devenir parente / ajouter
+> un check pour ne pas avoir 2 fois le même attribut / pouvoir
+> sélectionner les classes parentes / définir une classe dont tout le
+> monde dérive pour la gestion du nom de l'icon... / ça devrait
+> simplifier les modifications futures car on ne retoucherait pas
+> toutes les classes mais seulement le parent ».
 
 - **Existant (confirmé par lecture de code)** : `model/schema.json`
   n'a aujourd'hui AUCUNE notion d'héritage/dérivation entre classes —
-  chaque classe liste ses propres attributs intégralement, aucune
-  notion de classe parente/abstraite. Lien possible avec le flou déjà
-  relevé dans Mark11 action 2 (images) et Mark13 action 5 (couleur),
-  toutes deux formulées « par classe ou classe parente » sans que
-  « classe parente » soit un concept défini dans le modèle actuel —
-  cette action pourrait être ce qui donne enfin un sens précis à cette
-  expression.
-- **Correctif** : **démarche interactive à ouvrir plus tard**
-  (explicitement reporté par l'utilisateur) — ne rien concevoir avant
-  cette discussion. Question ouverte à poser le moment venu : une
-  classe dérivée hérite-t-elle de tout (attributs + layers + icon/
-  couleur + tenants) ou d'un sous-ensemble choisi ? Héritage simple ou
-  multiple ? Une instance d'une classe dérivée reste-t-elle aussi une
-  instance de la classe parente pour les filtres/RBAC existants
-  (tenants, layers) ?
+  chaque classe liste ses propres attributs intégralement. Lien avec le
+  flou déjà relevé dans Mark11 action 2 (images) et Mark13 action 5
+  (couleur), toutes deux formulées « par classe ou classe parente »
+  sans que « classe parente » soit un concept défini dans le modèle
+  actuel — cette action lui donne enfin un sens précis.
+- **Décisions actées (2026-12-12)** :
+  - **Héritage multiple** : une classe peut cumuler PLUSIEURS classes
+    parentes simultanément (pas un héritage simple à une seule
+    parente) — implique une règle de résolution d'ordre/conflit à
+    concevoir (ex. priorité par ordre de déclaration des parentes) si
+    deux parentes déclaraient un jour le même nom d'attribut, même si
+    le check anti-doublon ci-dessous vise justement à empêcher ce cas
+    en amont.
+  - **Flag « peut devenir parente »** : une classe doit explicitement
+    porter ce flag pour être proposée comme parente potentielle d'une
+    autre — pas n'importe quelle classe par défaut.
+  - **Sélection des classes parentes** : à la création/édition d'une
+    classe, sélection parmi les classes flaguées « peut devenir
+    parente » (sélection multiple, cohérent avec l'héritage multiple
+    ci-dessus).
+  - **Check anti-doublon d'attribut** : porte sur TOUTE la chaîne
+    d'héritage (une classe et l'ensemble de ses parentes/
+    grand-parentes jusqu'à la racine), pas seulement la parente
+    directe — un attribut déclaré quelque part dans la chaîne ne peut
+    pas être redéclaré ailleurs dans cette même chaîne.
+  - **Classe racine universelle** : une classe spéciale dont TOUTES les
+    classes dérivent (directement ou via une autre parente), pour
+    porter au minimum la gestion du nom/génération de l'icône. Portée
+    exacte au-delà de l'icône **non tranchée** (couleur de palette,
+    layers, tenants proposés comme candidats mais explicitement
+    reporté — « on verra quand on fera », donc à chaque sous-tâche
+    concernée de décider elle-même si elle a besoin d'étendre la racine
+    ou si elle reste hors scope pour l'instant).
+  - **RBAC/filtres hérités** : une instance d'une classe dérivée
+    apparaît AUSSI sous sa/ses classe(s) parente(s) dans les filtres
+    existants (tunnel Sidebar, narrowing tenant/layer) — pas une classe
+    isolée indépendante de sa hiérarchie.
+  - **Motivation explicite** : simplifier les modifications futures —
+    un changement sur la classe parente (ex. racine universelle) ne
+    nécessite plus de retoucher individuellement chaque classe qui en
+    dérive.
+
+- **Découpage en sous-tâches** (à la demande explicite de l'utilisateur
+  2026-12-12, « peut-être split la tâche héritage ») — chacune
+  dispatchable indépendamment, dans cet ordre de dépendance (1a avant
+  1b/1c/1d, qui peuvent ensuite se paralléliser si les périmètres de
+  fichiers ne se recoupent pas) :
+
+  ### 1a. Modèle de données : flag parente + sélection multi-parentes + check anti-doublon
+
+  - `model/schema.json` : nouveau champ booléen par classe (ex.
+    `can_be_parent`) ; nouveau champ par classe listant ses classes
+    parentes (ex. `parent_classes: string[]`, sélection multiple parmi
+    les classes `can_be_parent: true`).
+  - Validation à l'écriture du schéma (`backend/routes/routes_admin.py`
+    ou `routes_write.py`, à déterminer au dispatch) : refuser une
+    classe qui déclarerait un attribut déjà présent ailleurs dans toute
+    sa chaîne de parentes (remontée récursive jusqu'à la racine).
+  - UI de sélection dans `ConfigurationPage.tsx` (ou l'éditeur de
+    schéma existant) : case à cocher « peut devenir parente », sélecteur
+    multi (réutiliser `CheckableFilterList.tsx` du socle action 9 de
+    Mark 13, pas une réimplémentation ad-hoc) pour choisir les classes
+    parentes parmi celles flaguées.
+  - **Statut** : 🔲 à faire — prête pour dispatch (fondation, pas de
+    démarche interactive supplémentaire nécessaire sur ce lot précis).
+
+  ### 1b. Résolution des attributs hérités (lecture/écriture d'un objet)
+
+  - `backend/routes/routes_read.py`/`routes_write.py` : un objet d'une
+    classe dérivée doit exposer/accepter les attributs de TOUTE sa
+    chaîne de parentes, pas seulement les siens propres — résolution à
+    la lecture (`GET /api/read/<meta_class>`, construction du payload
+    objet) et à l'écriture (validation des attributs acceptés).
+  - **Raffinement retenu (2026-12-12), « inherited attribute »** :
+    chaque attribut résolu porte sa provenance (nom de la classe
+    d'origine dans la chaîne), calculée à la résolution — JAMAIS
+    stockée (sinon désynchro si la hiérarchie change après coup). Même
+    mécanisme générique réutilisé par 1c pour résoudre l'icône
+    héritée (d'où vient l'icône effective = même question que d'où
+    vient un attribut). Surcoût marginal : 1b doit de toute façon
+    parcourir la chaîne de parentes, juste ne pas jeter cette
+    information en construisant la réponse.
+  - Dépend de 1a (le champ `parent_classes` doit exister).
+  - **Statut** : 🔲 à faire — dépend de 1a, prête pour dispatch une fois
+    1a livrée.
+
+  ### 1c. Classe racine universelle (icône au minimum)
+
+  - Définir/bootstrapper une classe racine dont toute classe dérive
+    (directement ou transitivement) — mécanisme à concevoir au dispatch
+    (classe réelle dans `model/schema.json` avec `can_be_parent: true`
+    et aucune parente elle-même, vs. notion implicite sans ligne de
+    schéma dédiée).
+  - Porter au minimum la gestion du nom/génération de l'icône
+    (`backend/files/class_icon.py`) — portée au-delà (couleur/layers/
+    tenants) explicitement reportée, à ne pas anticiper sans nouvelle
+    confirmation.
+  - Dépend de 1a/1b (la racine n'est qu'une classe parente de plus dans
+    le mécanisme général).
+  - **Statut** : 🔲 à faire — dépend de 1a/1b.
+
+  ### 1d. RBAC/filtres : instance dérivée visible sous sa classe parente
+
+  - `frontend/src/components/Sidebar.tsx` (tunnel Layer/Module→Classes→
+    Objets, action 1 de Mark 13) et narrowing backend concerné : une
+    instance d'une classe dérivée doit apparaître aussi sous sa/ses
+    classe(s) parente(s) dans les niveaux Classes/Objets du tunnel, pas
+    seulement sous sa classe propre.
+  - Dépend de 1a/1b (la relation parent/enfant doit exister et être
+    résolue côté backend avant de l'exploiter côté filtres).
+  - **Statut** : 🔲 à faire — dépend de 1a/1b, peut se paralléliser avec
+    1c si les fichiers touchés ne se recoupent pas.
+
+  ### 1e. Audit des modèles existants (compatibilité/opportunités héritage)
+
+  > Demande utilisateur (2026-12-12) : « ajouter une subaction pour
+  > check les modèles existants et voir s'il faut les modifier ».
+
+  - Passer en revue tous les `model/*.json` existants (`demo_vin`,
+    `demo_kafka`, `demo_gemologie`, `cmdb`, `organisation`, `besoin`,
+    `cluster`, `element_avec_ip`, `localisation`, `planning`,
+    `datasource`, `ticketing`, `ansible_inventory`, `dashboard`) pour
+    identifier : des classes qui gagneraient à devenir parentes/
+    dérivées une fois le mécanisme livré (attributs dupliqués entre
+    classes d'un même module, candidats évidents à factoriser) ; des
+    endroits où le flou « par classe ou classe parente » déjà relevé
+    (Mark11 action 2 images, Mark13 action 5 couleur) pourrait
+    maintenant se résoudre concrètement avec le vrai mécanisme
+    d'héritage ; tout modèle existant qui serait rendu INVALIDE ou
+    ambigu par l'introduction de la classe racine universelle (1c) —
+    ex. une classe qui porterait déjà un champ nommé comme un futur
+    champ réservé (`can_be_parent`, `parent_classes`).
+  - Ce lot est un audit/état des lieux, pas une obligation de tout
+    migrer immédiatement — produit une liste de modifications
+    recommandées (avec justification), à soumettre pour confirmation
+    avant d'y toucher, pas une migration automatique décidée seule.
+  - Dépend de 1a/1c (il faut connaître la forme exacte du mécanisme
+    avant de juger ce qui, dans l'existant, en bénéficierait ou y serait
+    incompatible) — à faire APRÈS que 1a/1c soient conçues, idéalement
+    juste avant de les dispatcher en implémentation réelle sur les
+    modèles de démo, pour arbitrer d'éventuels ajustements de conception
+    pendant qu'il est encore temps.
+  - **Statut** : 🔲 à faire — dépend de 1a (et de la conception de 1c),
+    à mener en revue de code plutôt qu'en modification directe dans un
+    premier temps.
+
+  ### 1f. Modèle : jointure (FK) vers la classe au lieu d'un nom de classe en texte libre
+
+  > Demande utilisateur (2026-12-12) : « ajouter modification du modèle
+  > pour jointure au lieu d'un nom de classe dans les objets ».
+
+  - **Existant (confirmé par lecture de code)** : la table `object`
+    stocke aujourd'hui `module`/`class` en texte libre (colonnes
+    `text`), jamais une vraie clé étrangère vers la table `class`
+    (`id SERIAL`, `module_id` FK, `name` — introduite Mark11 action 8,
+    exposée en lecture sous `class_db_id`). Toute résolution
+    classe/objet passe par une comparaison de chaînes
+    (`WHERE o.module = %s AND o.class = %s`), jamais un JOIN sur un id
+    stable. Un renommage de classe (déjà vécu, Mark12 action 1,
+    meta_class→module) nécessite de réécrire toutes les lignes
+    `object`/`attribute_value` concernées plutôt qu'une seule ligne
+    `class`.
+  - **Correctif proposé** : faire porter `object` une vraie jointure
+    (FK) vers `class.id` (ex. nouvelle colonne `class_id`) au lieu de
+    (ou en complément transitoire de) `module`/`class` en texte libre —
+    cohérent avec le mécanisme d'héritage (1a-1d) qui a justement besoin
+    d'une relation fiable par id, pas par correspondance de nom, pour
+    résoudre une chaîne de classes parentes sans ambiguïté de
+    renommage.
+  - **Point ouvert, à trancher avant dispatch** : migration complète
+    (remplacer `module`/`class` texte par `class_id` partout, toutes les
+    requêtes SQL de `routes_read.py`/`routes_write.py`/`scheduler.py`
+    à réécrire) vs cohabitation transitoire (ajouter `class_id` en plus,
+    migrer progressivement) ? Impact sur les données déjà en base
+    (toutes les lignes `object` existantes doivent être rattachées à
+    leur `class.id` correspondant — script de migration nécessaire,
+    pas un ALTER TABLE anodin) ? Est-ce un préalable obligatoire à 1a-1d
+    (l'héritage ne PEUT pas se faire sans ça) ou une amélioration
+    parallèle qui pourrait suivre séparément ?
+  - **Effort** : élevé — touche le cœur du modèle de données
+    (`object`), toutes les routes de lecture/écriture, script de
+    migration des données existantes, risque de régression large si mal
+    exécuté (comparer au renommage meta_class→module, Mark12 action 1,
+    qui avait déjà nécessité 4 passes).
+  - **Fichiers** : migration SQL (nouvelle, à créer), `backend/routes/
+    routes_read.py`, `routes_write.py`, `routes_admin.py`,
+    `scheduler.py`, potentiellement tous les fichiers déjà listés pour
+    1a-1d.
+  - **Statut** : 🔲 à faire — démarche interactive à ouvrir avant
+    dispatch (ampleur et risque trop élevés pour trancher migration
+    complète vs transitoire sans confirmation), à mener probablement
+    AVANT 1a-1d plutôt qu'après si la réponse est "préalable
+    obligatoire" — ordre réel à confirmer.
+
+- **Effort** : élevé au global (6 sous-tâches), mais chacune bornée
+  individuellement — voir détail par sous-tâche ci-dessus.
+- **Fichiers** : `model/schema.json`, `backend/routes/routes_read.py`/
+  `routes_write.py`/`routes_admin.py`, `backend/files/class_icon.py`,
+  `frontend/src/pages/ConfigurationPage.tsx`,
+  `frontend/src/components/Sidebar.tsx`.
+- **Statut global** : 🔲 à faire — conception actée et découpée
+  (2026-12-12), sous-tâche 1a prête pour dispatch immédiat, 1b/1c/1d en
+  attente de 1a.
+
+## 2. Reconvertir Navbar en bandeau de recherche (zone de texte)
+
+> Reporté explicitement de `plan-mark13.md` action 11 (2026-12-10) :
+> « Reste de `Navbar.tsx` ... migre dans la Sidebar ... `Navbar.tsx`
+> lui-même n'est PAS supprimé : il sera repensé en Mark 14 comme
+> bandeau de recherche (zone de texte) ».
+
+- **Existant (confirmé par lecture de code)** : `Navbar.tsx` a été vidé
+  de ses contrôles (theme, tenant de travail, RO/RW, vue carte/tableau,
+  déconnexion — tous migrés dans le panneau Réglages de `Sidebar.tsx`)
+  mais reste monté comme composant valide, actuellement vide de
+  contenu fonctionnel (commit `7c97ec5`).
+- **Correctif** : à concevoir — reconvertir `Navbar.tsx` en bandeau de
+  recherche (zone de texte). Portée exacte non précisée : recherche sur
+  quoi (objets par nom/attribut, classes, pages, actions de
+  configuration) ? Résultats affichés comment (liste déroulante,
+  redirection directe si un seul résultat) ? Porte-t-elle sur le
+  périmètre RBAC/tenant courant uniquement ?
+- **Effort** : indéterminé avant conception.
+- **Fichiers** : `frontend/src/components/Navbar.tsx`, probablement
+  `backend/routes/routes_read.py` ou `routes_search.py` si une
+  recherche serveur est nécessaire (au-delà d'un filtrage 100% client
+  sur les données déjà chargées).
+- **Statut** : 🔲 à faire — démarche interactive à ouvrir, une fois son
+  tour venu (pas de contrainte d'ordre connue avec les autres actions
+  de ce plan).
+
+## 3. Configuration des colonnes visibles par classe (vue tableau)
+
+> Demande utilisateur (2026-12-12) : « configuration colonnes par
+> classes, à faire en interactif peut-être avec spec kit ? ».
+
+- **Existant (confirmé par lecture de code)** : la vue tableau
+  (`NavigationPage.tsx`) affiche aujourd'hui TOUTES les colonnes
+  (attributs) d'une classe, dans l'ordre du schéma — aucune
+  configuration possible de quelles colonnes afficher/masquer ni de
+  leur ordre. `model/schema.json` a déjà des précédents de
+  configuration par classe (`card_visible_domains` pour la vue carte,
+  action 6 ; `icon`/`layers`/`tenants` par classe) — cette action
+  ajouterait un mécanisme analogue pour les colonnes de la vue tableau.
+- **Correctif** : **démarche interactive à ouvrir** — pas de conception
+  tranchée ici. Questions à poser le moment venu : configuration par
+  classe stockée dans `model/schema.json` (nouveau champ, ex.
+  `table_visible_columns`, même esprit que `card_visible_domains`) ou
+  préférence utilisateur côté frontend (localStorage/URL, pas dans le
+  schéma partagé) ? Qui peut la modifier (toute personne qui consulte
+  la vue, ou seulement un rôle admin via `ConfigurationPage.tsx`,
+  cohérent avec les autres réglages de palette/icône) ? Réordonnancement
+  des colonnes inclus, ou seulement afficher/masquer ? Interaction avec
+  le tri/filtre de colonne déjà livré (action 2 de `plan-mark13.md`) —
+  une colonne masquée perd-elle aussi son tri/filtre actif ?
+- **Speckit ?** Non — règle 1bis de `.claude/agents/orchestrateur.md` :
+  Speckit + agents exige à la fois (a) une forme structurellement
+  nouvelle ET (b) un ship en prod. Ici, (b) est probable mais (a) ne
+  l'est pas : une config par classe stockée dans le schéma est une
+  variation d'un pattern déjà en place (`card_visible_domains`,
+  `known_tenants`, palette de couleurs de l'action 5 de
+  `plan-mark13.md`), pas une forme nouvelle. Cycle agents seuls, comme
+  le reste du projet.
 - **Effort** : indéterminé avant la démarche interactive.
-- **Fichiers** : à déterminer (`model/schema.json` au minimum,
-  probablement `backend/routes/routes_read.py`/`routes_write.py` pour
-  la résolution d'attributs hérités, `frontend/src/components/
-  Sidebar.tsx` pour l'affichage d'une hiérarchie).
-- **Statut** : 🔲 à faire — démarche interactive à ouvrir plus tard,
-  explicitement pas maintenant.
+- **Fichiers** : probablement `model/schema.json`,
+  `frontend/src/pages/NavigationPage.tsx`,
+  `frontend/src/pages/ConfigurationPage.tsx` si la configuration passe
+  par un rôle admin.
+- **Statut** : 🔲 à faire — démarche interactive à ouvrir.
+
+## 4. Vision ergonomique IHM (passe de design globale)
+
+> Demande utilisateur (2026-12-12) : « vision ergonomique IHM,
+> interactif speckit ? ».
+
+- **Contexte** : Mark 13 a traité une série d'actions ponctuelles
+  issues de l'audit UX (`doc/audit-ux-2026-12-09.md`) — Sidebar, tri/
+  filtre colonne, hiérarchie carte/domaine, URL, barre de contexte,
+  socle de composants, contrat d'erreur. Cette action propose une passe
+  de réflexion plus large : une vision ergonomique d'ensemble de l'IHM
+  plutôt qu'une série de correctifs ciblés — portée exacte non définie,
+  à clarifier entièrement en démarche interactive (périmètre : toutes
+  les pages ? un référentiel de design (couleurs, espacements,
+  typographie) formalisé au-delà du socle de composants déjà livré ?
+  nouvel audit, ou exploitation de l'audit existant qui reste
+  partiellement non traité ?).
+- **Correctif** : **démarche interactive à ouvrir** — rien à concevoir
+  avant cette discussion, le périmètre lui-même reste à définir avec
+  l'utilisateur.
+- **Speckit ?** Non, par défaut — même raisonnement que l'action 3 :
+  règle 1bis exige forme structurellement nouvelle ET ship en prod.
+  Une « vision ergonomique » est une démarche de cadrage/conception,
+  pas en soi un ship de code — elle produira probablement de nouvelles
+  actions de plan (comme l'audit UX a produit Mark 13), chacune évaluée
+  individuellement par la règle 1bis en fonction de ce qu'elle implique
+  concrètement. Ne pas présumer que Speckit s'applique avant de savoir
+  ce que cette vision produira réellement.
+- **Effort** : indéterminé avant la démarche interactive.
+- **Fichiers** : indéterminé.
+- **Statut** : 🔲 à faire — démarche interactive à ouvrir.
+
+## 5. Thread de vérification de connexion (reconnexion/déconnexion automatique)
+
+> Demande utilisateur (2026-12-12, reformulée) : « thread de check de
+> connexion qui remet à jour l'ajout ou la déconnexion, interactif,
+> speckit ? ».
+
+- **Existant (confirmé par lecture de code)** : il existe déjà un
+  mécanisme d'authentification RÉACTIF, pas proactif — `getValidAuthToken`
+  (`frontend/src/api.ts` ~ligne 92) vérifie la validité du token
+  uniquement au moment d'un appel réseau, et `setOnForcedLogout`
+  (~ligne 69, câblé dans `App.tsx` ~ligne 322) déclenche une
+  déconnexion forcée si un appel échoue pour cause d'authentification.
+  Aucun `setInterval`/polling périodique, aucune détection
+  `navigator.onLine`, aucun WebSocket — rien qui vérifie l'état de la
+  connexion en tâche de fond, indépendamment d'une action utilisateur.
+- **Correctif** : **démarche interactive à ouvrir** — portée exacte non
+  définie. Questions à poser le moment venu : le besoin est-il de
+  détecter une perte de connectivité réseau (offline/online navigateur)
+  ou une expiration de session (token Keycloak expiré sans action
+  utilisateur récente) ou les deux ? Vérification sur un intervalle
+  fixe (polling) ou réactive à un événement navigateur
+  (`navigator.onLine`, `visibilitychange`) ? Comportement souhaité à la
+  reconnexion après coupure : reconnexion silencieuse, bannière
+  d'information, ou re-demande de login si la session a expiré entre
+  temps ? Lien avec le Toast du socle partagé (action 9 de
+  `plan-mark13.md`) pour notifier l'utilisateur d'un changement d'état
+  de connexion ?
+- **Speckit ?** À déterminer une fois le périmètre connu (pas
+  tranchable maintenant, contrairement aux actions 3/4 ci-dessus) —
+  règle 1bis de `.claude/agents/orchestrateur.md` : si la démarche
+  interactive aboutit à un simple polling réactif sur le mécanisme
+  d'auth déjà existant (variation d'un pattern en place), pas de
+  Speckit, agents seuls ; si elle aboutit à une architecture réellement
+  nouvelle (ex. WebSocket de présence, synchronisation temps réel),
+  alors la condition (a) « forme structurellement nouvelle » serait
+  remplie et, si ça ship en prod (condition b, probable), Speckit +
+  agents se justifierait. Trancher APRÈS la démarche interactive, pas
+  avant.
+- **Effort** : indéterminé avant la démarche interactive.
+- **Fichiers** : `frontend/src/api.ts`, `frontend/src/App.tsx`,
+  probablement `frontend/src/components/Navbar.tsx`/`Sidebar.tsx` pour
+  l'affichage d'un indicateur d'état.
+- **Statut** : 🔲 à faire — démarche interactive à ouvrir.
+
+## 6. Remplacer Spec Kit par OpenSpec (convention projet)
+
+> Demande utilisateur (2026-12-12) : comparaison Spec Kit vs OpenSpec
+> demandée, puis précisée « OpenSpec serait pour remplacer Spec Kit,
+> pas en doublon ».
+
+- **Contexte** : le projet utilise Spec Kit depuis 2026-12-04 comme
+  convention optionnelle (règle 1bis de
+  `.claude/agents/orchestrateur.md` : Speckit + agents seulement si
+  forme structurellement nouvelle ET ship en prod), avec un seul pilote
+  réel à ce jour (`specs/001-datasource-requester/`,
+  `.specify/memory/constitution.md`). Recherche faite (WebSearch,
+  2026-12-12) : OpenSpec est une couche de continuité légère
+  (change-by-change, ~4 fichiers par changement, specs modifiables à
+  tout moment), plutôt pensée brownfield/solo-dev ; Spec Kit est une
+  couche de gouvernance plus lourde (pipeline séquentiel, ~7+ fichiers,
+  constitution immuable), plutôt pensée équipes/industries régulées.
+  Profil de ce projet (brownfield, utilisateur unique, cycle
+  orchestrateur→worker→testeur→pessimiste/candide→arbitrage qui fait
+  déjà office de gouvernance) jugé plus proche du profil cible
+  d'OpenSpec — investissement Spec Kit existant faible (une seule
+  feature pilote), coût de bascule jugé bas.
+- **Correctif — méthode de décision tranchée (2026-12-12)** : pas de
+  bascule directe. **Mini tradeoff réversible** avant toute décision
+  définitive : implémenter UNE MÊME fonctionnalité de test, deux fois,
+  une fois via le workflow Spec Kit existant (specify→plan→tasks→
+  implement), une fois via le workflow OpenSpec — en observant
+  spécifiquement quelle voie atteint un résultat fonctionnel correct le
+  plus vite. Décision finale (basculer réellement, ou rester sur Spec
+  Kit) prise seulement après ce test comparatif, pas avant — réversible
+  tant que le test n'a pas tranché (aucun changement de convention
+  engagé avant ce verdict).
+  - **Fonctionnalité de test** : à choisir au moment du dispatch, pas
+    figée à l'avance (2026-12-12 : « on verra quand on lancera »).
+    Reste la contrainte de départ : petite, mais assez représentative
+    pour que la comparaison soit significative — ni triviale au point
+    de ne rien démontrer, ni assez grosse pour biaiser le test en
+    faveur de l'un des deux workflows par pur volume.
+  - **Métrique de comparaison (tranchée 2026-12-12)** : les trois à la
+    fois, aucune ne prime sur les autres — temps réel écoulé (jusqu'à un
+    résultat fonctionnel validé, testeur vert), nombre d'allers-retours/
+    itérations de correction, ET nombre de tokens consommés (coût réel
+    du cycle). Relevées pour les deux workflows, comparées ensemble.
+  - Reste à définir en démarche interactive : que faire de l'historique
+    Spec Kit existant (`specs/001-datasource-requester/`,
+    `.specify/memory/constitution.md`) une fois la décision prise ;
+    workflow OpenSpec exact à mettre en place pour le test (installation
+    CLI/structure de fichiers).
+- **Effort** : faible/moyen — changement de convention et d'outillage,
+  pas de code applicatif du projet miami-vice lui-même touché au sens
+  strict (hors `.claude/agents/orchestrateur.md`, `resume.md`,
+  `.specify/`).
+- **Fichiers** : `.claude/agents/orchestrateur.md` (règle 1bis),
+  `resume.md` (section "Convention Speckit"), `.specify/` et
+  `specs/001-datasource-requester/` (devenir à trancher), installation
+  OpenSpec (CLI/structure de fichiers à mettre en place).
+- **Statut** : 🔲 à faire — démarche interactive à ouvrir.
+
+## 7. Supprimer le cache disque des icônes de classe générées à la volée
+
+> Demande utilisateur (2026-12-12) : « suppression sauvegarde svg
+> standard pour icon et création à la volée ».
+
+- **Existant (confirmé par lecture de code, `backend/files/
+  class_icon.py`)** : le fallback d'icône automatique (rond + initiales,
+  pour une classe sans logo ni icône manuelle) est mis en cache à DEUX
+  niveaux — mémoire process (dict par nom de classe) ET fichier sur
+  disque sous `<FILE_STORAGE_ROOT>/_class_icon_cache/<nom_classe>.svg`.
+  C'est précisément ce mécanisme qui produit les fichiers
+  `files/_class_icon_cache/*.svg` observés comme non trackés en
+  `git status` tout au long de cette session (`famille_pierre.svg`,
+  `gisement.svg`, `pierre.svg`) — du bruit git récurrent généré par la
+  simple consultation de ces classes dans l'app, jamais nettoyé.
+- **Correctif** : supprimer le cache DISQUE (`_cache_file_path`,
+  lecture/écriture de fichier dans `_class_icon_cache/`) — générer le
+  SVG à la volée à chaque appel (ou garder uniquement le cache mémoire
+  process, à trancher au dispatch : régénérer à CHAQUE requête a un
+  coût CPU négligeable vu la simplicité du SVG généré — rond + texte —
+  donc le cache mémoire seul pourrait suffire sans perte de
+  performance perceptible). Dans tous les cas, plus d'écriture sur le
+  `FILE_STORAGE_ROOT` pour ce besoin — élimine le bruit git et la
+  question de nettoyage de ces fichiers orphelins.
+- **Effort** : faible — retrait d'une fonction de cache disque dans un
+  seul fichier backend, pas de changement d'API ni de comportement
+  visible côté frontend (le SVG produit reste identique, juste non
+  persisté).
+- **Fichiers** : `backend/files/class_icon.py`.
+- **Statut** : 🔲 à faire — prête pour dispatch (pas de démarche
+  interactive nécessaire, correctif mécanique bien cadré par la lecture
+  de code déjà faite).
+
+## 8. Ajouter des hooks
+
+> Demande utilisateur (2026-12-12) : « ajouter des hooks ».
+
+- **Ambiguïté à lever en démarche interactive** : la demande ne précise
+  pas de quels hooks il s'agit. Au moins deux lectures possibles,
+  très différentes :
+  - **Hooks Claude Code** (`.claude/settings.json`, skill `update-config`
+    déjà disponible dans ce projet) : commandes shell automatiques
+    déclenchées par le harness à certains événements (avant/après un
+    outil, à l'arrêt d'une session, etc.) — ex. lancer un lint/format
+    automatique après chaque édition, bloquer certaines commandes.
+  - **Hooks applicatifs** (React, `frontend/src/`) : hooks personnalisés
+    (`useXxx`) pour factoriser une logique déjà dupliquée entre pages/
+    composants — à rapprocher de la règle permanente « vérifier
+    l'existant avant de réimplémenter » déjà appliquée au socle de
+    composants (action 9 de `plan-mark13.md`).
+  - Possible aussi : hooks git (pre-commit, etc.) — non mentionnés
+    jusqu'ici dans le projet, à confirmer si c'est ce qui est visé.
+- **Correctif** : **démarche interactive à ouvrir** — clarifier
+  d'abord LEQUEL de ces besoins (ou un autre) est visé avant toute
+  conception ; peuvent cohabiter (pas nécessairement exclusifs l'un de
+  l'autre) mais chacun aurait un périmètre/fichiers totalement
+  différents.
+- **Effort** : indéterminé avant clarification du périmètre.
+- **Fichiers** : indéterminé (dépend du type de hook visé).
+- **Statut** : 🔲 à faire — démarche interactive à ouvrir (clarifier le
+  type de hook avant tout).
+
+## 9. Définition de workflow configurant des contraintes
+
+> Demande utilisateur (2026-12-12) : « ajouter définition de workflow
+> qui va configurer des contraintes ».
+
+- **Ambiguïté à lever en démarche interactive** : portée non précisée.
+  Lectures possibles :
+  - Un **Workflow** (outil `Workflow` du harness Claude Code,
+    orchestration multi-agent scriptée) dédié à faire respecter
+    certaines contraintes du projet de façon systématique (ex. vérifier
+    qu'un correctif ne casse pas le baseline tsc/pytest avant tout
+    commit, équivalent scripté d'une partie du cycle déjà fait
+    manuellement par `orchestrateur`/`testeur-global`).
+  - Une **contrainte métier/applicative** dans `miami-vice` lui-même
+    (ex. un mécanisme de validation de règles configurables sur les
+    objets/classes, au-delà du RBAC et des contraintes de schéma
+    existantes) — différent d'un Workflow d'outillage, plutôt une
+    fonctionnalité produit.
+  - Lien possible avec l'action 6 (remplacement Spec Kit → OpenSpec) ou
+    l'action 8 (hooks) ci-dessus — à clarifier si ces 3 actions se
+    recoupent en réalité en un seul chantier de gouvernance/outillage,
+    ou si elles restent 3 besoins distincts.
+- **Correctif** : **démarche interactive à ouvrir** — clarifier d'abord
+  ce qu'on entend par « workflow » et par « contraintes » ici avant
+  toute conception ; vérifier aussi le chevauchement avec les actions
+  6/8 avant de les traiter comme 3 chantiers séparés.
+- **Effort** : indéterminé avant clarification du périmètre.
+- **Fichiers** : indéterminé.
+- **Statut** : 🔲 à faire — démarche interactive à ouvrir (clarifier le
+  sens de « workflow »/« contraintes » avant tout, et le chevauchement
+  éventuel avec les actions 6/8).
+
+## 10. Gestion/affichage de l'historique des valeurs d'attribut
+
+> Demande utilisateur (2026-12-12) : « ajouter gestion affichage
+> historique ».
+
+- **Existant (confirmé par lecture de code)** : le modèle de données
+  historise déjà chaque valeur d'attribut depuis Mark 2 action 6.0
+  (table `attribute_value`, colonnes `valid_from`/`valid_to` — une
+  valeur fermée `valid_to IS NOT NULL` n'est jamais supprimée). MAIS
+  toutes les routes de lecture actuelles (`routes_read.py`) ne
+  retournent QUE la valeur active (`valid_to IS NULL`) — aucune route
+  ni aucune page frontend n'expose l'historique des valeurs passées
+  d'un attribut/objet. Une tendance historique existe déjà par ailleurs
+  (`OverviewPage.tsx`, « Tendance historique », agrégat du nombre
+  d'objets dans le temps via `backend/scheduler.py`/APScheduler) — mais
+  c'est un comptage global, pas l'historique des valeurs d'un objet
+  précis. Les deux ne doivent pas être confondus : cette action porte
+  sur le second (historique par objet/attribut), pas sur la tendance
+  déjà existante.
+- **Correctif** : **démarche interactive à ouvrir** — pas de conception
+  tranchée ici. Questions à poser le moment venu : où afficher cet
+  historique (modale fiche objet, un onglet dédié, un indicateur
+  discret cliquable sur chaque attribut) ? Historique de tous les
+  attributs d'un objet ou un seul à la fois ? Nouvelle route backend
+  nécessaire (`GET /api/read/object/<id>/history` ou équivalent,
+  retournant les lignes fermées en plus de l'active) ? RBAC : les
+  mêmes règles de lecture que la valeur active s'appliquent-elles à son
+  historique (probable, mais à confirmer) ? Lien avec les attributs de
+  type `secret` (déjà traités à part, `reveal_object_secret`) — leur
+  historique est-il exposé de la même façon, ou explicitement exclu ?
+- **Effort** : indéterminé avant la démarche interactive — nouvelle
+  route backend probable + nouvelle UI frontend.
+- **Fichiers** : `backend/routes/routes_read.py`, probablement
+  `frontend/src/pages/NavigationPage.tsx` (modale fiche objet).
+- **Statut** : 🔲 à faire — démarche interactive à ouvrir.
