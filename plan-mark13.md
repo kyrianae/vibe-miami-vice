@@ -555,6 +555,16 @@
     correspondant du tunnel Sidebar pour édition — cohérent avec le
     pattern déjà en place (cliquer la sélection compacte d'un niveau du
     tunnel le rouvre).
+  - **Écart assumé** (correctif post revue croisée, 2026-12-10) : la
+    puce « filtres de colonne » (`ContextBar.tsx`) n'est volontairement
+    PAS cliquable, contrairement à la lettre de la ligne ci-dessus — ce
+    n'est pas un niveau du tunnel Sidebar mais une modale par colonne
+    propre à `NavigationPage.tsx`, sans équivalent `openTunnelLevel`.
+    Documenté aussi en commentaire de code dans `ContextBar.tsx`.
+    Autre écart lié : sur Dashboard/Overview, les puces classes/objets
+    masqués/filtres colonne (et le niveau 1) sont masquées entièrement,
+    pas seulement rendues non cliquables — ces pages ne consomment
+    aucun de ces états.
 - **Effort** : moyen — nouveau composant de barre de contexte, lecture
   du même état centralisé que l'action 7, pas de nouvelle source
   d'état à synchroniser.
@@ -562,8 +572,17 @@
   contexte partagé entre pages (ex.
   `frontend/src/components/ContextBar.tsx`), `Sidebar.tsx` (ouverture
   d'un niveau depuis une puce de la barre).
-- **Statut** : 🔲 à faire — spec actée (2026-12-10), prête pour
-  dispatch.
+- **Statut** : ✅ fait — ContextBar livrée (nouveau composant, props
+  depuis `App.tsx`, aucune nouvelle source d'état), mécanisme
+  `forwardRef`/`useImperativeHandle` sur `Sidebar` (`openTunnelLevel`/
+  `openSettings`/`resetTunnelView`) pour rouvrir un niveau tunnel ou
+  reset la vue depuis la barre, puces masquées entièrement sur
+  Dashboard/Overview (pas de narrowing trompeur), bouton « Tout
+  réinitialiser » ne touche pas le tenant, synchronisation URL
+  confirmée bidirectionnelle (effet de sync état→URL existant, aucun
+  second writer). 2 itérations (1 correctif : désync visuelle tunnel
+  après reset + masquage Dashboard/Overview + traçage écart puce
+  colonne). testeur-global vert.
 
 ## 9. Socle de composants partagés (IHM)
 

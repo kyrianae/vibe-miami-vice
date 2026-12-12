@@ -3259,3 +3259,88 @@ retirés), `frontend/src/types.ts` (`TunnelAxis` ajouté), `frontend/package.jso
 suppose que ces clés restent stables d'une ouverture à l'autre — cohérent
 avec le reste du fichier (même convention que `selectedClasses`), pas
 challengé plus avant.
+
+## 6.33 Barre de contexte partagée (`components/ContextBar.tsx`, ajout 2026-12-10, `plan-mark13.md` action 8)
+
+Nouveau composant **`frontend/src/components/ContextBar.tsx`**, affiché
+dans `App.tsx` en haut de `.main-content` (DANS la zone de contenu, pas
+au-dessus de `.layout` entier — le rail Sidebar, `position: relative`/
+`flex-shrink: 0` dans `.layout`, reste donc visible à gauche), sur **toutes
+les pages sauf Configuration** (pas de tunnel de filtrage actif sur cette
+page). Résume en puces l'état déjà centralisé dans `App.tsx` (même source
+que celle transmise à `Sidebar.tsx`/encodée en URL par §6.32) — **aucune
+nouvelle source de vérité**, ne lit/n'écrit jamais `URLSearchParams`
+directement, uniquement les setters `useState` déjà existants (eux-mêmes
+synchronisés vers l'URL par l'effet unique de §6.32).
+
+**Contenu résumé** (puces, seulement celles non vides) : tenant de travail
+(`workingTenant`, omise si "Tous"/`null`), niveau 1 du tunnel (`axis` +
+`selectedLayers`/`selectedModules` selon l'axe actif), niveau 2
+(`selectedClasses`), niveau 3 (`hiddenObjectIds`, "N objets masqués"), et —
+uniquement transmis par `App.tsx` sur la page Navigation (`columnFilters:
+page === 'navigation' ? columnFilters : null`) — un résumé des filtres de
+colonne actifs (`NavigationPage.tsx`, §6.30). Résumé concis : ≤ 3 valeurs
+listées nommément, au-delà un simple compte (ex. "Classes : A, B" vs "5
+classes"). Aucune puce = bandeau neutre "Aucun narrowing actif".
+
+**Correctif post revue croisée (2026-12-10)** : sur Dashboard/Overview
+(`canReopenTunnel` false), les puces niveau 1/classes/objets masqués/
+filtres colonne sont **masquées entièrement** (pas seulement non
+cliquables) — ces pages ne consomment aucun de ces états
+(`DashboardPage.tsx`/`OverviewPage.tsx` ne reçoivent que `readOnly`/
+`workingTenant`), les afficher serait un narrowing visible mais mensonger
+(aucun filtrage réel sur la page courante). Seule la puce tenant y reste
+affichée. Conséquence : le bouton « Tout réinitialiser » y est également
+masqué (plus rien d'autre à réinitialiser, le reset ne touche de toute
+façon pas le tenant).
+
+**Bouton « Tout réinitialiser »** (affiché seulement si au moins un des
+champs ci-dessous est non vide ET `canReopenTunnel`, masqué sinon) : vide
+`selectedLayers`/`selectedModules`/`selectedClasses`/`hiddenObjectIds`/
+`columnFilters` (narrowing = rien, périmètre RBAC normal affiché) — **ne
+touche pas** `workingTenant`, inchangé. Appelle aussi
+`sidebarRef.current?.resetTunnelView()` (ajout `SidebarHandle`, voir
+ci-dessous) pour resynchroniser l'affichage du panneau tunnel Sidebar
+(niveau/collapse), sinon celui-ci restait figé visuellement après un reset
+déclenché depuis la ContextBar (`level1Done`/`level2Done`/
+`level3Collapsed`/`openLevel` étant des `useState` lazy-init jamais
+resynchronisés depuis les props après montage).
+
+**Puces cliquables → réouverture du niveau Sidebar correspondant** :
+mécanisme `forwardRef`/`useImperativeHandle` — `Sidebar.tsx` exporte
+désormais `SidebarHandle { openTunnelLevel(level: 1|2|3), openSettings(),
+resetTunnelView() }` (composant converti en `forwardRef<SidebarHandle,
+SidebarProps>`), qui en interne fait `setPinned(true)` + `setOpenLevel(level)`
+(+ marque `level1Done`/`level2Done` acquis si on saute directement à un
+niveau aval) pour `openTunnelLevel`, `setSettingsOpen(true)` pour
+`openSettings`, et remet `level1Done=false`/`level2Done=false`/
+`level3Collapsed=false`/`openLevel=1` pour `resetTunnelView` (appelé par
+`onResetAll`, voir ci-dessus) — `pinned`/`openLevel`/`settingsOpen`
+**restent 100% internes** à `Sidebar.tsx`, pas liftés dans `App.tsx` (choix
+délibéré, trop invasif pour ce seul besoin). `App.tsx` détient `const
+sidebarRef = useRef<SidebarHandle>(null)`, passé à `<Sidebar
+ref={sidebarRef} .../>`, et transmet à `<ContextBar onReopenLevel={(level)
+=> sidebarRef.current?.openTunnelLevel(level)} onReopenSettings={() =>
+sidebarRef.current?.openSettings()} .../>`. Puce tenant → `openSettings`
+(panneau Réglages, §6.27/6.31) ; puce niveau 1/2/3 → `openTunnelLevel(1|2|3)`
+— seulement actives si `canReopenTunnel` (`page === 'navigation' || page ===
+'diagramme'`, même condition que `showFilterTunnel` de `Sidebar.tsx`). Si
+`canReopenTunnel` est faux (Dashboard/Overview), ces puces ne sont pas
+seulement non cliquables : elles sont **entièrement absentes** (voir
+correctif ci-dessus), le panneau tunnel n'existant pas sur ces pages. Puce
+filtres de colonne : **jamais cliquable** — ce n'est pas un niveau du
+tunnel Sidebar mais une modale par colonne propre à `NavigationPage.tsx`,
+aucun mécanisme de réouverture associé (écart assumé vis-à-vis de la
+lettre littérale de la spec initiale "chaque puce est cliquable", tracé
+dans `plan-mark13.md` §8).
+
+**Fichiers** : `frontend/src/components/ContextBar.tsx`,
+`frontend/src/components/Sidebar.tsx` (`forwardRef`/`useImperativeHandle`,
+export `SidebarHandle`/`TunnelLevel`, `resetTunnelView`), `frontend/src/App.tsx`
+(`sidebarRef`, rendu de `<ContextBar>`, callback `onResetAll`),
+`frontend/src/styles.css` (`.context-bar*`).
+
+**Points d'incertitude/choix assumés par le worker** :
+- Format des puces (seuil "≤ 3 valeurs nommées sinon un compte") choisi
+  librement (spec laissait le format "à discrétion"), pas challengé plus
+  avant.

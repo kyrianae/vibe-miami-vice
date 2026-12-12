@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import {
   apiReadClasses, apiGetDefaultLayers, apiReadObjects, apiCountObjects,
   clearTokens, apiGetKnownTenants, WORKING_TENANT_DEFAULT_SENTINEL,
@@ -136,11 +136,21 @@ export interface SidebarProps {
   onWorkingTenantChange: (tenant: string | null) => void;
 }
 
-type TunnelLevel = 1 | 2 | 3;
+export type TunnelLevel = 1 | 2 | 3;
 
 const classKey = (c: { module: string; class: string }) => `${c.module}::${c.class}`;
 
-export default function Sidebar({
+// Réouverture ciblée depuis la ContextBar (plan-mark13.md action 8) : seule
+// API exposée hors props - `pinned`/`openLevel`/`settingsOpen` restent du
+// state 100% interne à Sidebar (pas liftés dans App.tsx, trop invasif pour
+// ce seul besoin), un `ref` ciblé suffit à les piloter depuis l'extérieur.
+export interface SidebarHandle {
+  openTunnelLevel: (level: TunnelLevel) => void;
+  openSettings: () => void;
+  resetTunnelView: () => void;
+}
+
+const Sidebar = forwardRef<SidebarHandle, SidebarProps>(function Sidebar({
   page,
   onPageChange,
   axis,
@@ -166,7 +176,7 @@ export default function Sidebar({
   onHiddenObjectIdsChange,
   workingTenant,
   onWorkingTenantChange,
-}: SidebarProps) {
+}: SidebarProps, ref) {
   const [classes, setClasses] = useState<ClassInfo[]>([]);
   const [defaultLayers, setDefaultLayers] = useState<string[]>([]);
   // Registre des tenants connus (plan-mark5.md action 12, migré depuis
@@ -443,6 +453,30 @@ export default function Sidebar({
     { value: 'diagramme', icon: '🌳', label: 'Diagramme' },
   ];
   const overviewIcon: { value: Page; icon: string; label: string } = { value: 'overview', icon: '🌡️', label: 'Overview' };
+
+  // Réouverture ciblée (ContextBar, plan-mark13.md action 8) : épingle le
+  // panneau (sinon le niveau rouvert resterait caché derrière le rail tant
+  // qu'aucun survol/focus) et marque les niveaux précédents "faits" quand on
+  // saute directement à un niveau aval (ex. niveau 3 depuis une puce objets
+  // sans jamais passer par les niveaux 1/2) - mêmes gardes que `level1Done`/
+  // `level2Done` ci-dessus, sinon le panneau niveau 2/3 refuserait de
+  // s'afficher (`level1Done`/`level2Done` conditionnent déjà le rendu plus
+  // bas).
+  useImperativeHandle(ref, () => ({
+    openTunnelLevel: (level: TunnelLevel) => {
+      setPinned(true);
+      if (level >= 2) setLevel1Done(true);
+      if (level >= 3) setLevel2Done(true);
+      setOpenLevel(level);
+    },
+    openSettings: () => setSettingsOpen(true),
+    resetTunnelView: () => {
+      setLevel1Done(false);
+      setLevel2Done(false);
+      setLevel3Collapsed(false);
+      setOpenLevel(1);
+    },
+  }), []);
 
   return (
     <aside className={`sidebar ${pinned ? 'pinned' : ''} ${settingsOpen ? 'settings-open' : ''}`}>
@@ -772,4 +806,6 @@ export default function Sidebar({
       )}
     </aside>
   );
-}
+});
+
+export default Sidebar;

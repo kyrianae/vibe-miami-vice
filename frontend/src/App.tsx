@@ -1,7 +1,8 @@
 import { useState, useEffect, useRef } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import Navbar from './components/Navbar';
-import Sidebar from './components/Sidebar';
+import Sidebar, { type SidebarHandle } from './components/Sidebar';
+import ContextBar from './components/ContextBar';
 import LoginScreen from './components/LoginScreen';
 import ConfigurationPage from './pages/ConfigurationPage';
 import NavigationPage from './pages/NavigationPage';
@@ -117,6 +118,11 @@ export default function App() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const page = pageFromPathname(location.pathname);
+  // Réouverture ciblée du tunnel Sidebar depuis la ContextBar (plan-mark13.md
+  // action 8) : `pinned`/`openLevel`/`settingsOpen` restent du state interne
+  // à Sidebar.tsx, non liftés ici - seul un `ref` ciblé (SidebarHandle) est
+  // nécessaire pour les piloter depuis une puce de la ContextBar.
+  const sidebarRef = useRef<SidebarHandle>(null);
 
   // Cohabitation URL/localStorage (correctif régression plan-mark13.md
   // action 7) : résolution PAR CHAMP, plus par flag global - un lien partagé
@@ -455,6 +461,7 @@ export default function App() {
             panneau de tunnel Filtres (classes/modules/objets), lui, reste
             masqué sur ces deux pages (prop `page`, non pertinent). */}
         <Sidebar
+          ref={sidebarRef}
           page={page}
           onPageChange={goToPage}
           axis={axis}
@@ -482,6 +489,34 @@ export default function App() {
           onWorkingTenantChange={setWorkingTenant}
         />
         <div className="main-content">
+          {/* ContextBar (plan-mark13.md action 8) : pas sur Configuration
+              (pas de tunnel de filtrage actif sur cette page, son narrowing
+              n'a pas de sens) - canReopenTunnel aligné sur `showFilterTunnel`
+              de Sidebar.tsx (panneau tunnel absent sur Dashboard/Overview),
+              columnFilters uniquement transmis sur Navigation (seule page
+              consommant ce filtrage par colonne). */}
+          {page !== 'configuration' && (
+            <ContextBar
+              workingTenant={workingTenant}
+              axis={axis}
+              selectedLayers={selectedLayers}
+              selectedModules={selectedModules}
+              selectedClasses={selectedClasses}
+              hiddenObjectIds={hiddenObjectIds}
+              columnFilters={page === 'navigation' ? columnFilters : null}
+              canReopenTunnel={page === 'navigation' || page === 'diagramme'}
+              onReopenLevel={(level) => sidebarRef.current?.openTunnelLevel(level)}
+              onReopenSettings={() => sidebarRef.current?.openSettings()}
+              onResetAll={() => {
+                setSelectedLayers(new Set());
+                setSelectedModules(new Set());
+                setSelectedClasses(new Set());
+                setHiddenObjectIds(new Set());
+                setColumnFilters({});
+                sidebarRef.current?.resetTunnelView();
+              }}
+            />
+          )}
           {page === 'configuration' ? (
             <ConfigurationPage
               selectedModule={selectedModule}

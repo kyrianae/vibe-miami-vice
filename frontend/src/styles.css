@@ -640,6 +640,62 @@ body {
   height: 100%;
 }
 
+/* ContextBar (plan-mark13.md action 8) : au-dessus du contenu de chaque
+   page, DANS `.main-content` (pas au-dessus de `.layout` entier) - le rail
+   Sidebar reste ainsi visible à gauche, seule la zone de contenu se décale
+   verticalement. */
+.context-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+  padding: 8px 12px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+}
+
+.context-bar-empty {
+  justify-content: flex-start;
+}
+
+.context-bar-empty-label {
+  font-size: 12px;
+  color: var(--color-text-muted);
+  font-style: italic;
+}
+
+.context-bar-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.context-bar-chip {
+  display: inline-block;
+  padding: 3px 10px;
+  border-radius: 10px;
+  font-size: 12px;
+  background: var(--color-bg);
+  border: 1px solid var(--color-border);
+  color: var(--color-text);
+}
+
+.context-bar-chip-clickable {
+  cursor: pointer;
+}
+
+.context-bar-chip-clickable:hover {
+  border-color: var(--color-accent);
+  color: var(--color-accent);
+}
+
+.context-bar-reset-btn {
+  flex-shrink: 0;
+}
+
 /* Cards */
 .card {
   background: var(--color-surface);
