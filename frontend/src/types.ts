@@ -186,6 +186,18 @@ export interface ClassInfo {
   attributes: AttributeDefinition[];
 }
 
+// Vue de colonnes nommée (bake-off colonnes/vues, piste OpenSpec) : un
+// ensemble ordonné de noms d'attributs visibles, sauvegardé pour une
+// classe (class_db_id ci-dessus). La vue implicite "Défaut" (toutes les
+// colonnes, ordre du schéma) n'a jamais de représentant ici - elle
+// correspond à "aucune ColumnView sélectionnée", calculée depuis
+// ClassInfo.attributes directement.
+export interface ColumnView {
+  id: number;
+  name: string;
+  columns: string[];
+}
+
 // Entrée de GET /api/logos (plan-mark3.md action 4, point 2/3) : emplacement
 // PHYSIQUE déjà aplati (jamais un pointeur "ref:" intermédiaire, voir
 // backend/routes_files.py) d'un logo actuellement actif sur un objet,

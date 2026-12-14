@@ -82,6 +82,26 @@ CREATE TABLE class (
     UNIQUE(module_id, name)
 );
 
+-- Vues de colonnes nommées, par classe (bake-off colonnes/vues, piste
+-- OpenSpec) : stockage DÉDIÉ, FK vers class.id (id stable, cf. commentaire
+-- ci-dessus). Table multi-ligne (plusieurs vues nommées par classe) -
+-- pas de colonne owner/privé : aucune restriction de rôle sur ce
+-- périmètre, toute vue créée est visible par tous dès sa création. La
+-- vue "Défaut" (toutes les colonnes, ordre du schéma) n'est jamais
+-- stockée ici, elle est calculée côté frontend à partir de
+-- class.attributes quand aucune ligne de cette table n'est sélectionnée.
+CREATE TABLE column_view (
+    id SERIAL PRIMARY KEY,
+    class_id INTEGER NOT NULL REFERENCES class(id),
+    name TEXT NOT NULL,
+    -- Liste JSON ordonnée des noms d'attributs visibles, dans l'ordre
+    -- d'affichage choisi (sous-ensemble ordonné de class.attributes) -
+    -- même convention qu'attributes lui-même (ordre = ordre du tableau).
+    columns JSONB NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    UNIQUE(class_id, name)
+);
+
 -- Configuration applicative générique clé/valeur (plan-mark2.md action 6.2) :
 -- une colonne dédiée par paramètre futur serait moins cohérent avec la
 -- philosophie dynamique du reste du projet.

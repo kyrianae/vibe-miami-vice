@@ -292,31 +292,51 @@
   configuration par classe (`card_visible_domains` pour la vue carte,
   action 6 ; `icon`/`layers`/`tenants` par classe) — cette action
   ajouterait un mécanisme analogue pour les colonnes de la vue tableau.
-- **Correctif** : **démarche interactive à ouvrir** — pas de conception
-  tranchée ici. Questions à poser le moment venu : configuration par
-  classe stockée dans `model/schema.json` (nouveau champ, ex.
-  `table_visible_columns`, même esprit que `card_visible_domains`) ou
-  préférence utilisateur côté frontend (localStorage/URL, pas dans le
-  schéma partagé) ? Qui peut la modifier (toute personne qui consulte
-  la vue, ou seulement un rôle admin via `ConfigurationPage.tsx`,
-  cohérent avec les autres réglages de palette/icône) ? Réordonnancement
-  des colonnes inclus, ou seulement afficher/masquer ? Interaction avec
-  le tri/filtre de colonne déjà livré (action 2 de `plan-mark13.md`) —
-  une colonne masquée perd-elle aussi son tri/filtre actif ?
-- **Speckit ?** Non — règle 1bis de `.claude/agents/orchestrateur.md` :
-  Speckit + agents exige à la fois (a) une forme structurellement
-  nouvelle ET (b) un ship en prod. Ici, (b) est probable mais (a) ne
-  l'est pas : une config par classe stockée dans le schéma est une
-  variation d'un pattern déjà en place (`card_visible_domains`,
-  `known_tenants`, palette de couleurs de l'action 5 de
-  `plan-mark13.md`), pas une forme nouvelle. Cycle agents seuls, comme
-  le reste du projet.
-- **Effort** : indéterminé avant la démarche interactive.
-- **Fichiers** : probablement `model/schema.json`,
-  `frontend/src/pages/NavigationPage.tsx`,
-  `frontend/src/pages/ConfigurationPage.tsx` si la configuration passe
-  par un rôle admin.
-- **Statut** : 🔲 à faire — démarche interactive à ouvrir.
+- **Correctif — livré (2026-12-15), via bake-off méthodologique** :
+  démarche interactive tranchée pour servir de 2e spec figée de test
+  (`etude/bakeoff-colonnes-vues/`, après celui de la Navbar) — stockage
+  **en base** (pas `model/schema.json`, pas localStorage), une **vue** =
+  ensemble nommé de colonnes visibles + ordre, par (module, classe) ;
+  une vue "Défaut" implicite (toutes colonnes, ordre schéma) toujours
+  disponible sans être stockée ; **aucune restriction de rôle** ;
+  afficher/masquer + réordonnancement tous les deux dans le périmètre ;
+  masquer une colonne triée/filtrée réinitialise son tri/filtre actif
+  (interaction avec l'action 2 de `plan-mark13.md`).
+  - **Implémentation retenue** : piste **OpenSpec** (commit source
+    `5cf8091` sur `bakeoff-colonnes-openspec`, cherry-pické sélectivement
+    sur master — tooling d'installation OpenSpec écarté, code +
+    documentation du changement conservés). Choisie plutôt que Spec Kit
+    (solide mais pas de FK vers `class.id`, coût légèrement supérieur) et
+    qu'agents seuls (correcte, 2 bugs mineurs trouvés par la revue
+    croisée, mais la plus chère des 3 pour cette taille de feature —
+    overhead du dispatch multi-agent qui grandit avec la taille de la
+    tâche). OpenSpec retenue pour : une vraie **FK `class_id →
+    class.id`** (`UNIQUE(class_id, name)`) plutôt qu'un couple
+    `(module, class)` en texte libre — alignée avec la direction déjà
+    actée de l'action 1f de ce même plan (remplacer le matching par nom
+    par de vraies jointures) — et la vérification SQL la plus rigoureuse
+    (contrainte/FK confirmées contre un vrai conteneur Postgres jetable,
+    pas seulement des tests avec DB simulée). Comparaison complète :
+    `etude/bakeoff-colonnes-vues/comparaison.md`.
+  - Les 3 implémentations alternatives restent disponibles sur
+    `bakeoff-colonnes-speckit`/`bakeoff-colonnes-openspec`/`bakeoff-
+    colonnes-agents`, non supprimées.
+- **Speckit ?** Non (confirmé a posteriori) — règle 1bis de
+  `.claude/agents/orchestrateur.md` : variation d'un pattern déjà en
+  place, pas une forme structurellement nouvelle. Utilisé uniquement
+  comme piste de comparaison du bake-off, pas comme convention réelle
+  du projet pour cette action.
+- **Effort** : moyen (confirmé a posteriori) — table SQL dédiée, routes
+  CRUD, UI complète (masquer/réordonner/sauvegarder/basculer).
+- **Fichiers** : `sql/init.sql` (table `column_view`),
+  `backend/routes/routes_read.py`, `backend/tests/test_column_views.py`,
+  `frontend/src/pages/NavigationPage.tsx`, `frontend/src/api.ts`,
+  `frontend/src/types.ts`, `frontend/tests/e2e/column-views.spec.ts`,
+  `openspec/changes/column-views/` (documentation du changement,
+  conservée).
+- **Statut** : ✅ fait — mergé sur master, 14/14 tests dédiés + suite
+  backend complète 407/408 (1 échec préexistant sans lien), `tsc -b`
+  propre.
 
 ## 4. Vision ergonomique IHM (passe de design globale)
 
