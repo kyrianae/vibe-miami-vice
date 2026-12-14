@@ -135,6 +135,63 @@ body {
   flex: 1;
 }
 
+/* Bandeau de recherche Navbar (plan-mark14.md action 2, bake-off Spec Kit,
+   specs/002-navbar-recherche/) : zone de texte + liste déroulante de
+   résultats en overlay (absolute, ne pousse jamais le reste de la Navbar). */
+.navbar-search {
+  position: relative;
+  flex: 1;
+  max-width: 420px;
+}
+
+.navbar-search-input {
+  width: 100%;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 4px;
+  color: var(--color-text);
+  padding: 8px 12px;
+  font-size: 14px;
+}
+
+.navbar-search-input::placeholder {
+  color: var(--color-text-muted);
+}
+
+.navbar-search-results {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  background: var(--color-surface, #1e1e1e);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 4px;
+  list-style: none;
+  margin: 0;
+  padding: 4px 0;
+  max-height: 320px;
+  overflow-y: auto;
+  z-index: 110;
+}
+
+.navbar-search-result {
+  padding: 8px 12px;
+  font-size: 13px;
+  color: var(--color-text);
+  cursor: pointer;
+}
+
+.navbar-search-result:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.navbar-search-no-results {
+  padding: 8px 12px;
+  font-size: 13px;
+  color: var(--color-text-muted);
+  font-style: italic;
+}
+
 /* Écran de connexion obligatoire (plan-mark8.md action 1) : logo stylisé
    en texte/CSS (pas d'asset image dans le projet), cohérent avec le <h1>
    accentué de la Navbar. */

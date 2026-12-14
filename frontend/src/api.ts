@@ -212,8 +212,24 @@ export const apiReadModule = (module: string) =>
 export const apiReadObjects = () =>
   fetchJsonTenantScoped<ObjectSummary[]>(`${BASE}/read/objects`);
 
+// Cache mémoire partagé, write-through (plan-mark14.md action 2, Navbar
+// recherche - bake-off Spec Kit) : alimenté par CHAQUE appel réussi à
+// apiReadObject() ci-dessous, où qu'il ait lieu dans l'app (NavigationPage,
+// DiagramPage, ObjectGraphExplorer...) - jamais de fetch déclenché par ce
+// module lui-même. Permet à Navbar.tsx de rechercher sur les valeurs
+// d'attributs déjà chargées ailleurs dans la session sans introduire de
+// nouvel appel réseau (cf. specs/002-navbar-recherche/research.md
+// Decision 2). Pas de limite de taille/éviction : même durée de vie que
+// l'onglet, cohérent avec le volume déjà manipulé par NavigationPage.tsx.
+const objectDetailCache = new Map<number, ObjectDetail>();
+
+export const getCachedObjectDetails = (): ReadonlyMap<number, ObjectDetail> => objectDetailCache;
+
 export const apiReadObject = (id: number) =>
-  fetchJson<ObjectDetail>(`${BASE}/read/object/${id}`);
+  fetchJson<ObjectDetail>(`${BASE}/read/object/${id}`).then((detail) => {
+    objectDetailCache.set(detail.id, detail);
+    return detail;
+  });
 
 // Relations directes (1 niveau, les deux sens) d'un objet (plan-mark5.md
 // action 4) : support du mini-graphe incrémental d'ObjectGraphExplorer.tsx,

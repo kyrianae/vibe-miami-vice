@@ -11,7 +11,7 @@ import DashboardPage from './pages/DashboardPage';
 import OverviewPage from './pages/OverviewPage';
 import { getValidAuthToken, setOnForcedLogout, setWorkingTenant as setWorkingTenantInApi, WORKING_TENANT_DEFAULT_SENTINEL } from './api';
 import { getAuthInfo, type AuthInfo } from './auth';
-import type { ViewMode, CardsPerRow, Page, Theme, TunnelAxis } from './types';
+import type { ViewMode, CardsPerRow, Page, Theme, TunnelAxis, ObjectSummary } from './types';
 import { parseStringSetParam, parseNumberSetParam, setOrDeleteParam, setOrDeleteSetParam, parseColState, serializeColState, type ColumnSortState, type ColumnFiltersState } from './urlState';
 
 // Page <-> route React Router (plan-mark13.md action 7) : remplace l'ancien
@@ -389,6 +389,29 @@ export default function App() {
     navigate({ pathname: PAGE_PATHS[next], search: location.search });
   };
 
+  // Sélection d'un résultat de recherche Navbar (plan-mark14.md action 2,
+  // bake-off Spec Kit, specs/002-navbar-recherche/research.md Decision 3) :
+  // garantit que l'objet choisi reste visible même si le narrowing courant
+  // du tunnel Sidebar l'exclurait autrement - remise à "tout visible" des
+  // niveaux 1/2 (plutôt qu'un ajustement chirurgical, qui exigerait de
+  // connaître les layers de la classe de l'objet ici) + retrait du
+  // masquage individuel niveau 3 s'il y figurait, puis navigation vers la
+  // page Navigation (seule page où la sélection est visible) et sélection
+  // effective de l'objet - même effet qu'un clic direct sur sa ligne.
+  const handleSearchSelectObject = (obj: ObjectSummary) => {
+    setSelectedLayers(new Set());
+    setSelectedModules(new Set());
+    setSelectedClasses(new Set());
+    setHiddenObjectIds((prev) => {
+      if (!prev.has(obj.id)) return prev;
+      const next = new Set(prev);
+      next.delete(obj.id);
+      return next;
+    });
+    if (page !== 'navigation') goToPage('navigation');
+    setSelectedObjectId(obj.id);
+  };
+
   // Sync état -> URL (plan-mark13.md action 7) : un seul effet, qui réécrit
   // en continu tenant/axis/layers/modules/classes/hidden/view/cards PLUS
   // `colstate` (propre à NavigationPage.tsx) à chaque changement - l'URL
@@ -452,7 +475,7 @@ export default function App() {
 
   return (
     <>
-      <Navbar />
+      <Navbar workingTenant={workingTenant} onSelectSearchResult={handleSearchSelectObject} />
       <div className="layout">
         {/* Sidebar toujours montée (plan-mark13.md action 11) : le rail
             d'icônes est désormais le point d'entrée de navigation entre les
