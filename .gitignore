@@ -7,3 +7,4 @@ frontend/node_modules/
 frontend/test-results/
 frontend/playwright-report/
 frontend/tests/e2e/.auth/
+files/_class_icon_cache/
