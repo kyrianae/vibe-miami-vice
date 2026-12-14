@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import Navbar from './components/Navbar';
 import Sidebar, { type SidebarHandle } from './components/Sidebar';
@@ -11,8 +11,18 @@ import DashboardPage from './pages/DashboardPage';
 import OverviewPage from './pages/OverviewPage';
 import { getValidAuthToken, setOnForcedLogout, setWorkingTenant as setWorkingTenantInApi, WORKING_TENANT_DEFAULT_SENTINEL } from './api';
 import { getAuthInfo, type AuthInfo } from './auth';
-import type { ViewMode, CardsPerRow, Page, Theme, TunnelAxis } from './types';
+import type { ViewMode, CardsPerRow, Page, Theme, TunnelAxis, ObjectSummary, ObjectDetail, ClassInfo } from './types';
 import { parseStringSetParam, parseNumberSetParam, setOrDeleteParam, setOrDeleteSetParam, parseColState, serializeColState, type ColumnSortState, type ColumnFiltersState } from './urlState';
+
+// Instantané objets/détails/classes déjà chargés par NavigationPage (bake-off
+// OpenSpec, change navbar-search) : publié par NavigationPage via
+// onObjectsSnapshotChange, lu par Navbar pour sa recherche - voir
+// openspec/changes/navbar-search/design.md ("Snapshot lifted via callback").
+interface ObjectsSnapshot {
+  objects: ObjectSummary[];
+  detailCache: Record<number, ObjectDetail>;
+  classes: ClassInfo[];
+}
 
 // Page <-> route React Router (plan-mark13.md action 7) : remplace l'ancien
 // state `page` piloté uniquement en mémoire - la page active est désormais
@@ -198,6 +208,19 @@ export default function App() {
   // (actif même en readOnly), consommé par DiagramPage.tsx/
   // ObjectGraphExplorer.tsx en vue "incrémentale".
   const [selectedObjectId, setSelectedObjectId] = useState<number | null>(null);
+  // Instantané objets/détails/classes (bake-off OpenSpec, change
+  // navbar-search) : dernière valeur publiée par NavigationPage, lue par
+  // Navbar pour sa recherche - null tant que NavigationPage n'a jamais été
+  // montée (rien à chercher). Callback à identité stable (useCallback sans
+  // dépendance) pour ne jamais redéclencher l'effet de publication côté
+  // NavigationPage.
+  const [objectsSnapshot, setObjectsSnapshot] = useState<ObjectsSnapshot | null>(null);
+  const handleObjectsSnapshotChange = useCallback(
+    (objects: ObjectSummary[], detailCache: Record<number, ObjectDetail>, classes: ClassInfo[]) => {
+      setObjectsSnapshot({ objects, detailCache, classes });
+    },
+    [],
+  );
   const [authInfo, setAuthInfo] = useState<AuthInfo>(() => getAuthInfo(null));
   // Écran de connexion obligatoire (plan-mark8.md action 1) : null = aucun
   // token encore vérifié (chargement initial), false = non authentifié,
@@ -452,7 +475,7 @@ export default function App() {
 
   return (
     <>
-      <Navbar />
+      <Navbar objectsSnapshot={objectsSnapshot} onSelectObject={setSelectedObjectId} onGoToNavigation={() => goToPage('navigation')} />
       <div className="layout">
         {/* Sidebar toujours montée (plan-mark13.md action 11) : le rail
             d'icônes est désormais le point d'entrée de navigation entre les
@@ -562,6 +585,7 @@ export default function App() {
               onColumnSortChange={setColumnSort}
               columnFilters={columnFilters}
               onColumnFiltersChange={setColumnFilters}
+              onObjectsSnapshotChange={handleObjectsSnapshotChange}
             />
           )}
         </div>

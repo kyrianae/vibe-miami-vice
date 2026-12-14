@@ -1,7 +1,7 @@
 import { useEffect, useState, useCallback, useRef, useMemo, type Dispatch, type SetStateAction, type MouseEvent } from 'react';
 import { apiReadObjects, apiReadObject, apiWriteObject, apiWriteObjectCreateMultipart, apiWriteAttribute, apiDeleteObject, apiReadClasses, apiWriteObjectFile, apiReadObjectFileBlob, apiListLogos, apiSetObjectFileReference, apiSuggest, apiRevealSecret, apiGetKnownTenants } from '../api';
 import type { ObjectSummary, ObjectDetail, ClassInfo, AttributeDefinition, LogoEntry, ViewMode, CardsPerRow } from '../types';
-import { isFieldVisible, objectDetailToValues } from '../types';
+import { isFieldVisible, objectDetailToValues, resolveDisplayName as resolveDisplayNameShared } from '../types';
 import type { AuthInfo } from '../auth';
 import type { ColumnSortState, ColumnFiltersState } from '../urlState';
 import Modal from '../components/Modal';
@@ -612,6 +612,12 @@ interface NavigationPageProps {
   onColumnSortChange: Dispatch<SetStateAction<ColumnSortState>>;
   columnFilters: ColumnFiltersState;
   onColumnFiltersChange: Dispatch<SetStateAction<ColumnFiltersState>>;
+  // Instantané objets/détails/classes (bake-off OpenSpec, change
+  // navbar-search) : NavigationPage reste seul propriétaire/chargeur de ces
+  // données - ce callback optionnel publie juste leur dernière valeur vers
+  // App.tsx, pour que la Navbar (montée hors de cette page) puisse y
+  // chercher sans dupliquer le fetch ni toucher à la logique ci-dessous.
+  onObjectsSnapshotChange?: (objects: ObjectSummary[], detailCache: Record<number, ObjectDetail>, classes: ClassInfo[]) => void;
 }
 
 // Classe visible pour le filtre layer actif (plan-mark3.md action 14,
@@ -698,7 +704,7 @@ interface JointEdit {
   selected: number[];
 }
 
-export default function NavigationPage({ selectedModule, selectedClass, selectedModules, selectedClasses, readOnly, authInfo, selectedLayers, selectedObjectId, onSelectObject, viewMode, cardsPerRow, workingTenant, columnSort, onColumnSortChange, columnFilters, onColumnFiltersChange }: NavigationPageProps) {
+export default function NavigationPage({ selectedModule, selectedClass, selectedModules, selectedClasses, readOnly, authInfo, selectedLayers, selectedObjectId, onSelectObject, viewMode, cardsPerRow, workingTenant, columnSort, onColumnSortChange, columnFilters, onColumnFiltersChange, onObjectsSnapshotChange }: NavigationPageProps) {
   const [objects, setObjects] = useState<ObjectSummary[]>([]);
   const [detailCache, setDetailCache] = useState<Record<number, ObjectDetail>>({});
   const [loadingIds, setLoadingIds] = useState<Set<number>>(new Set());
@@ -740,6 +746,13 @@ export default function NavigationPage({ selectedModule, selectedClass, selected
   // Distingue "liste vide" de "échec du chargement" (plan-mark13.md action
   // 10, audit UX 3.8/9.1) pour le rendu de la grille d'objets ci-dessous.
   const [objectsLoadFailed, setObjectsLoadFailed] = useState(false);
+
+  // Publication de l'instantané objects/detailCache/classes (bake-off
+  // OpenSpec, change navbar-search) : simple effet de lecture, ne modifie
+  // jamais ces états - voir onObjectsSnapshotChange ci-dessus.
+  useEffect(() => {
+    onObjectsSnapshotChange?.(objects, detailCache, classes);
+  }, [objects, detailCache, classes, onObjectsSnapshotChange]);
 
   // Form state (create + edit modal)
   const [newModule, setNewModule] = useState('');
@@ -982,28 +995,13 @@ export default function NavigationPage({ selectedModule, selectedClass, selected
   };
 
   // --- Display helpers ---
+  // Logique partagée avec Navbar.tsx (bake-off OpenSpec, change
+  // navbar-search) : extraite dans types.ts (resolveDisplayName), ce
+  // wrapper ne fait plus que résoudre classDef depuis `classes` (seule
+  // partie spécifique à cette page) avant de lui déléguer le calcul.
   const resolveDisplayName = (detail: ObjectDetail): string => {
     const classDef = classes.find((c) => c.module === detail.module && c.class === detail.class);
-    const template = classDef?.displayname;
-    const currentValues = objectDetailToValues(detail);
-    if (template) {
-      return template.replace(/\{\{(\w+)\}\}/g, (_m, name) => {
-        const attrDef = classDef?.attributes.find((x) => x.name === name);
-        if (attrDef && !isFieldVisible(attrDef, currentValues)) return '';
-        const a = detail.attributes.find((x) => x.name === name);
-        if (!a || a.values.length === 0) return '';
-        const v = a.values[0];
-        return typeof v === 'object' && 'joint_id' in v ? `#${v.joint_id}` : String(v);
-      });
-    }
-    const parts = detail.attributes
-      .filter((a) => a.domain === 'details' && a.values.length > 0 && typeof a.values[0] !== 'object')
-      .filter((a) => {
-        const attrDef = classDef?.attributes.find((x) => x.name === a.name);
-        return !attrDef || isFieldVisible(attrDef, currentValues);
-      })
-      .map((a) => String(a.values[0]));
-    return parts.length > 0 ? parts.join(' ') : `${detail.class} #${detail.id}`;
+    return resolveDisplayNameShared(detail, classDef);
   };
 
   const formatValue = (v: string | number | { joint_id: number }) => {

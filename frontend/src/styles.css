@@ -337,6 +337,52 @@ body {
   pointer-events: none;
 }
 
+/* Bandeau de recherche (bake-off OpenSpec, change navbar-search) : zone de
+   texte dans la Navbar + liste déroulante de résultats rendue via portail
+   (même contrainte `.navbar { overflow-y: hidden }` que l'ex-menu
+   "Affichage" ci-dessus, cf. commentaire sur .navbar-dropdown-panel). */
+.navbar-search-input {
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--color-text);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 4px;
+  padding: 6px 10px;
+  font-size: 13px;
+  min-width: 220px;
+  outline: none;
+}
+
+.navbar-search-input::placeholder {
+  color: rgba(255, 255, 255, 0.5);
+}
+
+.navbar-search-panel {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+  z-index: 110;
+  max-height: 320px;
+  overflow-y: auto;
+}
+
+.navbar-search-result {
+  padding: 8px 12px;
+  font-size: 13px;
+  color: var(--color-text);
+  cursor: pointer;
+}
+
+.navbar-search-result:hover {
+  background: rgba(97, 175, 239, 0.12);
+}
+
+.navbar-search-empty {
+  padding: 8px 12px;
+  font-size: 13px;
+  color: var(--color-text-muted);
+}
+
 /* Vue tableau/carte : `SegmentedControl` désormais (plan-mark13.md action
    11) - `.view-mode-switch`/`.view-mode-option` ad-hoc retirés, idem
    `.rw-switch.disabled` (RO/RW non-cliquable géré nativement par

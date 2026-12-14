@@ -286,6 +286,35 @@ export function objectDetailToValues(detail: ObjectDetail | undefined): Record<s
   return out;
 }
 
+// Nom affiché d'un objet (template `classDef.displayname`, replis sur les
+// premiers attributs scalaires du domaine 'details' visibles, puis
+// "<class> #<id>") - extrait de NavigationPage.tsx (bake-off OpenSpec,
+// change navbar-search) pour être réutilisé tel quel par Navbar.tsx, qui a
+// besoin de la même notion de "nom affiché" pour sa recherche sans
+// dupliquer la logique.
+export function resolveDisplayName(detail: ObjectDetail, classDef: ClassInfo | undefined): string {
+  const template = classDef?.displayname;
+  const currentValues = objectDetailToValues(detail);
+  if (template) {
+    return template.replace(/\{\{(\w+)\}\}/g, (_m, name) => {
+      const attrDef = classDef?.attributes.find((x) => x.name === name);
+      if (attrDef && !isFieldVisible(attrDef, currentValues)) return '';
+      const a = detail.attributes.find((x) => x.name === name);
+      if (!a || a.values.length === 0) return '';
+      const v = a.values[0];
+      return typeof v === 'object' && v !== null && 'joint_id' in v ? `#${v.joint_id}` : String(v);
+    });
+  }
+  const parts = detail.attributes
+    .filter((a) => a.domain === 'details' && a.values.length > 0 && typeof a.values[0] !== 'object')
+    .filter((a) => {
+      const attrDef = classDef?.attributes.find((x) => x.name === a.name);
+      return !attrDef || isFieldVisible(attrDef, currentValues);
+    })
+    .map((a) => String(a.values[0]));
+  return parts.length > 0 ? parts.join(' ') : `${detail.class} #${detail.id}`;
+}
+
 // Recherche globale (plan-mark3.md action 21, specifications/
 // 07-roadmap.md §10.18) : GET /api/search. Forme exacte alignée sur le
 // docstring de backend/routes/routes_search.py (search_objects).
