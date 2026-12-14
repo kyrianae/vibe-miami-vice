@@ -180,9 +180,16 @@ déjà saisis ailleurs. Détail technique :
 > Recherche dédié décrit ci-dessous a été **supprimé**, fusionné dans
 > Navigation sous forme d'un champ Recherche simple — voir §1.1.21
 > (Vue tableau/carte dans Navigation) et [05-frontend.md](05-frontend.md)
-> §6.24. La route API
-> `GET /api/search` reste disponible mais n'est plus consommée par le
-> frontend.
+> §6.24.
+>
+> **Mis à jour (correctif de régression, 2026-12-15, `plan-mark14.md`
+> action 2)** : la route API `GET /api/search` est de nouveau consommée
+> par le frontend — pas un retour de l'ancien onglet Recherche ci-dessous
+> (pas de facettes/`fuzzy`/`history` exposés côté UI), mais un usage
+> distinct par le bandeau de recherche de `Navbar.tsx` (substring simple,
+> insensible à la casse, `fuzzy=false`/`history=false`), qui remplace une
+> recherche 100% client cassée sur session fraîche — voir
+> [05-frontend.md](05-frontend.md) §6.36.
 
 Un onglet Recherche interrogeait en un seul appel tous les objets/attributs
 texte, toutes classes/modules confondues, avec des facettes

@@ -1,26 +1,37 @@
 // Navbar (plan-mark13.md action 11 : vidée de tous ses contrôles, migrés
-// vers le rail d'icônes de Sidebar.tsx ; plan-mark14.md action 2,
-// bake-off méthodologique Spec Kit, specs/002-navbar-recherche/) :
-// reconvertie en bandeau de recherche 100% côté client sur les objets déjà
-// chargés dans l'app (périmètre RBAC/tenant courant).
+// vers le rail d'icônes de Sidebar.tsx ; plan-mark14.md action 2, bake-off
+// méthodologique Spec Kit, specs/002-navbar-recherche/) : reconvertie en
+// bandeau de recherche.
 //
-// Source des données (specs/002-navbar-recherche/research.md Decision 1) :
-// apiReadObjects()/apiReadClasses() - routes déjà EXISTANTES, même pattern
-// que Sidebar.tsx (son propre fetch d'objets, indépendant de celui-ci).
+// Correctif régression (2026-12-15, post-merge de l'action 2) : la V1
+// cherchait 100% côté client sur `apiReadObjects()` + un cache mémoire
+// (`getCachedObjectDetails()`) alimenté UNIQUEMENT en write-through par
+// `apiReadObject()` ailleurs dans l'app - sur une session fraîche (login
+// puis recherche immédiate, sans être passé par Navigation/Diagramme), ce
+// cache était vide et la recherche ne matchait jamais les noms réels ni les
+// attributs texte. Remplacé par une recherche serveur sur `GET /api/search`
+// (route déjà existante, plan-mark3.md action 21, RBAC/tenant appliqué côté
+// backend comme toute route /api/*) : `apiSearch(q, false, false)` - substring
+// simple, pas de fuzzy ni de valeurs historisées. Frappe debouncée (250ms,
+// cf. DEBOUNCE_MS) pour ne pas déclencher un appel réseau par caractère ;
+// réponses obsolètes ignorées via le flag `cancelled` (même idiome que
+// NavigationPage.tsx/App.tsx). `SearchResultRow[]` renvoyé n'est pas
+// dédupliqué par objet (une ligne par attribut/valeur matché) : dédup par
+// `id` ici, limité à MAX_RESULTS objets distincts. Pour chacun, le nom
+// affiché réel est résolu via `apiReadObject(id)` (alimente aussi le cache
+// partagé en passant) + le même gabarit `displayname` que les autres pages.
 //
-// Couverture de la recherche sur les attributs texte (Decision 2) : lue
-// depuis le cache mémoire partagé getCachedObjectDetails() (api.ts),
-// alimenté en write-through par apiReadObject() ailleurs dans l'app
-// (NavigationPage/DiagramPage/ObjectGraphExplorer) - aucune frappe ici ne
-// déclenche de fetch. Un objet dont le détail n'a encore jamais été chargé
-// nulle part dans la session ne peut être trouvé que par son nom affiché
-// (repli `${class} #${id}`), pas par ses attributs - limitation assumée et
-// documentée, pas un oubli.
-import { useEffect, useMemo, useState } from 'react';
-import { apiReadClasses, apiReadObjects, getCachedObjectDetails } from '../api';
-import type { ClassInfo, ObjectSummary } from '../types';
+// Limitation assumée par ce correctif (détail : specifications/05-frontend.md
+// §6.36) : plus de repli `${classe} #${id}`, et un nom affiché composé de
+// plusieurs attributs (gabarit displayname multi-attribut) ne matche plus
+// (le serveur compare un seul attribut à la fois) - sans impact aujourd'hui,
+// tous les gabarits en place sont mono-attribut.
+import { useEffect, useState } from 'react';
+import { apiReadClasses, apiReadObject, apiSearch } from '../api';
+import type { ClassInfo, ObjectDetail, ObjectSummary } from '../types';
 
 const MAX_RESULTS = 10;
+const DEBOUNCE_MS = 250;
 
 interface NavbarProps {
   workingTenant: string | null;
@@ -33,14 +44,11 @@ interface SearchResult {
 }
 
 // Résolution du nom affiché (même convention que Sidebar.tsx niveau 3 /
-// DiagramPage.tsx/ObjectGraphExplorer.tsx) : gabarit `displayname` de la
-// classe appliqué au détail en cache si disponible, repli `${class} #${id}`
-// sinon - cf. research.md Decision 4 (duplication locale assumée,
-// Constitution V, plutôt qu'une factorisation imposée à 3 fichiers déjà
-// existants pour un gain marginal).
-function resolveDisplayName(obj: ObjectSummary, classes: ClassInfo[]): string {
-  const detail = getCachedObjectDetails().get(obj.id);
-  if (!detail) return `${obj.class} #${obj.id}`;
+// DiagramPage.tsx/ObjectGraphExplorer.tsx/NavigationPage.tsx) : gabarit
+// `displayname` de la classe appliqué au détail fraîchement résolu, repli
+// `${class} #${id}` sinon - duplication locale assumée (Constitution V,
+// cf. specs/002-navbar-recherche/research.md Decision 4).
+function resolveDisplayName(detail: ObjectDetail, classes: ClassInfo[]): string {
   const classDef = classes.find((c) => c.module === detail.module && c.class === detail.class);
   const template = classDef?.displayname;
   if (template) {
@@ -58,49 +66,72 @@ function resolveDisplayName(obj: ObjectSummary, classes: ClassInfo[]): string {
   return parts.length > 0 ? parts.join(' ') : `${detail.class} #${detail.id}`;
 }
 
-function matchesQuery(obj: ObjectSummary, displayName: string, q: string): boolean {
-  if (displayName.toLowerCase().includes(q)) return true;
-  const detail = getCachedObjectDetails().get(obj.id);
-  if (!detail) return false;
-  for (const attr of detail.attributes) {
-    for (const v of attr.values) {
-      if (typeof v === 'string' && v.toLowerCase().includes(q)) return true;
-    }
-  }
-  return false;
-}
-
 export default function Navbar({ workingTenant, onSelectSearchResult }: NavbarProps) {
   const [query, setQuery] = useState('');
-  const [objects, setObjects] = useState<ObjectSummary[]>([]);
+  const [debouncedQuery, setDebouncedQuery] = useState('');
   const [classes, setClasses] = useState<ClassInfo[]>([]);
+  const [results, setResults] = useState<SearchResult[]>([]);
+  const [loading, setLoading] = useState(false);
 
   useEffect(() => {
     apiReadClasses().then(setClasses).catch(() => setClasses([]));
   }, []);
 
   useEffect(() => {
-    apiReadObjects().then(setObjects).catch(() => setObjects([]));
-  }, [workingTenant]);
-
-  const trimmedQuery = query.trim().toLowerCase();
-
-  const results: SearchResult[] = useMemo(() => {
-    if (trimmedQuery === '') return [];
-    const out: SearchResult[] = [];
-    for (const obj of objects) {
-      const displayName = resolveDisplayName(obj, classes);
-      if (matchesQuery(obj, displayName, trimmedQuery)) {
-        out.push({ object: obj, displayName });
-        if (out.length >= MAX_RESULTS) break;
-      }
+    const trimmed = query.trim();
+    if (trimmed === '') {
+      setDebouncedQuery('');
+      return;
     }
-    return out;
-    // objects/classes identity changes on each fetch; getCachedObjectDetails()
-    // is read fresh on every call (snapshot of a mutable module-level cache).
-  }, [trimmedQuery, objects, classes]);
+    const handle = setTimeout(() => setDebouncedQuery(trimmed), DEBOUNCE_MS);
+    return () => clearTimeout(handle);
+  }, [query]);
 
-  const showDropdown = trimmedQuery !== '';
+  useEffect(() => {
+    if (debouncedQuery === '') {
+      setResults([]);
+      setLoading(false);
+      return;
+    }
+    let cancelled = false;
+    setLoading(true);
+    apiSearch(debouncedQuery, false, false)
+      .then(async (resp) => {
+        if (cancelled) return;
+        const seen = new Set<number>();
+        const distinct: { id: number; module: string; class: string }[] = [];
+        for (const row of resp.results) {
+          if (seen.has(row.id)) continue;
+          seen.add(row.id);
+          distinct.push({ id: row.id, module: row.module, class: row.class });
+          if (distinct.length >= MAX_RESULTS) break;
+        }
+        const resolved = await Promise.all(
+          distinct.map(async (row) => {
+            const object: ObjectSummary = { id: row.id, module: row.module, class: row.class };
+            try {
+              const detail = await apiReadObject(row.id);
+              return { object, displayName: resolveDisplayName(detail, classes) };
+            } catch {
+              return { object, displayName: `${row.class} #${row.id}` };
+            }
+          })
+        );
+        if (cancelled) return;
+        setResults(resolved);
+        setLoading(false);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setResults([]);
+        setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [debouncedQuery, classes, workingTenant]);
+
+  const showDropdown = debouncedQuery !== '';
 
   const handleResultClick = (result: SearchResult) => {
     onSelectSearchResult(result.object);
@@ -121,7 +152,9 @@ export default function Navbar({ workingTenant, onSelectSearchResult }: NavbarPr
         />
         {showDropdown && (
           <ul className="navbar-search-results" role="listbox">
-            {results.length === 0 ? (
+            {loading ? (
+              <li className="navbar-search-no-results">Recherche…</li>
+            ) : results.length === 0 ? (
               <li className="navbar-search-no-results">Aucun résultat</li>
             ) : (
               results.map((result) => (

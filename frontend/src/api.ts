@@ -228,14 +228,15 @@ export const apiReadModule = (module: string) =>
 export const apiReadObjects = () =>
   fetchJsonTenantScoped<ObjectSummary[]>(`${BASE}/read/objects`);
 
-// Cache mémoire partagé, write-through (plan-mark14.md action 2, Navbar
-// recherche - bake-off Spec Kit) : alimenté par CHAQUE appel réussi à
-// apiReadObject() ci-dessous, où qu'il ait lieu dans l'app (NavigationPage,
-// DiagramPage, ObjectGraphExplorer...) - jamais de fetch déclenché par ce
-// module lui-même. Permet à Navbar.tsx de rechercher sur les valeurs
-// d'attributs déjà chargées ailleurs dans la session sans introduire de
-// nouvel appel réseau (cf. specs/002-navbar-recherche/research.md
-// Decision 2). Pas de limite de taille/éviction : même durée de vie que
+// Cache mémoire partagé, write-through (plan-mark14.md action 2) : alimenté
+// par CHAQUE appel réussi à apiReadObject() ci-dessous, où qu'il ait lieu
+// dans l'app (NavigationPage, DiagramPage, ObjectGraphExplorer...) - jamais
+// de fetch déclenché par ce module lui-même. Correctif régression
+// 2026-12-15 : Navbar.tsx ne lit plus ce cache passivement pour sa recherche
+// (cassé sur session fraîche, cache vide) - il consomme désormais
+// `apiSearch()` côté serveur et résout le nom affiché via son propre appel
+// à apiReadObject(), qui alimente ce cache en passant comme tout autre
+// appelant. Pas de limite de taille/éviction : même durée de vie que
 // l'onglet, cohérent avec le volume déjà manipulé par NavigationPage.tsx.
 const objectDetailCache = new Map<number, ObjectDetail>();
 

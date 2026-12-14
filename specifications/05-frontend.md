@@ -3534,37 +3534,75 @@ d'autres lots.
 `Navbar.tsx`, vidée depuis §6.31 (annoncée alors comme devant être
 « repensée en Mark 14 comme bandeau de recherche »), porte désormais une
 zone de texte de recherche toujours visible, quelle que soit la page
-active. Recherche 100% côté client, insensible à la casse, sous-chaîne
-(substring), sur le nom affiché de l'objet ET la valeur de ses attributs
-texte — résultats en liste déroulante sous la zone de texte (`.navbar-
-search-results`, ≤10 résultats), message "Aucun résultat" sinon. Clic sur
-un résultat : sélectionne l'objet avec le même effet qu'un clic sur sa
-ligne en vue Navigation (`selectedObjectId`/`onSelectObject`, §6.21 —
-même état porté par `App.tsx`, consommé par le mini-graphe incrémental).
+active. Résultats en liste déroulante sous la zone de texte (`.navbar-
+search-results`, ≤10 résultats), message "Aucun résultat" sinon (ou
+"Recherche…" pendant l'appel réseau en cours). Clic sur un résultat :
+sélectionne l'objet avec le même effet qu'un clic sur sa ligne en vue
+Navigation (`selectedObjectId`/`onSelectObject`, §6.21 — même état porté
+par `App.tsx`, consommé par le mini-graphe incrémental).
 
-**Source des données** (`Navbar.tsx`) : `apiReadObjects()`/
-`apiReadClasses()` — routes déjà existantes, même pattern que
-`Sidebar.tsx` (fetch indépendant, au montage et à chaque changement de
-`workingTenant` pour les objets). Aucune nouvelle route backend, aucun
-changement de schéma.
+**Correctif de régression (2026-12-15)** : la version d'origine (commit
+`ee7a5f1`, décrite ci-dessous historiquement jusqu'à cette révision)
+cherchait 100% côté client sur `apiReadObjects()` (summary sans attributs)
+et un cache mémoire (`objectDetailCache`/`getCachedObjectDetails()`
+dans `api.ts`) alimenté UNIQUEMENT en write-through par `apiReadObject()`
+ailleurs dans l'app (`NavigationPage.tsx`/`DiagramPage.tsx`/
+`ObjectGraphExplorer.tsx`). Sur une session fraîche (login puis recherche
+immédiate, sans être passé par une autre page), ce cache était vide : la
+recherche ne matchait jamais le nom réel ni un attribut texte, seulement
+le repli `${class} #${id}`. Corrigé en remplaçant intégralement cette
+logique côté `Navbar.tsx` — pas une ré-écriture de l'action 2 elle-même
+(bake-off/choix méthodologique inchangés), un correctif de régression
+post-merge.
 
-**Couverture recherche sur les attributs texte — limitation assumée** :
-`GET /api/read/objects` ne porte pas les valeurs d'attributs (seuls
-`id`/`module`/`class`/`tenants`) ; celles-ci (`ObjectDetail.attributes`,
-via `apiReadObject(id)`) ne sont chargées, objet par objet, qu'ailleurs
-dans l'app (lignes visibles de `NavigationPage.tsx`, nœuds explorés de
-`DiagramPage.tsx`/`ObjectGraphExplorer.tsx`). Un cache mémoire partagé
-module-level, nouveau dans `api.ts` (`objectDetailCache`, exposé par
-`getCachedObjectDetails()`), est alimenté en write-through par CHAQUE
-appel existant à `apiReadObject()` (signature/retour inchangés) — la
-recherche de `Navbar.tsx` consulte ce cache à chaque frappe mais ne
-déclenche jamais elle-même de fetch. Un objet dont le détail n'a encore
-jamais été chargé nulle part dans la session n'est donc trouvable que par
-son nom affiché (repli `${class} #${id}`, même convention que
-`Sidebar.tsx`/`DiagramPage.tsx`), pas par ses attributs — compromis
-documenté (pas un oubli) pour respecter littéralement la contrainte
-« recherche 100% côté client, aucun nouvel appel réseau déclenché par la
-frappe ».
+**Limitation assumée (correctif de régression)** : le passage à la
+recherche serveur perd silencieusement deux capacités que l'ancien code
+(une fois son cache mémoire chaud — hors bug de session fraîche
+ci-dessus) couvrait, par comparaison explicite :
+1. **Repli `${classe} #${id}`** — l'ancien code matchait ce repli sur le
+   nom affiché quand aucun attribut texte ne contenait la frappe (ex.
+   taper `#42` ou le nom d'une classe retrouvait l'objet). `GET /api/search`
+   ne fait qu'un `ILIKE` sur `attribute_value.value_string` : ce repli
+   n'existe plus, taper `#42` ou un nom de classe ne retrouve plus jamais
+   l'objet correspondant. C'est pour cette raison que le scénario e2e
+   historique de `navbar-search.spec.ts` (recherche `#1`) a dû être
+   remplacé par une recherche sur un attribut texte réel (`Pinot Noir`) —
+   voir le commentaire dédié dans ce fichier de test.
+2. **Noms affichés composés de plusieurs attributs** — l'ancien code
+   résolvait le nom affiché complet via le gabarit `displayname` (ex.
+   `"{{prenom}} {{nom}}"` → `"Jean Dupont"`) puis matchait la frappe
+   dessus. `GET /api/search` compare UN SEUL attribut à la fois
+   (`value_string` d'une ligne `attribute_value`) : chercher `"Jean
+   Dupont"` ne matche aucune ligne côté serveur, puisque ni `"Jean"` ni
+   `"Dupont"` seuls ne contiennent `"Jean Dupont"`. Impact pratique nul
+   sur le modèle actuel (tous les gabarits `displayname` en place sont
+   mono-attribut), mais réel si un futur gabarit combine plusieurs
+   attributs — à surveiller si la question se pose un jour.
+
+Ce compromis est accepté tel quel : il n'est pas corrigé par un
+changement de logique/route, seulement documenté ici. La recherche par
+nom simple + attribut texte dès la première frappe (cœur du bug d'origine)
+reste, elle, pleinement fonctionnelle.
+
+**Source des données** (`Navbar.tsx`, post-correctif) : recherche serveur
+via `GET /api/search` (route déjà existante, plan-mark3.md action 21,
+§4.18 de `04-api-backend.md` — RBAC/narrowing tenant appliqué côté
+backend comme toute route `/api/*`), appelée via `apiSearch(q, false,
+false)` (pas de fuzzy, pas de valeurs historisées — substring simple,
+insensible à la casse, cohérent avec le comportement visible avant
+correctif). Frappe debouncée 250ms (`DEBOUNCE_MS`) avant d'appeler le
+serveur, réponses obsolètes ignorées (flag `cancelled` dans le cleanup
+d'un `useEffect`, même idiome que `NavigationPage.tsx`/`App.tsx`).
+`SearchResultRow[]` renvoyé (une ligne par attribut/valeur matché, pas
+dédupliqué par objet) est dédupliqué par `id` ici, limité aux
+`MAX_RESULTS` (10) premiers objets distincts. Pour chacun, le nom affiché
+réel est résolu par un appel à `apiReadObject(id)` (route déjà existante,
+alimente aussi `objectDetailCache` en passant, comme tout autre appelant)
+puis le même gabarit `displayname` que les autres pages (duplication
+locale assumée, cf. `DiagramPage.tsx`/`ObjectGraphExplorer.tsx`/
+`NavigationPage.tsx`). `apiReadClasses()` reste utilisée (nécessaire au
+gabarit `displayname`) ; `apiReadObjects()` n'est plus appelée par
+`Navbar.tsx`.
 
 **Visibilité garantie malgré le narrowing du tunnel Sidebar** (point
 d'attention explicite du bake-off, bug réel trouvé au round 1 par la
@@ -3577,12 +3615,17 @@ par classe/layer de l'objet) et retire l'id de l'objet de
 si nécessaire avant de sélectionner l'objet — garantissant que l'objet
 choisi reste toujours visible, quel que soit l'état précédent du tunnel.
 
-**Fichiers** : `frontend/src/components/Navbar.tsx` (réécrite),
-`frontend/src/App.tsx` (`handleSearchSelectObject`, props de `Navbar`),
-`frontend/src/api.ts` (`objectDetailCache`/`getCachedObjectDetails()`,
-write-through non-intrusif dans `apiReadObject()`), `frontend/src/
-styles.css` (`.navbar-search*`). Test e2e dédié :
-`frontend/tests/e2e/navbar-search.spec.ts`.
+**Fichiers** : `frontend/src/components/Navbar.tsx` (réécrite deux fois :
+mise en place action 2, puis correctif de régression 2026-12-15),
+`frontend/src/App.tsx` (`handleSearchSelectObject`, props de `Navbar`,
+inchangé par le correctif), `frontend/src/api.ts`
+(`objectDetailCache`/`getCachedObjectDetails()`/`apiSearch` — write-through
+non-intrusif dans `apiReadObject()`, commentaire mis à jour pour ne plus
+décrire une lecture passive du cache par `Navbar.tsx`), `frontend/src/
+styles.css` (`.navbar-search*`, inchangé). Test e2e dédié :
+`frontend/tests/e2e/navbar-search.spec.ts` (adapté par le correctif :
+scénario de régression ajouté — recherche en tout premier, sans visite
+préalable de Navigation).
 
 **Démarche méthodologique** : cette action a été conduite intégralement
 via le pipeline Spec Kit (`speckit-specify` → `speckit-plan` →

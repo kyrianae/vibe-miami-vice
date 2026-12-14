@@ -276,11 +276,22 @@
   `frontend/src/styles.css`, `frontend/tests/e2e/navbar-search.spec.ts`,
   `specifications/05-frontend.md` (§6.36), `specs/002-navbar-recherche/`
   (artefacts Spec Kit conservés comme documentation).
-- **Statut** : 🔄 en cours — correctif de régression post-merge dispatché
-  2026-12-15 (recherche 100% client cassée sur session fraîche, remplacée
-  par `GET /api/search` déjà existant), implémentation en cours. Historique
-  avant correctif : ✅ fait, commit `ee7a5f1` sur master, `tsc -b` vérifié
-  propre post-merge via `node-tools`.
+- **Statut** : ✅ fait — mergé sur master, commit `ee7a5f1`, `tsc -b`
+  vérifié propre post-merge via `node-tools`. Correctif de régression
+  post-merge du 2026-12-15 (recherche 100% client cassée sur session
+  fraîche, remplacée par `GET /api/search` déjà existant) également clos
+  et vérifié, testeur-global vert.
+- **Suivi — correctif de régression clos (2026-12-15)** : la recherche
+  100% client ne fonctionnait pas sur session fraîche (cache mémoire des
+  attributs vide à froid) ; remplacée par un appel à la route backend
+  déjà existante `GET /api/search` (Mark3 action 21, non modifiée),
+  debounce ~250ms. Limitation assumée documentée en §6.36 de
+  `specifications/05-frontend.md` : la recherche ne couvre plus le
+  repli `#id`/classe ni les noms composés multi-attributs. Verdict
+  testeur-global vert (407/408 backend, 1 échec préexistant sans
+  rapport ; build frontend OK ; tests search backend 16/16 ; e2e
+  navbar-search vérifié en conditions réelles, 25 passed/9 pré-existants
+  hors-sujet).
 
 ## 3. Configuration des colonnes visibles par classe (vue tableau)
 
