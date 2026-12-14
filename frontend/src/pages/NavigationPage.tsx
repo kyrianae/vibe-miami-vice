@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback, useRef, useMemo, type Dispatch, type SetStateAction, type MouseEvent } from 'react';
-import { apiReadObjects, apiReadObject, apiWriteObject, apiWriteObjectCreateMultipart, apiWriteAttribute, apiDeleteObject, apiReadClasses, apiWriteObjectFile, apiReadObjectFileBlob, apiListLogos, apiSetObjectFileReference, apiSuggest, apiRevealSecret, apiGetKnownTenants } from '../api';
-import type { ObjectSummary, ObjectDetail, ClassInfo, AttributeDefinition, LogoEntry, ViewMode, CardsPerRow } from '../types';
+import { apiReadObjects, apiReadObject, apiWriteObject, apiWriteObjectCreateMultipart, apiWriteAttribute, apiDeleteObject, apiReadClasses, apiWriteObjectFile, apiReadObjectFileBlob, apiListLogos, apiSetObjectFileReference, apiSuggest, apiRevealSecret, apiGetKnownTenants, apiListColumnViews, apiCreateColumnView } from '../api';
+import type { ObjectSummary, ObjectDetail, ClassInfo, AttributeDefinition, LogoEntry, ViewMode, CardsPerRow, ColumnView } from '../types';
 import { isFieldVisible, objectDetailToValues } from '../types';
 import type { AuthInfo } from '../auth';
 import type { ColumnSortState, ColumnFiltersState } from '../urlState';
@@ -729,6 +729,26 @@ export default function NavigationPage({ selectedModule, selectedClass, selected
   // NavigationPageProps ci-dessus) - columnSort/columnFilters reçus en
   // props, plus de useState/useEffect local ici.
   const [columnFilterModal, setColumnFilterModal] = useState<{ groupKey: string; attrName: string; attrDef?: AttributeDefinition; pending: Set<string>; initial: Set<string> } | null>(null);
+  // Vues de colonnes nommées par classe (bake-off colonnes/vues, piste
+  // OpenSpec) : état 100% local à ce composant (contrairement à
+  // columnSort/columnFilters ci-dessus, pas de besoin de lien partageable
+  // ni de persistance URL pour ce périmètre figé) :
+  // - columnLayoutDraft[groupKey] = liste ordonnée des colonnes
+  //   actuellement visibles pour ce groupe, tant que l'utilisateur ne l'a
+  //   pas réinitialisée ; absent/undefined = vue implicite "Défaut"
+  //   (toutes les colonnes, ordre du schéma, calculée depuis
+  //   classDef.attributes, jamais stockée).
+  // - columnViewsByGroup[groupKey] = vues nommées sauvegardées pour la
+  //   classe de ce groupe, chargées à l'ouverture du panneau "Colonnes".
+  // - columnPanelOpenFor = clé du groupe dont le panneau colonnes est
+  //   ouvert (un seul à la fois, cohérent avec collapsedGroups ci-dessus).
+  // - newViewNameDraft[groupKey] = nom en cours de saisie pour "Enregistrer
+  //   sous...", par groupe (plusieurs groupes peuvent avoir un nom en
+  //   cours de frappe sans se marcher dessus).
+  const [columnLayoutDraft, setColumnLayoutDraft] = useState<Record<string, string[] | undefined>>({});
+  const [columnViewsByGroup, setColumnViewsByGroup] = useState<Record<string, ColumnView[]>>({});
+  const [columnPanelOpenFor, setColumnPanelOpenFor] = useState<string | null>(null);
+  const [newViewNameDraft, setNewViewNameDraft] = useState<Record<string, string>>({});
   const [showCreate, setShowCreate] = useState(false);
   const [editingObjectId, setEditingObjectId] = useState<number | null>(null);
   const [classes, setClasses] = useState<ClassInfo[]>([]);
@@ -877,6 +897,14 @@ export default function NavigationPage({ selectedModule, selectedClass, selected
     onColumnSortChange({});
     onColumnFiltersChange({});
     setColumnFilterModal(null);
+    // Vues de colonnes (bake-off colonnes/vues) : même remise à zéro que
+    // columnSort/columnFilters ci-dessus, pour la même raison (un groupKey
+    // réapparaissant plus tard ne doit pas hériter silencieusement d'un
+    // état d'édition laissé par une sélection précédente).
+    setColumnLayoutDraft({});
+    setColumnViewsByGroup({});
+    setColumnPanelOpenFor(null);
+    setNewViewNameDraft({});
   }, [selectedModules, selectedClasses, selectedModule, selectedClass]);
 
   // Scoping réel (correctif post-plan-mark13.md action 1 itération 2) :
@@ -1156,6 +1184,144 @@ export default function NavigationPage({ selectedModule, selectedClass, selected
   const clearColumnFilter = (groupKey: string, attrName: string) => {
     onColumnFiltersChange((prev) => ({ ...prev, [groupKey]: { ...prev[groupKey], [attrName]: null } }));
     setColumnFilterModal(null);
+  };
+
+  // --- Vues de colonnes nommées par classe (bake-off colonnes/vues, piste
+  // OpenSpec, etude/bakeoff-colonnes-vues/spec-colonnes-vues.md) ---
+
+  // Liste ordonnée des colonnes actuellement affichées pour ce groupe :
+  // columnLayoutDraft si présent (l'utilisateur a masqué/réordonné des
+  // colonnes, ou une vue nommée a été sélectionnée - les deux écrivent
+  // dans le même état, cf. applyColumnLayout ci-dessous), sinon la vue
+  // implicite "Défaut" (toutes les colonnes de `attrNames`, ordre du
+  // schéma). Filtre défensivement les noms qui n'existeraient plus dans
+  // le schéma (colonne renommée/supprimée depuis l'enregistrement d'une
+  // vue, cf. design.md "Risks" - hors périmètre d'avoir une vraie
+  // réconciliation, on ignore juste silencieusement l'entrée obsolète).
+  const getEffectiveColumnNames = (groupKey: string, attrNames: string[]): string[] => {
+    const draft = columnLayoutDraft[groupKey];
+    if (!draft) return attrNames;
+    const existing = draft.filter((n) => attrNames.includes(n));
+    return existing.length > 0 ? existing : attrNames;
+  };
+
+  // Point d'écriture UNIQUE du layout de colonnes effectif d'un groupe :
+  // toute colonne retirée de l'affichage (`previousColumns` -> `newColumns`)
+  // voit son tri/filtre actif réinitialisé ici (spec "masquer une colonne
+  // réinitialise son tri/filtre actif"), que la colonne disparaisse par un
+  // décochage explicite, par la sélection d'une autre vue nommée, ou par un
+  // retour à "Défaut" qui se trouve justement la masquer.
+  const applyColumnLayout = (groupKey: string, newColumns: string[], previousColumns: string[]) => {
+    const dropped = previousColumns.filter((n) => !newColumns.includes(n));
+    if (dropped.length > 0) {
+      onColumnSortChange((prev) => {
+        const current = prev[groupKey];
+        if (current && dropped.includes(current.attrName)) return { ...prev, [groupKey]: null };
+        return prev;
+      });
+      onColumnFiltersChange((prev) => {
+        const groupFilters = prev[groupKey];
+        if (!groupFilters) return prev;
+        let changed = false;
+        const next = { ...groupFilters };
+        for (const name of dropped) {
+          if (next[name]) {
+            next[name] = null;
+            changed = true;
+          }
+        }
+        return changed ? { ...prev, [groupKey]: next } : prev;
+      });
+    }
+    setColumnLayoutDraft((prev) => ({ ...prev, [groupKey]: newColumns }));
+  };
+
+  // Décocher la dernière colonne visible n'est pas autorisé (un tableau
+  // sans aucune colonne n'a pas de sens) - garde simple, pas dans le texte
+  // de la spec mais un minimum de bon sens UX pour ce bake-off.
+  const toggleColumnVisible = (groupKey: string, attrNames: string[], name: string) => {
+    const effective = getEffectiveColumnNames(groupKey, attrNames);
+    if (effective.includes(name)) {
+      if (effective.length <= 1) {
+        addToast('error', 'Au moins une colonne doit rester visible.');
+        return;
+      }
+      applyColumnLayout(groupKey, effective.filter((n) => n !== name), effective);
+    } else {
+      // Réaffichage : rajoutée en dernière position (pas de reconstruction
+      // de l'ordre schéma complet, qui perdrait un réordonnancement déjà
+      // fait sur les autres colonnes visibles) - choix assumé, cohérent
+      // avec "mécanisme UI au choix" de la spec.
+      applyColumnLayout(groupKey, [...effective, name], effective);
+    }
+  };
+
+  const moveColumn = (groupKey: string, attrNames: string[], index: number, direction: -1 | 1) => {
+    const effective = getEffectiveColumnNames(groupKey, attrNames);
+    const target = index + direction;
+    if (target < 0 || target >= effective.length) return;
+    const next = [...effective];
+    [next[index], next[target]] = [next[target], next[index]];
+    applyColumnLayout(groupKey, next, effective);
+  };
+
+  const loadColumnViewsForGroup = (groupKey: string, classDbId: number) => {
+    apiListColumnViews(classDbId)
+      .then((views) => setColumnViewsByGroup((prev) => ({ ...prev, [groupKey]: views })))
+      .catch(() => addToast('error', 'Échec du chargement des vues de colonnes.'));
+  };
+
+  const toggleColumnPanel = (groupKey: string, classDbId: number | undefined) => {
+    setColumnPanelOpenFor((prev) => (prev === groupKey ? null : groupKey));
+    if (classDbId != null) loadColumnViewsForGroup(groupKey, classDbId);
+  };
+
+  // Bascule explicite "Défaut" (view === null) ou vue nommée - critère de
+  // "terminé" de la spec : recharger/sélectionner Défaut vs une vue nommée
+  // bascule bien l'affichage.
+  const selectColumnView = (groupKey: string, attrNames: string[], view: ColumnView | null) => {
+    const previous = getEffectiveColumnNames(groupKey, attrNames);
+    const requested = view ? view.columns.filter((n) => attrNames.includes(n)) : attrNames;
+    const next = requested.length > 0 ? requested : attrNames;
+    applyColumnLayout(groupKey, next, previous);
+  };
+
+  // Vue sélectionnée dans le menu déroulant : la vue nommée dont les
+  // colonnes correspondent exactement au layout effectif courant, sinon
+  // "Défaut" si le layout effectif égale déjà la liste complète du
+  // schéma, sinon aucune (layout modifié depuis la dernière sélection/
+  // sauvegarde - dropdown affiche alors l'option "(non enregistré)").
+  const getSelectedColumnViewId = (groupKey: string, attrNames: string[]): number | 'default' | 'custom' => {
+    const effective = getEffectiveColumnNames(groupKey, attrNames);
+    if (effective.length === attrNames.length && effective.every((n, i) => n === attrNames[i])) return 'default';
+    const match = (columnViewsByGroup[groupKey] || []).find(
+      (v) => v.columns.length === effective.length && v.columns.every((n, i) => n === effective[i]),
+    );
+    return match ? match.id : 'custom';
+  };
+
+  const saveColumnViewAs = (groupKey: string, attrNames: string[], classDbId: number) => {
+    const name = (newViewNameDraft[groupKey] || '').trim();
+    if (!name) {
+      addToast('error', 'Un nom de vue est requis pour enregistrer.');
+      return;
+    }
+    const columns = getEffectiveColumnNames(groupKey, attrNames);
+    apiCreateColumnView(classDbId, name, columns)
+      .then((created) => {
+        setColumnViewsByGroup((prev) => ({ ...prev, [groupKey]: [...(prev[groupKey] || []), created] }));
+        setNewViewNameDraft((prev) => ({ ...prev, [groupKey]: '' }));
+        applyColumnLayout(groupKey, created.columns, columns);
+        addToast('success', `Vue "${created.name}" enregistrée.`);
+      })
+      .catch((err: unknown) => {
+        const message = err instanceof Error ? err.message : '';
+        if (message.startsWith('409')) {
+          addToast('error', `Une vue nommée "${name}" existe déjà pour cette classe.`);
+        } else {
+          addToast('error', 'Échec de la sauvegarde de la vue.');
+        }
+      });
   };
 
   const getCandidateLabel = (obj: ObjectSummary) => {
@@ -2663,6 +2829,12 @@ export default function NavigationPage({ selectedModule, selectedClass, selected
         const classDef = getClassDef(group.module, group.class);
         const attrDefs = classDef ? classDef.attributes : [];
         const attrNames = attrDefs.map((a) => a.name);
+        // Vues de colonnes (bake-off colonnes/vues) : colonnes RÉELLEMENT
+        // affichées dans le header/les lignes ci-dessous, sous-ensemble
+        // ordonné de attrNames (qui reste la liste complète, utilisée
+        // telle quelle pour la recherche groupFilter/searchText et pour le
+        // filtre de colonne ci-dessous, indépendants de la visibilité).
+        const visibleAttrNames = getEffectiveColumnNames(groupKey, attrNames);
         const isExpanded = !collapsedGroups.has(groupKey);
         const isLoading = group.objects.some((o) => loadingIds.has(o.id));
         const groupFilter = (groupFilters[groupKey] || '').trim().toLowerCase();
@@ -2718,19 +2890,137 @@ export default function NavigationPage({ selectedModule, selectedClass, selected
               <div className="object-group-body">
               <div className="table-container object-subcard">
                 {isLoading && <p style={{ fontSize: 13, color: 'var(--color-text-muted)', padding: 8 }}>Chargement des attributs...</p>}
-                <input
-                  type="text"
-                  placeholder="Filtrer les lignes..."
-                  value={groupFilters[groupKey] || ''}
-                  onClick={(e) => e.stopPropagation()}
-                  onChange={(e) => setGroupFilters((prev) => ({ ...prev, [groupKey]: e.target.value }))}
-                  style={{ width: '100%', marginBottom: 8, padding: '4px 8px', fontSize: 13, background: 'var(--color-bg)', color: 'var(--color-text)', border: '1px solid var(--color-border)', borderRadius: 4 }}
-                />
+                <div style={{ display: 'flex', gap: 8, marginBottom: 8, alignItems: 'flex-start' }}>
+                  <input
+                    type="text"
+                    placeholder="Filtrer les lignes..."
+                    value={groupFilters[groupKey] || ''}
+                    onClick={(e) => e.stopPropagation()}
+                    onChange={(e) => setGroupFilters((prev) => ({ ...prev, [groupKey]: e.target.value }))}
+                    style={{ flex: 1, padding: '4px 8px', fontSize: 13, background: 'var(--color-bg)', color: 'var(--color-text)', border: '1px solid var(--color-border)', borderRadius: 4 }}
+                  />
+                  <button
+                    type="button"
+                    className="btn"
+                    style={{ fontSize: 12, padding: '3px 10px', whiteSpace: 'nowrap' }}
+                    onClick={(e) => { e.stopPropagation(); toggleColumnPanel(groupKey, classDef?.class_db_id); }}
+                    title="Choisir les colonnes visibles, leur ordre, et les vues nommées"
+                  >
+                    Colonnes{columnLayoutDraft[groupKey] ? ' •' : ''}
+                  </button>
+                </div>
+
+                {columnPanelOpenFor === groupKey && (
+                  <div
+                    onClick={(e) => e.stopPropagation()}
+                    style={{ marginBottom: 8, padding: 10, border: '1px solid var(--color-border)', borderRadius: 6, background: 'var(--color-bg)' }}
+                  >
+                    {/* Vue nommée : Défaut (implicite, jamais stockée) + vues
+                        sauvegardées pour cette classe. Bascule l'affichage
+                        immédiatement (selectColumnView ci-dessus, applique
+                        aussi le reset tri/filtre des colonnes masquées). */}
+                    <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 8, flexWrap: 'wrap' }}>
+                      <label style={{ fontSize: 12, color: 'var(--color-text-muted)' }}>Vue :</label>
+                      <select
+                        value={String(getSelectedColumnViewId(groupKey, attrNames))}
+                        onChange={(e) => {
+                          const v = e.target.value;
+                          if (v === 'default') { selectColumnView(groupKey, attrNames, null); return; }
+                          if (v === 'custom') return;
+                          const view = (columnViewsByGroup[groupKey] || []).find((cv) => cv.id === Number(v));
+                          if (view) selectColumnView(groupKey, attrNames, view);
+                        }}
+                        style={{ fontSize: 13, padding: '2px 6px' }}
+                      >
+                        <option value="default">Défaut</option>
+                        {(columnViewsByGroup[groupKey] || []).map((v) => (
+                          <option key={v.id} value={v.id}>{v.name}</option>
+                        ))}
+                        {getSelectedColumnViewId(groupKey, attrNames) === 'custom' && (
+                          <option value="custom">(non enregistré)</option>
+                        )}
+                      </select>
+                      {classDef?.class_db_id == null && (
+                        <span style={{ fontSize: 11, color: 'var(--color-text-muted)' }}>
+                          (classe pas encore synchronisée — vues nommées indisponibles)
+                        </span>
+                      )}
+                    </div>
+
+                    {/* Visibilité + ordre : une ligne par colonne actuellement
+                        visible (↑/↓ pour réordonner), puis les colonnes
+                        masquées en dessous (case à cocher pour les
+                        réafficher) - mécanisme volontairement simple
+                        (boutons haut/bas), pas de drag-and-drop. */}
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 2, marginBottom: 8 }}>
+                      {visibleAttrNames.map((name, idx) => (
+                        <div key={name} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13 }}>
+                          <input
+                            type="checkbox"
+                            checked
+                            onChange={() => toggleColumnVisible(groupKey, attrNames, name)}
+                            title="Décocher pour masquer cette colonne"
+                          />
+                          <span style={{ flex: 1 }}>{name}</span>
+                          <button
+                            type="button"
+                            disabled={idx === 0}
+                            onClick={() => moveColumn(groupKey, attrNames, idx, -1)}
+                            title="Monter"
+                            style={{ fontSize: 11, padding: '1px 5px' }}
+                          >▲</button>
+                          <button
+                            type="button"
+                            disabled={idx === visibleAttrNames.length - 1}
+                            onClick={() => moveColumn(groupKey, attrNames, idx, 1)}
+                            title="Descendre"
+                            style={{ fontSize: 11, padding: '1px 5px' }}
+                          >▼</button>
+                        </div>
+                      ))}
+                      {attrNames.filter((n) => !visibleAttrNames.includes(n)).map((name) => (
+                        <div key={name} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, color: 'var(--color-text-muted)' }}>
+                          <input
+                            type="checkbox"
+                            checked={false}
+                            onChange={() => toggleColumnVisible(groupKey, attrNames, name)}
+                            title="Cocher pour afficher cette colonne"
+                          />
+                          <span style={{ flex: 1 }}>{name}</span>
+                        </div>
+                      ))}
+                    </div>
+
+                    {/* Sauvegarde sous un nouveau nom - toute vue créée est
+                        immédiatement visible par tous (spec : pas de notion
+                        privée/publique), désactivée si la classe n'a pas
+                        encore de class_db_id (jamais synchronisée). */}
+                    <div style={{ display: 'flex', gap: 6 }}>
+                      <input
+                        type="text"
+                        placeholder="Nom de la nouvelle vue..."
+                        value={newViewNameDraft[groupKey] || ''}
+                        onChange={(e) => setNewViewNameDraft((prev) => ({ ...prev, [groupKey]: e.target.value }))}
+                        style={{ flex: 1, fontSize: 13, padding: '3px 6px' }}
+                      />
+                      <button
+                        type="button"
+                        className="btn btn-primary"
+                        disabled={classDef?.class_db_id == null}
+                        onClick={() => saveColumnViewAs(groupKey, attrNames, classDef!.class_db_id!)}
+                        style={{ fontSize: 12, padding: '3px 10px' }}
+                      >
+                        Enregistrer sous...
+                      </button>
+                    </div>
+                  </div>
+                )}
+
                 <table>
                   <thead>
                     <tr>
                       <th>ID</th>
-                      {attrNames.map((name) => {
+                      {visibleAttrNames.map((name) => {
                         const attrDef = attrDefs.find((a) => a.name === name);
                         const sort = columnSort[groupKey];
                         const sortDir = sort?.attrName === name ? sort.direction : null;
@@ -2788,7 +3078,7 @@ export default function NavigationPage({ selectedModule, selectedClass, selected
                               >suppr.</button>
                             )}
                           </td>
-                          {attrNames.map((name) => {
+                          {visibleAttrNames.map((name) => {
                             const attrDef = attrDefs.find((a) => a.name === name);
                             // Champ conditionnel (plan-mark4.md action 4,
                             // `visible_if`) : masqué complètement - cellule

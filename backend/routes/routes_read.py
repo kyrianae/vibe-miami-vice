@@ -3,6 +3,7 @@ import json
 import psycopg2.extras
 from flask import Blueprint, Response, jsonify, abort, request, g
 from rapidfuzz import process, fuzz
+from werkzeug.exceptions import HTTPException
 
 import app
 from files.class_icon import generate_class_fallback_icon
@@ -958,3 +959,79 @@ def get_class_fallback_icon(module, cls):
     response = Response(svg, content_type="image/svg+xml")
     response.headers["Cache-Control"] = "public, max-age=86400"
     return response
+
+
+# ---------------------------------------------------------------------
+# Vues de colonnes nommées par classe (bake-off colonnes/vues, piste
+# OpenSpec) : CRUD minimal (liste + création, pas de update/delete -
+# hors périmètre figé) sur `column_view`, FK vers `class.id` ("class_db_id"
+# exposé par list_classes/get_classes_by_module ci-dessus - PAS l'index
+# global 1-based "id" de GET /api/read/class/<int:class_id>, d'où le nom de
+# path param distinct ci-dessous pour éviter toute confusion entre les deux
+# notions). Lecture ET création ouvertes à tout utilisateur authentifié,
+# sans check de rôle (même esprit que GET /api/config/default_layers
+# ci-dessus) : ce n'est pas une donnée métier, RO/RW ne s'applique pas ici.
+# La vue "Défaut" n'existe jamais en base (cf. sql/init.sql) : elle est
+# calculée côté frontend à partir de classDef.attributes quand aucune vue
+# nommée n'est sélectionnée.
+# ---------------------------------------------------------------------
+
+def _serialize_column_view(row):
+    return {"id": row["id"], "name": row["name"], "columns": row["columns"]}
+
+
+@read_bp.route("/api/read/column_views/<int:class_db_id>", methods=["GET"])
+def list_column_views(class_db_id):
+    """Liste les vues de colonnes nommées sauvegardées pour une classe
+    (identifiée par son id stable `class_db_id`, pas l'index 1-based)."""
+    with app.get_db().cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+        cur.execute("SELECT id FROM class WHERE id = %s", (class_db_id,))
+        if cur.fetchone() is None:
+            abort(404, description=f"Classe (class_db_id={class_db_id}) non trouvée")
+        cur.execute(
+            "SELECT id, name, columns FROM column_view WHERE class_id = %s ORDER BY name",
+            (class_db_id,)
+        )
+        rows = cur.fetchall()
+    return jsonify([_serialize_column_view(r) for r in rows])
+
+
+@read_bp.route("/api/read/column_views/<int:class_db_id>", methods=["POST"])
+def create_column_view(class_db_id):
+    """Sauvegarde l'état courant des colonnes visibles/leur ordre sous un
+    nouveau nom de vue, pour la classe `class_db_id`. Aucun check de rôle
+    (cf. commentaire de section ci-dessus) : n'importe quel utilisateur
+    authentifié peut créer une vue, visible par tous dès sa création."""
+    body = request.get_json()
+    if not body or not isinstance(body.get("name"), str) or not body["name"]:
+        abort(400, description="Champ 'name' (chaîne non vide) requis")
+    columns = body.get("columns")
+    if not isinstance(columns, list) or len(columns) == 0 or not all(isinstance(c, str) for c in columns):
+        abort(400, description="Champ 'columns' (liste non vide de noms d'attribut) requis")
+
+    conn = app.get_db()
+    try:
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.execute("SELECT id FROM class WHERE id = %s", (class_db_id,))
+            if cur.fetchone() is None:
+                abort(404, description=f"Classe (class_db_id={class_db_id}) non trouvée")
+            cur.execute(
+                "SELECT 1 FROM column_view WHERE class_id = %s AND name = %s",
+                (class_db_id, body["name"])
+            )
+            if cur.fetchone() is not None:
+                abort(409, description=f"Une vue nommée '{body['name']}' existe déjà pour cette classe")
+            cur.execute(
+                "INSERT INTO column_view (class_id, name, columns) VALUES (%s, %s, %s) "
+                "RETURNING id, name, columns",
+                (class_db_id, body["name"], json.dumps(columns))
+            )
+            row = cur.fetchone()
+        conn.commit()
+        return jsonify(_serialize_column_view(row)), 201
+    except HTTPException:
+        conn.rollback()
+        raise
+    except Exception as e:
+        conn.rollback()
+        raise e

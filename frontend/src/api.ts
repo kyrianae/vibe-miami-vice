@@ -8,6 +8,7 @@ import type {
   SearchResponse,
   IngestionBinding,
   FieldMapping,
+  ColumnView,
   PermissionRule,
   ServiceToken,
   ServiceTokenCreateResponse,
@@ -200,6 +201,21 @@ export const apiReadClasses = () =>
 
 export const apiReadClassById = (id: number) =>
   fetchJson<ClassInfo>(`${BASE}/read/class/${id}`);
+
+// Vues de colonnes nommées par classe (bake-off colonnes/vues, piste
+// OpenSpec) - `classDbId` est l'id stable ClassInfo.class_db_id, PAS
+// l'index 1-based ci-dessus (voir commentaire backend
+// routes_read.py/list_column_views). Pas de restriction de rôle sur ces
+// deux routes, cohérent avec apiGetDefaultLayers plus bas.
+export const apiListColumnViews = (classDbId: number) =>
+  fetchJson<ColumnView[]>(`${BASE}/read/column_views/${classDbId}`);
+
+export const apiCreateColumnView = (classDbId: number, name: string, columns: string[]) =>
+  fetchJson<ColumnView>(`${BASE}/read/column_views/${classDbId}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name, columns }),
+  });
 
 export const apiReadModule = (module: string) =>
   fetchJson<ModuleDefinition>(`${BASE}/read/${module}`);
