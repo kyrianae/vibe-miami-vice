@@ -22,6 +22,7 @@ import type {
   OverviewLatencyResponse,
   OverviewTrendDimension,
   OverviewTrendResponse,
+  ColumnViewSummary,
 } from './types';
 import { decodeJwtPayload } from './auth';
 
@@ -580,6 +581,27 @@ export const apiDeleteIngestionBinding = (id: number) =>
   fetchJsonAuth<{ status: string; id: number }>(
     `${BASE}/ingestion/bindings/${id}`,
     { method: 'DELETE' }
+  );
+
+// Vues de colonnes nommées du tableau de navigation (Mark14 action 3,
+// bake-off Spec Kit, specs/003-column-views) : CRUD minimal (liste +
+// création) sur `column_view` (stockage dédié, hors modèle dynamique).
+// Aucune garde RBAC côté backend (FR-007) - mais fetchJson exige quand
+// même un Bearer valide comme toute route /api/* (plan-mark8.md action
+// 1), d'où fetchJson/fetchJsonAuth indifféremment ici (simples alias).
+export const apiListColumnViews = (module: string, className: string) =>
+  fetchJson<ColumnViewSummary[]>(
+    `${BASE}/column-views?module=${encodeURIComponent(module)}&class=${encodeURIComponent(className)}`
+  );
+
+export const apiCreateColumnView = (data: { module: string; class: string; name: string; attributes: string[] }) =>
+  fetchJsonAuth<{ status: string; id: number }>(
+    `${BASE}/column-views`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data),
+    }
   );
 
 // Exécution manuelle unique à la demande : une ligne CSV en échec est

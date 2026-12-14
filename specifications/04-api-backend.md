@@ -1717,3 +1717,43 @@ démonstration `gisement`/`pierre.photos`) : §3.2undecies de
 [03-modele-donnees.md](03-modele-donnees.md). Rendu frontend (galerie,
 modale fiche objet, ajout différé à Enregistrer) : §6.9bis de
 [05-frontend.md](05-frontend.md).
+
+## 4.20 Vues de colonnes nommées (ajout 2026-12-14, Mark14 action 3, bake-off méthodologique Spec Kit)
+
+Nouveau module `backend/routes/routes_column_views.py` (blueprint
+`column_views_bp`, enregistré dans `app.py`), CRUD minimal (liste +
+création seulement) sur la table dédiée `column_view` (§3.2duodecies de
+[03-modele-donnees.md](03-modele-donnees.md)). Les 2 routes exigent un
+Bearer JWT valide comme toute route `/api/*` (`require_auth`), **mais,
+contrairement à `/api/ingestion/bindings` (§4.12), aucune garde
+`is_tenant_readonly`/RBAC supplémentaire** : une vue de colonnes n'est
+pas une donnée métier, le besoin figé exclut explicitement toute
+restriction RO/RW ici — même route accessible à tout rôle authentifié,
+y compris le `POST`.
+
+**`GET /api/column-views?module=<m>&class=<c>`** — liste les vues
+nommées existantes pour ce couple (module, classe), triées par `name`.
+`400` si `module` ou `class` manque. Réponse : tableau d'objets `{id,
+name, attributes, created_at}` (`created_at` en ISO 8601) ; liste vide
+si aucune vue n'existe pour ce couple (la vue "Défaut" n'est jamais une
+ligne de cette liste — elle n'est pas stockée, calculée côté frontend).
+
+**`POST /api/column-views`** — crée une vue. Corps JSON `{module, class,
+name, attributes}` ; `400` si un champ manque, si `module`/`class`/`name`
+n'est pas une chaîne non vide, ou si `attributes` n'est pas une liste de
+chaînes (liste **vide** acceptée — une vue sans colonne visible n'est pas
+bloquée artificiellement). `409` si une vue du même nom existe déjà pour
+ce `(module, class)` (contrainte SQL `UNIQUE (module, class, name)`,
+interceptée explicitement — `psycopg2.errors.UniqueViolation` — pour
+répondre un message clair plutôt qu'un `500` générique). Réponse `201` :
+`{"status":"ok","id": int}`. Aucune vérification contre le modèle réel
+(un nom d'attribut dans `attributes` n'est jamais confronté au schéma
+courant de la classe à l'écriture) : la tolérance à un schéma qui évolue
+après coup est gérée uniquement côté lecture/affichage (frontend).
+
+Pas de `PUT`/`DELETE` : volontairement hors périmètre (voir
+§3.2duodecies de [03-modele-donnees.md](03-modele-donnees.md)).
+
+Consommé côté frontend par `NavigationPage.tsx`
+(`apiListColumnViews`/`apiCreateColumnView`, détail IHM complet :
+§6.37 de [05-frontend.md](05-frontend.md)).

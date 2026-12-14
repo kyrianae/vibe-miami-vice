@@ -183,3 +183,32 @@ CREATE TABLE service_token (
     expires_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- Vues de colonnes nommées du tableau de navigation (Mark14 action 3,
+-- bake-off Spec Kit, specs/003-column-views) : stockage DÉDIÉ, hors du
+-- modèle dynamique - une vue de colonnes n'est pas un objet métier et
+-- n'apparaît jamais comme ligne de Navigation elle-même (elle configure
+-- juste l'affichage du tableau). Table multi-ligne (chaque vue a son
+-- propre cycle de vie : GET/POST /api/column-views,
+-- backend/routes/routes_column_views.py). module/class = chaînes, pas de
+-- FK vers la table `class` : le schéma d'une classe (et l'ordre de ses
+-- attributs) vit dans module.data (JSONB), pas dans `class`, qui n'est
+-- qu'un registre d'identifiants stables append-only.
+-- Aucune colonne owner/visibility : pas de notion de vue privée/publique
+-- (spec-colonnes-vues.md, "Droits" - RO/RW n'intervient pas ici).
+CREATE TABLE column_view (
+    id SERIAL PRIMARY KEY,
+    module TEXT NOT NULL,
+    class TEXT NOT NULL,
+    name TEXT NOT NULL,
+    -- Tableau JSON ordonné de noms d'attributs visibles, dans l'ordre
+    -- d'affichage voulu, ex. ["name", "status", "owner"]. Liste vide
+    -- autorisée (vue sans colonne visible, cas limite accepté plutôt que
+    -- bloqué artificiellement). Un nom qui ne correspond plus à un
+    -- attribut existant de la classe (schéma modifié après coup) est
+    -- simplement ignoré à l'affichage côté frontend, jamais une erreur
+    -- serveur.
+    attributes JSONB NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    CONSTRAINT column_view_module_class_name_unique UNIQUE (module, class, name)
+);

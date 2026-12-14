@@ -524,6 +524,40 @@ coexistent librement sur un même attribut.
   depuis `model/demo_gemologie.images.json`, conservé tel quel comme
   référence source/licence/attribution).
 
+## 3.2duodecies Extensions Mark 14 : vues de colonnes nommées — table dédiée `column_view` (ajout 2026-12-14, action 3, bake-off méthodologique Spec Kit)
+
+**Nouvelle table SQL dédiée `column_view`** (`sql/init.sql`), HORS du
+modèle dynamique, même philosophie que `ingestion_binding` (§3.2nonies
+ci-dessus) : une vue de colonnes n'est **pas un objet métier**, elle
+n'apparaît jamais dans Navigation elle-même (elle configure juste
+l'affichage du tableau de navigation) — table multi-ligne (chaque vue a
+son propre cycle de vie CRUD partiel, `GET`/`POST`
+`/api/column-views`, détail complet §6.37 de
+[05-frontend.md](05-frontend.md)), **pas** le patron `app_config`
+(singleton clé/valeur).
+
+- `id` SERIAL PK, `module` TEXT NOT NULL, `class` TEXT NOT NULL, `name`
+  TEXT NOT NULL, `attributes` JSONB NOT NULL (tableau ordonné de noms
+  d'attributs visibles, ex. `["name", "status"]` — liste vide autorisée),
+  `created_at` TIMESTAMPTZ NOT NULL DEFAULT now().
+- Contrainte `UNIQUE (module, class, name)` : empêche deux vues du même
+  nom pour la même classe (409 côté API en cas de violation), traduit
+  directement le besoin au niveau base plutôt qu'en validation
+  applicative seule.
+- `module`/`class` : chaînes, **pas de FK** vers la table `class` (§3.4
+  ci-dessous) — comme pour `ingestion_binding`, le schéma d'une classe
+  (et l'ordre de ses attributs) vit dans `module.data`, pas dans `class`
+  qui n'est qu'un registre d'identifiants stables append-only. Un
+  attribut référencé par `attributes` et disparu du schéma depuis n'est
+  jamais vérifié à l'écriture — ignoré silencieusement côté affichage au
+  moment de la lecture (voir §6.37).
+- Aucune colonne `owner`/`visibility` : aucune restriction de droits,
+  aucune notion de vue privée/publique — cohérent avec le besoin figé
+  (RO/RW n'intervient pas sur cette fonctionnalité).
+- Pas de route `PUT`/`DELETE` : la vue "Défaut" n'est jamais stockée
+  (recalculée côté frontend), et le besoin ne demandait ni suppression ni
+  renommage au-delà de ce qui serait trivial à ajouter.
+
 ## 3.3 Fichiers de modèle fournis
 
 **`model/organisation.json`** — module `organisation` (action 17,
@@ -695,6 +729,10 @@ class(id SERIAL PK, module_id INT NOT NULL REFERENCES module(id),
 ingestion_binding(id SERIAL PK, name TEXT NOT NULL, target_module TEXT NOT NULL,
                    target_class TEXT NOT NULL, mapping JSONB NOT NULL,
                    created_at TIMESTAMPTZ NOT NULL DEFAULT now())
+
+column_view(id SERIAL PK, module TEXT NOT NULL, class TEXT NOT NULL, name TEXT NOT NULL,
+            attributes JSONB NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+            UNIQUE(module, class, name))
 ```
 
 Points clés :

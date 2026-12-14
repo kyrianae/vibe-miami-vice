@@ -3591,3 +3591,78 @@ d'un bake-off comparant 3 méthodologies sur un périmètre identique — voir
 `etude/bakeoff-speckit-openspec-agents/speckit/rapport-round2.md` (hors
 périmètre de ce dépôt de specs) pour le détail du déroulé et les points
 de friction observés.
+
+## 6.37 Vues de colonnes nommées, vue tableau (`pages/NavigationPage.tsx`/`routes/routes_column_views.py`/`sql/init.sql`, ajout 2026-12-14, Mark14 action 3 — bake-off méthodologique Spec Kit)
+
+Complète §6.30 (tri/filtre par colonne) : pour une classe donnée en vue
+tableau, l'utilisateur peut désormais masquer/afficher chaque colonne
+(attribut) et réordonner les colonnes visibles, puis sauvegarder cet état
+sous un nom de **vue** réutilisable, partagée entre tous les
+utilisateurs (aucune restriction RO/RW — ce n'est pas une donnée métier).
+
+- **Stockage** : nouvelle table dédiée `column_view` (`sql/init.sql`),
+  hors du modèle dynamique — même patron que `ingestion_binding` (ligne
+  de table par entité ayant son propre cycle de vie), **pas** le patron
+  `app_config` (singleton clé/valeur, impropre à une collection de vues).
+  Colonnes : `id`, `module`, `class`, `name`, `attributes` (JSONB, tableau
+  ordonné de noms d'attributs visibles), `created_at`. Contrainte
+  `UNIQUE (module, class, name)` : un nom de vue ne peut être réutilisé
+  pour la même classe. `module`/`class` sont des chaînes (pas de FK vers
+  la table `class`) : le schéma d'une classe — et l'ordre de ses
+  attributs — vit dans `module.data` (JSONB), pas dans `class`, simple
+  registre d'identifiants stables.
+- **API** (`backend/routes/routes_column_views.py`, nouveau blueprint) :
+  `GET /api/column-views?module=&class=` (liste triée par nom) et
+  `POST /api/column-views` (création, 400 si champs manquants/`attributes`
+  pas une liste de chaînes, 409 si le nom existe déjà pour ce couple).
+  **Aucune garde RBAC** (ni `_require_write_access` ni équivalent),
+  volontairement, contrairement à `routes_ingestion.py` — cohérent avec le
+  besoin figé ("RO/RW n'intervient pas ici"). Pas de PUT/DELETE : la vue
+  "Défaut" (toutes les colonnes du schéma, dans l'ordre du schéma, toutes
+  visibles) n'est jamais stockée — elle est recalculée côté frontend —
+  et le besoin ne demandait ni suppression ni renommage au-delà de ce qui
+  serait trivial, donc rien construit en plus.
+- **Frontend** (`NavigationPage.tsx`) : état 100% local à la page (pas de
+  sync URL comme `columnSort`/`columnFilters`, §6.32 — la *sélection* de
+  vue n'est pas persistée entre rechargements, seule la vue elle-même
+  l'est, en base) : `columnVisibility: Record<groupKey, string[]>` (liste
+  ordonnée des attributs visibles ; absent = Défaut),
+  `selectedColumnView: Record<groupKey, string | null>` (nom affiché dans
+  le sélecteur), `columnViewsCache: Record<groupKey, ColumnViewSummary[]>`
+  (chargé via `apiListColumnViews` à l'apparition de chaque groupe).
+  `getVisibleAttrNames(groupKey, attrDefs)` filtre systématiquement tout
+  nom d'attribut qui ne correspond plus à un attribut courant de la
+  classe (schéma modifié après la sauvegarde d'une vue) — ignoré
+  silencieusement, jamais une erreur de rendu. Un widget dédié (menu
+  déroulant Défaut/vues nommées + chips réordonnables ↑/↓/✕ + bouton
+  "Sauvegarder la vue…") remplace, pour le rendu des `<th>`/`<td>`
+  seulement, `attrDefs.map(a => a.name)` par `visibleAttrNames` — le
+  filtre texte par ligne (`groupFilter`/`searchText`, §6.2) et
+  l'application des filtres de colonne actifs restent sur la liste
+  complète des attributs (hors périmètre de cette action).
+- **Interaction avec le tri/filtre de colonne (§6.30)** : masquer une
+  colonne — par décochage direct ou par bascule vers une vue qui l'exclut
+  — réinitialise systématiquement (jamais ne masque simplement) son tri
+  actif (`columnSort[groupKey]`) et son filtre actif
+  (`columnFilters[groupKey][attrName]`), via `clearSortFilterForHiddenAttrs`.
+  Un état invisible actif ne doit pas surprendre au retour — même
+  justification que le reset déjà en place en §6.30 au changement de
+  sélection Sidebar.
+
+**Fichiers** : `sql/init.sql` (table `column_view`),
+`backend/routes/routes_column_views.py` (nouveau),
+`backend/app.py` (enregistrement du blueprint),
+`backend/tests/test_column_views.py` (nouveau),
+`frontend/src/types.ts` (`ColumnViewSummary`),
+`frontend/src/api.ts` (`apiListColumnViews`/`apiCreateColumnView`),
+`frontend/src/pages/NavigationPage.tsx` (états, handlers, widget de
+colonnes, modale de sauvegarde), `frontend/tests/column-views.spec.ts`
+(nouveau, Playwright).
+
+**Démarche méthodologique** : cette action a été conduite intégralement
+via le pipeline Spec Kit (`speckit-specify` → `speckit-plan` →
+`speckit-tasks` → `speckit-analyze` → `speckit-implement`), dans le cadre
+d'un bake-off (round 2) comparant 3 méthodologies sur un périmètre
+identique — voir `etude/bakeoff-colonnes-vues/speckit/rapport.md` (hors
+périmètre de ce dépôt de specs) pour le détail du déroulé et les points
+de friction observés.

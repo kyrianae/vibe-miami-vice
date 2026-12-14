@@ -52,6 +52,7 @@ from routes import routes_ingestion
 from routes import routes_service_tokens
 from routes import routes_telemetry
 from routes import routes_overview
+from routes import routes_column_views
 
 # Hook d'authentification et fermeture de la connexion DB : enregistrement
 # explicite (plutôt que décorateur) puisque require_auth/close_db sont
@@ -72,6 +73,7 @@ app.register_blueprint(routes_ingestion.ingestion_bp)
 app.register_blueprint(routes_service_tokens.service_tokens_bp)
 app.register_blueprint(routes_telemetry.telemetry_bp)
 app.register_blueprint(routes_overview.overview_bp)
+app.register_blueprint(routes_column_views.column_views_bp)
 
 
 if __name__ == "__main__":

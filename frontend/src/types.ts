@@ -351,6 +351,22 @@ export interface IngestionBinding {
   created_at: string;
 }
 
+// Vue de colonnes nommée du tableau de navigation (Mark14 action 3,
+// bake-off Spec Kit, specs/003-column-views) : stockage DÉDIÉ
+// (`column_view`, table SQL hors du modèle dynamique), géré via
+// GET/POST /api/column-views - pas un objet métier, aucune restriction de
+// droits (RO/RW n'intervient pas ici). `attributes` = noms d'attributs
+// visibles, dans l'ordre d'affichage voulu (un nom qui ne correspond plus
+// à un attribut existant de la classe est ignoré côté affichage, jamais
+// une erreur). `created_at` au format ISO 8601, même convention que
+// IngestionBinding.
+export interface ColumnViewSummary {
+  id: number;
+  name: string;
+  attributes: string[];
+  created_at: string;
+}
+
 // Token de service Keycloak (plan-mark4.md action 9) : service account
 // Keycloak créé/géré depuis ConfigurationPage.tsx via l'API Admin Keycloak
 // (backend/auth/keycloak_admin.py), stockage dédié `service_token` (table
