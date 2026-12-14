@@ -276,7 +276,10 @@
   `frontend/src/styles.css`, `frontend/tests/e2e/navbar-search.spec.ts`,
   `specifications/05-frontend.md` (§6.36), `specs/002-navbar-recherche/`
   (artefacts Spec Kit conservés comme documentation).
-- **Statut** : ✅ fait — commit `ee7a5f1` sur master, `tsc -b` vérifié
+- **Statut** : 🔄 en cours — correctif de régression post-merge dispatché
+  2026-12-15 (recherche 100% client cassée sur session fraîche, remplacée
+  par `GET /api/search` déjà existant), implémentation en cours. Historique
+  avant correctif : ✅ fait, commit `ee7a5f1` sur master, `tsc -b` vérifié
   propre post-merge via `node-tools`.
 
 ## 3. Configuration des colonnes visibles par classe (vue tableau)
@@ -461,6 +464,37 @@
     `.specify/memory/constitution.md`) une fois la décision prise ;
     workflow OpenSpec exact à mettre en place pour le test (installation
     CLI/structure de fichiers).
+- **Résultat après 2 bake-offs (2026-12-14/15)** : score 1-1, pas de
+  bascule tranchée — **Spec Kit** retenu au bake-off 1 (Navbar
+  recherche, test e2e permanent + vérification de non-régression la plus
+  complète), **OpenSpec** retenu au bake-off 2 (colonnes/vues, vraie FK
+  `class.id` + vérification SQL contre un vrai Postgres + le moins cher
+  des 3). Pas assez de données pour conclure à une domination
+  systématique d'une méthode sur l'autre.
+  - **Recadrage de l'objectif (2026-12-15, décision utilisateur)** :
+    l'objectif n'est plus "remplacer Spec Kit par OpenSpec" en bloc, mais
+    **dégager des critères de choix** entre les 3 approches (taille/
+    complexité de la feature, présence d'une contrainte d'architecture
+    structurante type FK/migration, enjeu de coût vs rigueur de
+    vérification...) — probablement un choix PAR TÂCHE plutôt qu'une
+    convention de projet unique. D'autres bake-offs à mener sur des
+    features de profils différents (ex. plus petite, plus grosse, avec/
+    sans backend) avant de pouvoir énoncer des critères fiables.
+  - Point marquant des 2 bake-offs menés : le coût relatif
+    "agents seuls" vs "agent unique continu" (Spec Kit/OpenSpec) s'est
+    inversé entre les deux tests selon la taille de la feature (agents
+    seuls moins cher sur une petite feature, plus cher sur une feature
+    plus large à cause de l'overhead multi-agent) — piste de critère la
+    plus solide identifiée jusqu'ici.
+  - **Leçon de méthode (2026-12-15)** : la spec figée du bake-off 1 a été
+    écrite sans vérifier au préalable si un mécanisme équivalent
+    existait déjà dans le code (une route de recherche backend,
+    `GET /api/search`, existait en réalité depuis Mark3 action 21) — les
+    3 pistes ont fidèlement respecté une contrainte de départ erronée.
+    Pas un défaut d'une méthodologie en particulier : un bake-off à spec
+    figée sacrifie la phase de découverte normale que chaque méthode
+    aurait faite sur une demande brute. Pour tout futur bake-off,
+    vérifier le code existant AVANT d'écrire la spec figée, pas après.
 - **Effort** : faible/moyen — changement de convention et d'outillage,
   pas de code applicatif du projet miami-vice lui-même touché au sens
   strict (hors `.claude/agents/orchestrateur.md`, `resume.md`,
@@ -469,7 +503,9 @@
   `resume.md` (section "Convention Speckit"), `.specify/` et
   `specs/001-datasource-requester/` (devenir à trancher), installation
   OpenSpec (CLI/structure de fichiers à mettre en place).
-- **Statut** : 🔲 à faire — démarche interactive à ouvrir.
+- **Statut** : 🔄 en cours — 2 bake-offs menés, résultat 1-1, objectif
+  recadré vers des critères de choix par tâche plutôt qu'une bascule
+  unique ; d'autres tests à mener avant conclusion.
 
 ## 7. Supprimer le cache disque des icônes de classe générées à la volée
 
