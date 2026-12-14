@@ -135,6 +135,67 @@ body {
   flex: 1;
 }
 
+/* Bandeau de recherche (plan-mark14.md action 2, bake-off) : zone de texte +
+   liste déroulante de résultats - `position: relative` sur `.navbar-search`
+   pour ancrer `.navbar-search-dropdown` en `position: absolute` juste
+   dessous, même esprit que `.navbar-dropdown-panel` (menu Affichage,
+   aujourd'hui retiré) mais SANS portail `createPortal` : contrairement à ce
+   dernier, le dropdown de recherche n'a pas besoin d'échapper à
+   l'`overflow-x: auto` de `.navbar` (il ne déborde jamais verticalement du
+   conteneur, juste en dessous du champ). */
+.navbar-search {
+  position: relative;
+  width: 280px;
+}
+
+.navbar-search-input {
+  width: 100%;
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--color-text);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 4px;
+  padding: 6px 10px;
+  font-size: 13px;
+  outline: none;
+}
+
+.navbar-search-input::placeholder {
+  color: var(--color-text-muted);
+}
+
+.navbar-search-dropdown {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+  z-index: 110;
+  max-height: 320px;
+  overflow-y: auto;
+}
+
+.navbar-search-row {
+  padding: 8px 10px;
+  font-size: 13px;
+  color: var(--color-text);
+}
+
+.navbar-search-result {
+  cursor: pointer;
+}
+
+.navbar-search-result:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.navbar-search-empty {
+  color: var(--color-text-muted);
+  cursor: default;
+}
+
 /* Écran de connexion obligatoire (plan-mark8.md action 1) : logo stylisé
    en texte/CSS (pas d'asset image dans le projet), cohérent avec le <h1>
    accentué de la Navbar. */

@@ -3134,7 +3134,8 @@ l'implémentation (à réévaluer si signalé gênant en usage réel).
 **`Navbar.tsx` vidée** (pas supprimée) : ne garde que le `<h1>Miami
 Vice</h1>`, plus aucun bouton/groupe — sera repensée en Mark 14 comme
 bandeau de recherche (zone de texte), hors périmètre de cette action.
-`App.tsx` ne lui passe plus aucune prop (`<Navbar />`).
+`App.tsx` ne lui passe plus aucune prop (`<Navbar />`). **Reconvertie en
+bandeau de recherche par `plan-mark14.md` action 2, voir §6.36.**
 
 **Types partagés** : `Page`/`Theme` (auparavant des types locaux dupliqués
 dans `App.tsx`/`Navbar.tsx`) déplacés vers `types.ts`, importés par
@@ -3528,3 +3529,85 @@ d'autres lots.
 
 **Fichiers** : `frontend/src/pages/DiagramPage.tsx`,
 `frontend/src/pages/OverviewPage.tsx`.
+
+## 6.36 Navbar reconvertie en bandeau de recherche (`components/Navbar.tsx`/`App.tsx`/`displayName.ts`, `plan-mark14.md` action 2, bake-off méthodologique 2026-12-14)
+
+`Navbar.tsx` (vidée par §6.31, simple `<h1>`) devient un bandeau de
+recherche d'objet, 100% côté client — aucune nouvelle route backend,
+contrairement à la recherche globale cross-classe `GET /api/search`
+(§10.18 de [07-roadmap.md](07-roadmap.md), implémentée puis fusionnée dans
+Navigation puis retirée de la Navbar) : les deux mécanismes coexistent, ne
+se remplacent pas l'un l'autre.
+
+**Corpus de recherche** : chargement **paresseux** (au premier `onFocus` de
+la zone de texte, pas au montage de `Navbar.tsx` — celle-ci est montée en
+permanence sur les 5 pages, y compris Dashboard/Overview/Configuration qui
+n'ont pas de tableau d'objets ; charger systématiquement coûterait une
+rafale de requêtes même pour une session qui ne cherche jamais rien), même
+patron que `pages/DiagramPage.tsx` (§6.21) : `apiReadObjects()` +
+`apiReadClasses()` puis `apiReadObject(id)` par objet en parallèle
+(`Promise.all`, tolérant aux échecs individuels via `.catch(() => null)`).
+Scopé RBAC/tenant courant comme n'importe quel appel `apiReadObjects()`
+(narrowing backend inchangé). Invalidé (`loaded`/`corpus` remis à
+zéro/`null`) à chaque changement de `workingTenant` (prop transmise par
+`App.tsx`) — un changement de tenant de travail re-déclenche un
+chargement paresseux au prochain focus, jamais un corpus périmé
+silencieusement réutilisé. Protection contre la requête en vol lors d'un
+changement de tenant pendant le chargement (correctif bake-off round 2) :
+`workingTenantRef` (ref tenue à jour par un effet dédié) capture le tenant
+au moment de l'appel `loadCorpus()` ; au retour de la promesse, si le
+tenant courant diffère du tenant capturé, le résultat est silencieusement
+ignoré (pas de `setClasses`/`setCorpus`/`setLoaded(true)`) — sans
+redéclencher de chargement, l'effet d'invalidation ci-dessus s'en charge
+déjà.
+
+**Filtrage** : insensible à la casse, sous-chaîne (`.includes`), sur le nom
+affiché résolu (`resolveDisplayName`, voir point suivant) ET sur chaque
+valeur de type `string` des attributs de l'objet (`AttributeValue.values`
+— les valeurs `number`/`{ joint_id }` ne sont jamais comparées au texte
+tapé, conforme à « attributs texte » de la demande). Résultats tronqués à
+10 (`RESULTS_LIMIT`), ordre = ordre du corpus (pas de tri par pertinence).
+Aucun résultat (requête non vide, corpus chargé) → ligne
+`.navbar-search-empty` « Aucun résultat ».
+
+**`resolveDisplayName` factorisée** dans `frontend/src/displayName.ts`
+(nouveau module) : même logique que celle, auparavant locale à
+`pages/NavigationPage.tsx` (§6.2 — template `{{attr}}` de
+`ClassDefinition.displayname` ou repli domaine `details`), désormais
+paramétrée par `classes: ClassInfo[]` au lieu d'être fermée sur un state de
+composant. `NavigationPage.tsx` délègue (`resolveDisplayName = (detail) =>
+resolveDisplayNameShared(detail, classes)`), tous ses appels existants
+inchangés.
+
+**Sélection d'un résultat** (clic — en pratique `onMouseDown` +
+`preventDefault`, pour s'exécuter avant la fermeture du dropdown au `blur`
+de l'input) : `onSelectSearchResult(id)`, remonté à `App.tsx` →
+`handleSearchResultSelect`, qui fait **plus** qu'un simple clic de ligne de
+`NavigationPage.tsx` (`setSelectedObjectId` seul) — un résultat de
+recherche peut pointer vers un objet hors du périmètre actuellement
+affiché par le tunnel Sidebar (`selectedModules`/`selectedClasses`/
+`selectedLayers`/`hiddenObjectIds`, §6.29), auquel cas aucune ligne de
+`NavigationPage.tsx` ne le montrerait :
+1. réinitialise entièrement le narrowing du tunnel Sidebar —
+   `selectedLayers`/`selectedModules`/`selectedClasses`/`hiddenObjectIds`
+   remis à `new Set()` et `sidebarRef.current?.resetTunnelView()` (exact
+   même séquence que `onResetAll` de `ContextBar`, §6.33).
+2. `setSelectedObjectId(id)` (inchangé par rapport au clic de ligne).
+3. navigue vers `/navigation` (`goToPage('navigation')`) si une autre page
+   est affichée — seule page qui rend réellement visible la sélection d'un
+   objet.
+
+**Fermeture du dropdown** : champ texte vidé après sélection (choix
+retenu — pas de réaffichage de l'ancienne requête après navigation).
+
+**Hors périmètre, volontairement non implémenté** (fidélité au bake-off,
+`etude/bakeoff-speckit-openspec-agents/spec-navbar-recherche.md`) : aucun
+raccourci clavier, aucune recherche floue/« fuzzy », aucun historique de
+recherche.
+
+**Fichiers** : `frontend/src/components/Navbar.tsx` (bandeau de recherche),
+`frontend/src/displayName.ts` (nouveau, factorisation), `frontend/src/
+pages/NavigationPage.tsx` (délègue à `displayName.ts`), `frontend/src/
+App.tsx` (prop `workingTenant`/`onSelectSearchResult` sur `<Navbar>`,
+`handleSearchResultSelect`), `frontend/src/styles.css`
+(`.navbar-search*`).

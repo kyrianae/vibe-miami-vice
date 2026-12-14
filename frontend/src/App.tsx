@@ -441,6 +441,29 @@ export default function App() {
     );
   }
 
+  // Sélection depuis le bandeau de recherche de la Navbar (plan-mark14.md
+  // action 2) : même sélection qu'un clic simple sur une ligne du tableau
+  // Navigation (`setSelectedObjectId`), PLUS deux garanties que ce clic
+  // normal n'a pas besoin de couvrir - l'objet trouvé peut être hors du
+  // périmètre couramment affiché :
+  // 1. narrowing du tunnel Sidebar (axe module/layer, classes, objets
+  //    masqués) réinitialisé - même reset complet que `onResetAll` de
+  //    ContextBar ci-dessous - pour que l'objet choisi ne soit jamais filtré
+  //    hors de toute ligne visible de NavigationPage.tsx.
+  // 2. navigation vers la page Navigation si une autre page est affichée
+  //    (seule page qui donne réellement à voir la sélection d'un objet).
+  const handleSearchResultSelect = (id: number) => {
+    setSelectedLayers(new Set());
+    setSelectedModules(new Set());
+    setSelectedClasses(new Set());
+    setHiddenObjectIds(new Set());
+    sidebarRef.current?.resetTunnelView();
+    setSelectedObjectId(id);
+    if (page !== 'navigation') {
+      goToPage('navigation');
+    }
+  };
+
   const handleAuthChange = (info: AuthInfo | null) => {
     if (info === null) {
       setAuthenticated(false);
@@ -452,7 +475,7 @@ export default function App() {
 
   return (
     <>
-      <Navbar />
+      <Navbar workingTenant={workingTenant} onSelectSearchResult={handleSearchResultSelect} />
       <div className="layout">
         {/* Sidebar toujours montée (plan-mark13.md action 11) : le rail
             d'icônes est désormais le point d'entrée de navigation entre les
