@@ -8,6 +8,7 @@ import ObjectGraphExplorer from '../components/ObjectGraphExplorer';
 import EmptyState from '../components/EmptyState';
 import { useToast } from '../components/ToastProvider';
 import type { ObjectSummary, ObjectDetail, ClassInfo, AttributeDefinition } from '../types';
+import { resolveDisplayName as resolveDisplayNameShared } from '../objectDisplayName';
 
 // Cache des blobs logo résolus (même pattern que fileBlobCache,
 // NavigationPage.tsx) : une version de fichier est immuable une fois
@@ -336,26 +337,11 @@ export default function DiagramPage({ selectedModules, selectedClasses, readOnly
       });
   }, [objects]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Display name resolver
+  // Display name resolver - extrait dans objectDisplayName.ts (plan-mark14
+  // bake-off OpenSpec, change navbar-search, tâche 1), partagé avec
+  // NavigationPage.tsx/ObjectGraphExplorer.tsx.
   const resolveDisplayName = useCallback(
-    (detail: ObjectDetail): string => {
-      const classDef = classes.find(
-        (c) => c.module === detail.module && c.class === detail.class
-      );
-      const template = classDef?.displayname;
-      if (template) {
-        return template.replace(/\{\{(\w+)\}\}/g, (_m, name) => {
-          const a = detail.attributes.find((x) => x.name === name);
-          if (!a || a.values.length === 0) return '';
-          const v = a.values[0];
-          return typeof v === 'object' && 'joint_id' in v ? `#${v.joint_id}` : String(v);
-        });
-      }
-      const parts = detail.attributes
-        .filter((a) => a.domain === 'details' && a.values.length > 0 && typeof a.values[0] !== 'object')
-        .map((a) => String(a.values[0]));
-      return parts.length > 0 ? parts.join(' ') : `${detail.class} #${detail.id}`;
-    },
+    (detail: ObjectDetail): string => resolveDisplayNameShared(detail, classes),
     [classes]
   );
 

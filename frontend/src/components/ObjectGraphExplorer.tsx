@@ -4,6 +4,7 @@ import { apiReadObject, apiReadObjectRelated, apiGetClassColorPalette } from '..
 import type { StandardPalette } from '../api';
 import type { ClassInfo, ObjectDetail } from '../types';
 import { resolveClassColor } from '../classColor';
+import { resolveDisplayName as resolveDisplayNameShared } from '../objectDisplayName';
 
 // Nœud/arête du graphe ECharts (`series: graph`) - mêmes raisons que
 // DiagramPage.tsx (types internes echarts@5.6 non réexportés), redéfinis
@@ -135,23 +136,11 @@ export default function ObjectGraphExplorer({ rootObjectId, classes }: ObjectGra
     });
   }, [nodeIds]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Extrait dans objectDisplayName.ts (plan-mark14 bake-off OpenSpec,
+  // change navbar-search, tâche 1), partagé avec NavigationPage.tsx/
+  // DiagramPage.tsx.
   const resolveDisplayName = useCallback(
-    (detail: ObjectDetail): string => {
-      const classDef = classes.find((c) => c.module === detail.module && c.class === detail.class);
-      const template = classDef?.displayname;
-      if (template) {
-        return template.replace(/\{\{(\w+)\}\}/g, (_m, name) => {
-          const a = detail.attributes.find((x) => x.name === name);
-          if (!a || a.values.length === 0) return '';
-          const v = a.values[0];
-          return typeof v === 'object' && v !== null && 'joint_id' in v ? `#${v.joint_id}` : String(v);
-        });
-      }
-      const parts = detail.attributes
-        .filter((a) => a.domain === 'details' && a.values.length > 0 && typeof a.values[0] !== 'object')
-        .map((a) => String(a.values[0]));
-      return parts.length > 0 ? parts.join(' ') : `${detail.class} #${detail.id}`;
-    },
+    (detail: ObjectDetail): string => resolveDisplayNameShared(detail, classes),
     [classes]
   );
 

@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback, useRef, useMemo, type Dispatch, type SetStateAction, type MouseEvent } from 'react';
-import { apiReadObjects, apiReadObject, apiWriteObject, apiWriteObjectCreateMultipart, apiWriteAttribute, apiDeleteObject, apiReadClasses, apiWriteObjectFile, apiReadObjectFileBlob, apiListLogos, apiSetObjectFileReference, apiSuggest, apiRevealSecret, apiGetKnownTenants } from '../api';
+import { apiReadObject, apiWriteObject, apiWriteObjectCreateMultipart, apiWriteAttribute, apiDeleteObject, apiReadClasses, apiWriteObjectFile, apiReadObjectFileBlob, apiListLogos, apiSetObjectFileReference, apiSuggest, apiRevealSecret, apiGetKnownTenants } from '../api';
 import type { ObjectSummary, ObjectDetail, ClassInfo, AttributeDefinition, LogoEntry, ViewMode, CardsPerRow } from '../types';
 import { isFieldVisible, objectDetailToValues } from '../types';
 import type { AuthInfo } from '../auth';
@@ -8,6 +8,7 @@ import Modal from '../components/Modal';
 import CheckableFilterList, { type CheckableFilterListItem } from '../components/CheckableFilterList';
 import EmptyState from '../components/EmptyState';
 import { useToast } from '../components/ToastProvider';
+import { resolveDisplayName as resolveDisplayNameShared } from '../objectDisplayName';
 
 // --- Types file/image/csv (plan-mark3.md action 3) ---
 //
@@ -612,6 +613,18 @@ interface NavigationPageProps {
   onColumnSortChange: Dispatch<SetStateAction<ColumnSortState>>;
   columnFilters: ColumnFiltersState;
   onColumnFiltersChange: Dispatch<SetStateAction<ColumnFiltersState>>;
+  // objects/detailCache (plan-mark14 bake-off OpenSpec, change
+  // navbar-search, tâche 2) : levés dans App.tsx (même pattern que
+  // columnSort/columnFilters ci-dessus) - plus de `useState` local ici -
+  // pour que Navbar.tsx (bandeau de recherche) puisse les lire sans
+  // dupliquer les appels réseau déjà faits ici. loadObjects/
+  // objectsLoadFailed restent le point d'écriture unique (App.tsx), lus
+  // ici tels quels.
+  objects: ObjectSummary[];
+  detailCache: Record<number, ObjectDetail>;
+  setDetailCache: Dispatch<SetStateAction<Record<number, ObjectDetail>>>;
+  objectsLoadFailed: boolean;
+  loadObjects: () => void;
 }
 
 // Classe visible pour le filtre layer actif (plan-mark3.md action 14,
@@ -698,9 +711,7 @@ interface JointEdit {
   selected: number[];
 }
 
-export default function NavigationPage({ selectedModule, selectedClass, selectedModules, selectedClasses, readOnly, authInfo, selectedLayers, selectedObjectId, onSelectObject, viewMode, cardsPerRow, workingTenant, columnSort, onColumnSortChange, columnFilters, onColumnFiltersChange }: NavigationPageProps) {
-  const [objects, setObjects] = useState<ObjectSummary[]>([]);
-  const [detailCache, setDetailCache] = useState<Record<number, ObjectDetail>>({});
+export default function NavigationPage({ selectedModule, selectedClass, selectedModules, selectedClasses, readOnly, authInfo, selectedLayers, selectedObjectId, onSelectObject, viewMode, cardsPerRow, workingTenant, columnSort, onColumnSortChange, columnFilters, onColumnFiltersChange, objects, detailCache, setDetailCache, objectsLoadFailed, loadObjects }: NavigationPageProps) {
   const [loadingIds, setLoadingIds] = useState<Set<number>>(new Set());
   // collapsedGroups (plutôt qu'expandedGroups) : contient les clés repliées
   // manuellement par l'utilisateur. Vide par défaut = tout déplié par
@@ -737,9 +748,9 @@ export default function NavigationPage({ selectedModule, selectedClass, selected
   // du socle commun - même signature d'appel (type, text), aucun appelant
   // ci-dessous n'a dû changer.
   const { addToast } = useToast();
-  // Distingue "liste vide" de "échec du chargement" (plan-mark13.md action
-  // 10, audit UX 3.8/9.1) pour le rendu de la grille d'objets ci-dessous.
-  const [objectsLoadFailed, setObjectsLoadFailed] = useState(false);
+  // objectsLoadFailed (distingue "liste vide" de "échec du chargement",
+  // plan-mark13.md action 10, audit UX 3.8/9.1) reçu en prop depuis
+  // App.tsx (tâche 2, voir NavigationPageProps) - plus de state local ici.
 
   // Form state (create + edit modal)
   const [newModule, setNewModule] = useState('');
@@ -805,24 +816,14 @@ export default function NavigationPage({ selectedModule, selectedClass, selected
     context: 'modal' | 'jointEdit'; // dans quelle modale
   } | null>(null);
 
-  // Dépend de workingTenant (plan-mark10.md action 1, correctif post-revue) :
-  // apiReadObjects() est tenant-scopé côté backend, mais sans cette
-  // dépendance la grille restait figée sur l'ancien périmètre tant que la
-  // page n'était pas démontée/remontée (changement de tenant de travail
-  // depuis la Navbar sans navigation entre pages).
-  const loadObjects = useCallback(() => {
-    apiReadObjects().then((res) => { setObjects(res); setObjectsLoadFailed(false); }).catch(() => {
-      setObjectsLoadFailed(true);
-      addToast('error', 'Échec du chargement des objets.');
-    });
-  }, [workingTenant, addToast]);
-
+  // loadObjects (fetch de `objects`, tenant-scopé) levé dans App.tsx (tâche
+  // 2) - reçu en prop, rappelé ici seulement après création/suppression
+  // d'objet (voir plus bas) pour forcer un refetch immédiat.
   useEffect(() => {
-    loadObjects();
     apiReadClasses().then(setClasses).catch(() => {
       addToast('error', 'Échec du chargement des classes.');
     });
-  }, [loadObjects, addToast]);
+  }, [addToast]);
 
   // Registre des tenants connus (plan-mark5.md action 12) : gating strict
   // sur isGlobalAdmin, cohérent avec le registre strictement global-admin
@@ -887,6 +888,14 @@ export default function NavigationPage({ selectedModule, selectedClass, selected
   const filtered = useMemo(
     () =>
       objects.filter((o) => {
+        // Bake-off OpenSpec (change navbar-search, tâche 3) : l'objet
+        // actuellement sélectionné (ex. via le bandeau de recherche Navbar)
+        // reste TOUJOURS visible, même hors du narrowing layer/module/
+        // classe du tunnel Sidebar - sinon `onSelectObject` est silencieux
+        // (la ligne censée se surligner n'est simplement jamais rendue).
+        // `hiddenObjectIds` (mécanisme distinct, consommé par
+        // DiagramPage.tsx uniquement) n'est volontairement pas concerné.
+        if (o.id === selectedObjectId) return true;
         if (selectedModules.size > 0 && !selectedModules.has(o.module)) return false;
         if (selectedClasses.size > 0 && !selectedClasses.has(`${o.module}::${o.class}`)) return false;
         const def = classes.find((c) => c.module === o.module && c.class === o.class);
@@ -897,7 +906,7 @@ export default function NavigationPage({ selectedModule, selectedClass, selected
         if (!isClassVisibleForLayers({ layers: effectiveLayers }, selectedLayers)) return false;
         return true;
       }),
-    [objects, selectedModules, selectedClasses, classes, selectedLayers, detailCache],
+    [objects, selectedModules, selectedClasses, classes, selectedLayers, detailCache, selectedObjectId],
   );
 
   const grouped: Record<string, { module: string; class: string; objects: ObjectSummary[] }> = {};
@@ -982,29 +991,10 @@ export default function NavigationPage({ selectedModule, selectedClass, selected
   };
 
   // --- Display helpers ---
-  const resolveDisplayName = (detail: ObjectDetail): string => {
-    const classDef = classes.find((c) => c.module === detail.module && c.class === detail.class);
-    const template = classDef?.displayname;
-    const currentValues = objectDetailToValues(detail);
-    if (template) {
-      return template.replace(/\{\{(\w+)\}\}/g, (_m, name) => {
-        const attrDef = classDef?.attributes.find((x) => x.name === name);
-        if (attrDef && !isFieldVisible(attrDef, currentValues)) return '';
-        const a = detail.attributes.find((x) => x.name === name);
-        if (!a || a.values.length === 0) return '';
-        const v = a.values[0];
-        return typeof v === 'object' && 'joint_id' in v ? `#${v.joint_id}` : String(v);
-      });
-    }
-    const parts = detail.attributes
-      .filter((a) => a.domain === 'details' && a.values.length > 0 && typeof a.values[0] !== 'object')
-      .filter((a) => {
-        const attrDef = classDef?.attributes.find((x) => x.name === a.name);
-        return !attrDef || isFieldVisible(attrDef, currentValues);
-      })
-      .map((a) => String(a.values[0]));
-    return parts.length > 0 ? parts.join(' ') : `${detail.class} #${detail.id}`;
-  };
+  // resolveDisplayName extrait dans objectDisplayName.ts (plan-mark14
+  // bake-off OpenSpec, change navbar-search, tâche 1) - partagé avec
+  // DiagramPage.tsx/ObjectGraphExplorer.tsx, voir ce fichier.
+  const resolveDisplayName = (detail: ObjectDetail): string => resolveDisplayNameShared(detail, classes);
 
   const formatValue = (v: string | number | { joint_id: number }) => {
     if (typeof v === 'object' && v && 'joint_id' in v) {
@@ -1812,9 +1802,8 @@ export default function NavigationPage({ selectedModule, selectedClass, selected
         attributes,
       });
       addToast('success', `${quickCreate.targetClass} créé (id: ${res.id})`);
-      // Refresh objects list
-      const newObjects = await apiReadObjects();
-      setObjects(newObjects);
+      // Refresh objects list (loadObjects, levé dans App.tsx - tâche 2)
+      loadObjects();
       // Load detail for new object
       const detail = await apiReadObject(res.id);
       setDetailCache((prev) => ({ ...prev, [res.id]: detail }));

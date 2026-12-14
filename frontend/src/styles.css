@@ -135,6 +135,63 @@ body {
   flex: 1;
 }
 
+/* Bandeau de recherche Navbar (plan-mark14 bake-off OpenSpec, change
+   navbar-search) : résultats en `position: fixed` (top/left/width calculés
+   en JS depuis l'input, voir Navbar.tsx) plutôt qu'`absolute` dans le flux
+   de `.navbar` - `.navbar` porte `overflow-x: auto` (voir commentaire plus
+   haut) qui clipperait verticalement un enfant absolute, même contrainte
+   déjà rencontrée par l'ancien `.navbar-dropdown-panel`. */
+.navbar-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.navbar-search-input {
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 4px;
+  color: var(--color-text);
+  font-size: 13px;
+  padding: 6px 10px;
+  width: 260px;
+}
+
+.navbar-search-input::placeholder {
+  color: var(--color-text-muted);
+}
+
+.navbar-search-input:focus {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+}
+
+.navbar-search-results {
+  position: fixed;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  margin-top: 4px;
+  max-height: 320px;
+  overflow-y: auto;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+  z-index: 110;
+}
+
+.navbar-search-result {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 8px 12px !important;
+  border-radius: 0 !important;
+}
+
+.navbar-search-empty {
+  padding: 10px 12px;
+  font-size: 13px;
+  color: var(--color-text-muted);
+}
+
 /* Écran de connexion obligatoire (plan-mark8.md action 1) : logo stylisé
    en texte/CSS (pas d'asset image dans le projet), cohérent avec le <h1>
    accentué de la Navbar. */

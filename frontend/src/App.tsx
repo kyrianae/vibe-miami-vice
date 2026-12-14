@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import Navbar from './components/Navbar';
 import Sidebar, { type SidebarHandle } from './components/Sidebar';
@@ -9,10 +9,11 @@ import NavigationPage from './pages/NavigationPage';
 import DiagramPage from './pages/DiagramPage';
 import DashboardPage from './pages/DashboardPage';
 import OverviewPage from './pages/OverviewPage';
-import { getValidAuthToken, setOnForcedLogout, setWorkingTenant as setWorkingTenantInApi, WORKING_TENANT_DEFAULT_SENTINEL } from './api';
+import { getValidAuthToken, setOnForcedLogout, setWorkingTenant as setWorkingTenantInApi, WORKING_TENANT_DEFAULT_SENTINEL, apiReadObjects } from './api';
 import { getAuthInfo, type AuthInfo } from './auth';
-import type { ViewMode, CardsPerRow, Page, Theme, TunnelAxis } from './types';
+import type { ViewMode, CardsPerRow, Page, Theme, TunnelAxis, ObjectSummary, ObjectDetail } from './types';
 import { parseStringSetParam, parseNumberSetParam, setOrDeleteParam, setOrDeleteSetParam, parseColState, serializeColState, type ColumnSortState, type ColumnFiltersState } from './urlState';
+import { useToast } from './components/ToastProvider';
 
 // Page <-> route React Router (plan-mark13.md action 7) : remplace l'ancien
 // state `page` piloté uniquement en mémoire - la page active est désormais
@@ -123,6 +124,10 @@ export default function App() {
   // à Sidebar.tsx, non liftés ici - seul un `ref` ciblé (SidebarHandle) est
   // nécessaire pour les piloter depuis une puce de la ContextBar.
   const sidebarRef = useRef<SidebarHandle>(null);
+  // addToast (plan-mark14 bake-off OpenSpec, change navbar-search, tâche 2) :
+  // nécessaire ici pour loadObjects, désormais levé depuis NavigationPage.tsx
+  // - ToastProvider englobe déjà <App/> (main.tsx), donc utilisable ici.
+  const { addToast } = useToast();
 
   // Cohabitation URL/localStorage (correctif régression plan-mark13.md
   // action 7) : résolution PAR CHAMP, plus par flag global - un lien partagé
@@ -198,6 +203,16 @@ export default function App() {
   // (actif même en readOnly), consommé par DiagramPage.tsx/
   // ObjectGraphExplorer.tsx en vue "incrémentale".
   const [selectedObjectId, setSelectedObjectId] = useState<number | null>(null);
+  // objects/detailCache (plan-mark14 bake-off OpenSpec, change
+  // navbar-search, tâche 2) : levés ici depuis NavigationPage.tsx (même
+  // pattern que columnSort/columnFilters, action 7 itération 3) pour que
+  // Navbar.tsx (bandeau de recherche) puisse les lire sans dupliquer les
+  // appels réseau. NavigationPage.tsx reste le seul consommateur qui les
+  // peuple réellement (loadObjects/setDetailCache transmis en props,
+  // inchangé pour lui - simple changement de propriétaire du state).
+  const [objects, setObjects] = useState<ObjectSummary[]>([]);
+  const [detailCache, setDetailCache] = useState<Record<number, ObjectDetail>>({});
+  const [objectsLoadFailed, setObjectsLoadFailed] = useState(false);
   const [authInfo, setAuthInfo] = useState<AuthInfo>(() => getAuthInfo(null));
   // Écran de connexion obligatoire (plan-mark8.md action 1) : null = aucun
   // token encore vérifié (chargement initial), false = non authentifié,
@@ -360,6 +375,23 @@ export default function App() {
     setSelectedClass(selectedClasses.size === 1 ? [...selectedClasses][0].split('::')[1] : null);
   }, [selectedClasses]);
 
+  // loadObjects (plan-mark14 bake-off OpenSpec, change navbar-search, tâche
+  // 2) : déplacé depuis NavigationPage.tsx - dépend de workingTenant
+  // (apiReadObjects() est tenant-scopé côté backend), chargé ici au niveau
+  // App.tsx (monté en permanence) plutôt qu'au montage de NavigationPage,
+  // pour que la liste soit disponible au bandeau de recherche (Navbar.tsx)
+  // quelle que soit la page active, pas seulement Navigation.
+  const loadObjects = useCallback(() => {
+    apiReadObjects().then((res) => { setObjects(res); setObjectsLoadFailed(false); }).catch(() => {
+      setObjectsLoadFailed(true);
+      addToast('error', 'Échec du chargement des objets.');
+    });
+  }, [workingTenant, addToast]);
+
+  useEffect(() => {
+    loadObjects();
+  }, [loadObjects]);
+
   // RBAC multi-tenant (plan.md action 11) : si la page Configuration est
   // affichée et que l'utilisateur devient (ou est) tenant-readonly, on la
   // quitte automatiquement - l'icône correspondante est elle-même masquée
@@ -452,7 +484,20 @@ export default function App() {
 
   return (
     <>
-      <Navbar />
+      <Navbar
+        objects={objects}
+        detailCache={detailCache}
+        onSelectSearchResult={(id) => {
+          // Bake-off OpenSpec (change navbar-search, tâche 5) : un clic sur
+          // un résultat sélectionne l'objet exactement comme un clic normal
+          // en vue Navigation (périmètre figé) - bascule d'abord sur la
+          // page Navigation si une autre page est active, puis réutilise
+          // le même `selectedObjectId` déjà câblé à NavigationPage.tsx. Le
+          // narrowing Sidebar ne masque plus cet objet (tâche 3).
+          if (page !== 'navigation') goToPage('navigation');
+          setSelectedObjectId(id);
+        }}
+      />
       <div className="layout">
         {/* Sidebar toujours montée (plan-mark13.md action 11) : le rail
             d'icônes est désormais le point d'entrée de navigation entre les
@@ -562,6 +607,11 @@ export default function App() {
               onColumnSortChange={setColumnSort}
               columnFilters={columnFilters}
               onColumnFiltersChange={setColumnFilters}
+              objects={objects}
+              detailCache={detailCache}
+              setDetailCache={setDetailCache}
+              objectsLoadFailed={objectsLoadFailed}
+              loadObjects={loadObjects}
             />
           )}
         </div>
