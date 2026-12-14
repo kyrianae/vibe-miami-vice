@@ -1717,3 +1717,39 @@ démonstration `gisement`/`pierre.photos`) : §3.2undecies de
 [03-modele-donnees.md](03-modele-donnees.md). Rendu frontend (galerie,
 modale fiche objet, ajout différé à Enregistrer) : §6.9bis de
 [05-frontend.md](05-frontend.md).
+
+## 4.20 Vues de colonnes nommées — CRUD `column_view` (bake-off colonnes agents, ajout 2026-12-14)
+
+CRUD sur `column_view` (table dédiée, cf. §3.2duodecies de
+[03-modele-donnees.md](03-modele-donnees.md)),
+`backend/routes/routes_column_views.py` — même structure que §4.12
+(`ingestion_binding`) mais **sans aucune garde RBAC** (spec figée du
+bake-off : n'importe quelle requête authentifiée peut lister/créer/
+écraser/supprimer).
+
+- `GET /api/column_views?module=<module>&class=<class>` : liste les vues
+  nommées du couple `(module, class)` donné (tri par `name`) ; `400` si
+  l'un des deux paramètres de requête est absent. Réponse : tableau de
+  `{id, module, class, name, columns, created_at}`.
+- `POST /api/column_views` : corps JSON `{module, class, name, columns}`
+  (`columns` = liste non vide de strings, noms d'attributs, dans l'ordre
+  d'affichage choisi) ; `400` si un champ manque ou si `columns` est vide/
+  mal typé. **Upsert** sur `(module, class, name)` — un nom déjà utilisé
+  pour ce couple écrase ses `columns` existantes (`ON CONFLICT ... DO
+  UPDATE`) plutôt que d'échouer. Réponse `201` : `{status: "ok", id}`.
+- `DELETE /api/column_views/<int:view_id>` : `404` si l'id n'existe pas,
+  sinon suppression physique (pas de suppression logique ici, contrairement
+  à `object` §4.11 — une vue de colonnes n'est qu'une préférence
+  d'affichage, pas une donnée métier à historiser). Réponse :
+  `{status: "ok", id}`.
+- Pas de route `PUT` dédiée : un renommage/déplacement de colonnes se fait
+  en ré-émettant un `POST` (upsert, voir ci-dessus) — pas de distinction
+  create/update séparée demandée par la spec figée.
+- La vue « Défaut » (toutes les colonnes de la classe, ordre du schéma)
+  n'est jamais représentée par une ligne `column_view` ni par aucun appel
+  à ces routes : c'est l'état initial implicite de
+  `NavigationPage.tsx` tant qu'aucune vue nommée n'est sélectionnée.
+
+Rendu frontend (menu déroulant de sélection, gestionnaire de colonnes
+cocher/décocher + réordonner, remise à zéro du tri/filtre de colonne d'un
+attribut masqué) : §6.37 de [05-frontend.md](05-frontend.md).

@@ -524,6 +524,44 @@ coexistent librement sur un même attribut.
   depuis `model/demo_gemologie.images.json`, conservé tel quel comme
   référence source/licence/attribution).
 
+## 3.2duodecies Extensions bake-off colonnes agents : vues de colonnes nommées — table dédiée `column_view` (ajout 2026-12-14)
+
+**Nouvelle table SQL dédiée `column_view`** (`sql/init.sql`), HORS du modèle
+dynamique, même principe que `ingestion_binding` ci-dessus (§3.2nonies) : une
+vue de colonnes n'est **pas un objet métier**, elle n'apparaît jamais dans
+Navigation en tant que tel — seulement comme option d'affichage de la vue
+tableau de `NavigationPage.tsx` (détail complet §6.37 de
+[05-frontend.md](05-frontend.md), routes §4.20 de
+[04-api-backend.md](04-api-backend.md)).
+
+- Une **vue** = ensemble nommé de colonnes **visibles** + **ordre**,
+  associé à un couple `(module, class)` donné. `id` SERIAL PK, `module` TEXT
+  NOT NULL, `class` TEXT NOT NULL, `name` TEXT NOT NULL, `columns` JSONB NOT
+  NULL (liste JSON **ordonnée** de noms d'attributs visibles), `created_at`
+  TIMESTAMPTZ NOT NULL DEFAULT now(), `UNIQUE (module, class, name)`.
+- La vue **« Défaut »** (toutes les colonnes de la classe, ordre du schéma,
+  toutes visibles) n'est **jamais stockée** dans cette table : comportement
+  implicite côté frontend quand aucune vue nommée n'est sélectionnée (même
+  esprit que l'absence de ligne `app_config` pour un paramètre non encore
+  configuré, §3.4).
+- Aucune restriction de rôle (spec figée du bake-off) : n'importe quel
+  utilisateur authentifié peut créer/sélectionner/écraser/supprimer une vue,
+  pas de garde RBAC supplémentaire comme sur `ingestion_binding`.
+- `columns` n'est jamais validé contre le schéma courant au moment de
+  l'écriture : un attribut renommé/supprimé depuis la sauvegarde d'une vue
+  laisse une entrée orpheline tolérée (même philosophie que `class`
+  ci-dessus, §3.4), simplement ignorée à l'affichage côté frontend.
+- Sauvegarder sous un nom déjà utilisé pour le même `(module, class)`
+  **écrase** la vue existante (upsert `ON CONFLICT (module, class, name) DO
+  UPDATE SET columns = ...`) plutôt que d'échouer — pas de distinction
+  create/rename séparée demandée par la spec figée.
+- Masquer une colonne (décocher dans le gestionnaire de colonnes, ou
+  basculer vers une vue nommée qui ne l'inclut pas) **réinitialise** son
+  tri/filtre de colonne actif (plan-mark13.md action 2, §3.2.. — état
+  `columnSort`/`columnFilters` levé dans `App.tsx`) : une colonne
+  triée/filtrée au moment où elle est masquée perd cet état, pas juste
+  cachée visuellement.
+
 ## 3.3 Fichiers de modèle fournis
 
 **`model/organisation.json`** — module `organisation` (action 17,
@@ -695,6 +733,11 @@ class(id SERIAL PK, module_id INT NOT NULL REFERENCES module(id),
 ingestion_binding(id SERIAL PK, name TEXT NOT NULL, target_module TEXT NOT NULL,
                    target_class TEXT NOT NULL, mapping JSONB NOT NULL,
                    created_at TIMESTAMPTZ NOT NULL DEFAULT now())
+
+column_view(id SERIAL PK, module TEXT NOT NULL, class TEXT NOT NULL,
+             name TEXT NOT NULL, columns JSONB NOT NULL,
+             created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+             UNIQUE(module, class, name))
 ```
 
 Points clés :

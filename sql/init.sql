@@ -183,3 +183,35 @@ CREATE TABLE service_token (
     expires_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- Vues de colonnes nommées (bake-off colonnes agents, étude/ spec figée
+-- "vues de colonnes par classe") : stockage DÉDIÉ, hors du modèle dynamique
+-- - une vue de colonnes n'est pas un objet métier et n'apparaît jamais dans
+-- Navigation en tant que tel (seulement comme option d'affichage de la vue
+-- tableau de NavigationPage.tsx). Table multi-ligne (chaque vue a son
+-- propre cycle de vie : GET/POST/DELETE /api/column_views,
+-- backend/routes/routes_column_views.py). Pas de restriction de rôle
+-- (n'importe quel utilisateur authentifié peut créer/sélectionner/écraser
+-- une vue) - cohérent avec le périmètre figé de la demande. La vue
+-- "Défaut" (toutes les colonnes de la classe, ordre du schéma) n'est
+-- JAMAIS stockée ici : comportement implicite côté frontend quand aucune
+-- vue nommée n'est sélectionnée.
+CREATE TABLE column_view (
+    id SERIAL PRIMARY KEY,
+    module TEXT NOT NULL,
+    class TEXT NOT NULL,
+    name TEXT NOT NULL,
+    -- Liste JSON ordonnée des noms d'attributs visibles, dans l'ordre
+    -- d'affichage choisi (array de strings) - pas de validation contre le
+    -- schéma courant au moment de l'écriture : un attribut renommé/supprimé
+    -- depuis laisse une entrée orpheline tolérée (même esprit que `class`
+    -- ci-dessus), simplement ignorée à l'affichage côté frontend.
+    columns JSONB NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    -- Un nom de vue est unique par (module, classe) ; POST
+    -- /api/column_views fait un upsert sur ce triplet (ON CONFLICT DO
+    -- UPDATE), donc "sauvegarder sous un nom déjà utilisé" écrase la vue
+    -- existante plutôt que d'échouer - pas de distinction create/rename
+    -- séparée demandée par la spec figée.
+    UNIQUE (module, class, name)
+);

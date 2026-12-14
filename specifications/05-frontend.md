@@ -3591,3 +3591,71 @@ d'un bake-off comparant 3 méthodologies sur un périmètre identique — voir
 `etude/bakeoff-speckit-openspec-agents/speckit/rapport-round2.md` (hors
 périmètre de ce dépôt de specs) pour le détail du déroulé et les points
 de friction observés.
+
+## 6.37 Vues de colonnes nommées, vue tableau (`pages/NavigationPage.tsx`/`components/ColumnViewManagerModal.tsx`, ajout 2026-12-14 — bake-off colonnes agents)
+
+Chaque groupe de la vue tableau (`groupKey = "<module>::<class>"`, §6.2/
+§6.30) affiche désormais, au-dessus du `<table>`, un petit bandeau
+(masqué en vue carte) :
+- un `<select>` **« Vue de colonnes »** : option `Défaut (toutes les
+  colonnes)` (valeur `""`) + une option par vue nommée existante pour ce
+  `(module, class)` (chargées paresseusement via `apiListColumnViews`, une
+  seule requête par groupe au premier rendu en vue tableau, cache
+  `columnViews: Record<groupKey, ColumnView[]>`) ;
+- un bouton « supprimer la vue » (visible seulement si une vue nommée est
+  sélectionnée) — `apiDeleteColumnView`, trivial, pas d'UI de gestion
+  dédiée (renommage non prévu par la spec figée) ;
+- un bouton **« Colonnes... »** ouvrant `ColumnViewManagerModal`
+  (`components/ColumnViewManagerModal.tsx`, composant générique
+  réutilisable — ne connaît ni module ni classe) : une ligne par attribut
+  de la classe (case à cocher visible/masqué + boutons ▲/▼ monter/
+  descendre, même convention que `moveAttribute`/`moveCascadeAttr` de
+  `ConfigurationPage.tsx`), un champ texte + bouton « Enregistrer la vue »
+  pour sauvegarder l'état courant sous un nom (POST `/api/column_views`,
+  upsert si le nom existe déjà pour ce couple), et un bouton
+  « Appliquer » pour changer l'affichage en session sans persister.
+  Garde-fous ajoutés : les boutons « Appliquer » et « Enregistrer la
+  vue » sont désactivés si aucune colonne n'est cochée (0 colonne
+  visible) ; « Enregistrer la vue » demande une confirmation
+  (`window.confirm`) si le nom saisi correspond exactement à une vue déjà
+  existante pour ce `(module, class)` (liste passée en prop
+  `existingViewNames`, écrasement silencieux sinon via l'upsert).
+
+**État** (`NavigationPage.tsx`) : `columnConfig: Record<groupKey,
+string[] | undefined>` — liste ORDONNÉE des colonnes visibles
+actuellement affichées pour ce groupe ; `undefined` = vue « Défaut »
+implicite (jamais stockée en base, toutes les colonnes de
+`classDef.attributes`, ordre du schéma). `selectedColumnViewId:
+Record<groupKey, number | null>` reflète la vue nommée actuellement
+sélectionnée dans le `<select>` (`null` = Défaut ou édition locale non
+sauvegardée via « Appliquer » seul). `visibleAttrNames` (calculé par
+groupe, rendu des `<th>`/`<td>`) = `(columnConfig[groupKey] ??
+attrNames).filter(n => attrNames.includes(n))` — filtre défensif contre
+un nom d'attribut orphelin (renommé/supprimé depuis la sauvegarde d'une
+vue), jamais de validation bloquante.
+
+**Masquer une colonne réinitialise son tri/filtre actif** (exigence
+figée de la spec) : `applyColumnConfig(groupKey, visibleOrdered,
+allAttrNames)` — appelée par la sélection d'une vue nommée, le bouton
+« Appliquer » de la modale, et la sauvegarde d'une vue — recalcule
+`columnSort[groupKey]` (mis à `null` si la colonne actuellement triée
+n'est plus dans `visibleOrdered`) et `columnFilters[groupKey]` (chaque
+entrée de colonne masquée mise à `null`) **en plus** de poser
+`columnConfig[groupKey]`, jamais seulement l'un ou l'autre — cohérent
+avec l'état déjà levé dans `App.tsx`/`urlState.ts` pour le tri/filtre de
+colonne (§6.30/§6.32 ; `colstate` de l'URL n'encode PAS `columnConfig`,
+restreint par choix au tri/filtre — un lien partagé rouvre donc toujours
+en vue « Défaut » ou dans la vue nommée explicitement resélectionnée par
+le destinataire, pas d'extension du format `colstate` demandée par la
+spec figée).
+
+**Fichiers** : `frontend/src/components/ColumnViewManagerModal.tsx`
+(nouveau), `frontend/src/pages/NavigationPage.tsx` (états
+`columnConfig`/`columnViews`/`selectedColumnViewId`/
+`columnViewManagerGroupKey`, fonctions `ensureColumnViewsLoaded`/
+`refreshColumnViews`/`applyColumnConfig`/`handleSelectColumnView`/
+`handleSaveColumnView`/`handleDeleteColumnView`), `frontend/src/api.ts`
+(`apiListColumnViews`/`apiSaveColumnView`/`apiDeleteColumnView`),
+`frontend/src/types.ts` (`ColumnView`). Backend : §4.20 de
+[04-api-backend.md](04-api-backend.md), modèle de données : §3.2duodecies
+de [03-modele-donnees.md](03-modele-donnees.md).

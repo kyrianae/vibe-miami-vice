@@ -8,6 +8,7 @@ import type {
   SearchResponse,
   IngestionBinding,
   FieldMapping,
+  ColumnView,
   PermissionRule,
   ServiceToken,
   ServiceTokenCreateResponse,
@@ -598,6 +599,30 @@ export const apiRunIngestionBinding = async (id: number, file: File) => {
   }
   return res.json() as Promise<{ status: string; created: number; errors: { row: number; message: string }[] }>;
 };
+
+// Vues de colonnes nommées (bake-off colonnes agents, étude/ spec figée
+// "vues de colonnes par classe") : CRUD sur `column_view`, aucune
+// restriction de rôle. POST fait un upsert côté backend (ON CONFLICT sur
+// module/class/name) : sauvegarder sous un nom déjà utilisé écrase la vue
+// existante plutôt que d'échouer.
+export const apiListColumnViews = (module: string, cls: string) =>
+  fetchJsonAuth<ColumnView[]>(`${BASE}/column_views?module=${encodeURIComponent(module)}&class=${encodeURIComponent(cls)}`);
+
+export const apiSaveColumnView = (data: { module: string; class: string; name: string; columns: string[] }) =>
+  fetchJsonAuth<{ status: string; id: number }>(
+    `${BASE}/column_views`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data),
+    }
+  );
+
+export const apiDeleteColumnView = (id: number) =>
+  fetchJsonAuth<{ status: string; id: number }>(
+    `${BASE}/column_views/${id}`,
+    { method: 'DELETE' }
+  );
 
 // Tokens de service Keycloak (plan-mark4.md action 9) : CRUD + rotation/
 // expiration, réservé STRICTEMENT global-admin (401 systématique sans

@@ -351,6 +351,24 @@ export interface IngestionBinding {
   created_at: string;
 }
 
+// Vue de colonnes nommée (bake-off colonnes agents, étude/ spec figée "vues
+// de colonnes par classe") : stockage DÉDIÉ (`column_view`, table SQL hors
+// du modèle dynamique), géré via GET/POST/DELETE /api/column_views - pas un
+// objet métier, jamais visible dans Navigation en tant que tel (seulement
+// comme option d'affichage de la vue tableau, NavigationPage.tsx). Aucune
+// restriction de rôle. `columns` = liste ORDONNÉE de noms d'attributs
+// visibles ; la vue "Défaut" (toutes colonnes, ordre du schéma) n'est
+// jamais représentée par cette interface (comportement implicite côté
+// frontend quand aucune vue nommée n'est sélectionnée).
+export interface ColumnView {
+  id: number;
+  module: string;
+  class: string;
+  name: string;
+  columns: string[];
+  created_at: string;
+}
+
 // Token de service Keycloak (plan-mark4.md action 9) : service account
 // Keycloak créé/géré depuis ConfigurationPage.tsx via l'API Admin Keycloak
 // (backend/auth/keycloak_admin.py), stockage dédié `service_token` (table
