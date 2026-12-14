@@ -3528,3 +3528,66 @@ d'autres lots.
 
 **Fichiers** : `frontend/src/pages/DiagramPage.tsx`,
 `frontend/src/pages/OverviewPage.tsx`.
+
+## 6.36 Navbar reconvertie en bandeau de recherche (`components/Navbar.tsx`/`App.tsx`/`api.ts`, ajout 2026-12-14, `plan-mark14.md` action 2 — bake-off méthodologique Spec Kit)
+
+`Navbar.tsx`, vidée depuis §6.31 (annoncée alors comme devant être
+« repensée en Mark 14 comme bandeau de recherche »), porte désormais une
+zone de texte de recherche toujours visible, quelle que soit la page
+active. Recherche 100% côté client, insensible à la casse, sous-chaîne
+(substring), sur le nom affiché de l'objet ET la valeur de ses attributs
+texte — résultats en liste déroulante sous la zone de texte (`.navbar-
+search-results`, ≤10 résultats), message "Aucun résultat" sinon. Clic sur
+un résultat : sélectionne l'objet avec le même effet qu'un clic sur sa
+ligne en vue Navigation (`selectedObjectId`/`onSelectObject`, §6.21 —
+même état porté par `App.tsx`, consommé par le mini-graphe incrémental).
+
+**Source des données** (`Navbar.tsx`) : `apiReadObjects()`/
+`apiReadClasses()` — routes déjà existantes, même pattern que
+`Sidebar.tsx` (fetch indépendant, au montage et à chaque changement de
+`workingTenant` pour les objets). Aucune nouvelle route backend, aucun
+changement de schéma.
+
+**Couverture recherche sur les attributs texte — limitation assumée** :
+`GET /api/read/objects` ne porte pas les valeurs d'attributs (seuls
+`id`/`module`/`class`/`tenants`) ; celles-ci (`ObjectDetail.attributes`,
+via `apiReadObject(id)`) ne sont chargées, objet par objet, qu'ailleurs
+dans l'app (lignes visibles de `NavigationPage.tsx`, nœuds explorés de
+`DiagramPage.tsx`/`ObjectGraphExplorer.tsx`). Un cache mémoire partagé
+module-level, nouveau dans `api.ts` (`objectDetailCache`, exposé par
+`getCachedObjectDetails()`), est alimenté en write-through par CHAQUE
+appel existant à `apiReadObject()` (signature/retour inchangés) — la
+recherche de `Navbar.tsx` consulte ce cache à chaque frappe mais ne
+déclenche jamais elle-même de fetch. Un objet dont le détail n'a encore
+jamais été chargé nulle part dans la session n'est donc trouvable que par
+son nom affiché (repli `${class} #${id}`, même convention que
+`Sidebar.tsx`/`DiagramPage.tsx`), pas par ses attributs — compromis
+documenté (pas un oubli) pour respecter littéralement la contrainte
+« recherche 100% côté client, aucun nouvel appel réseau déclenché par la
+frappe ».
+
+**Visibilité garantie malgré le narrowing du tunnel Sidebar** (point
+d'attention explicite du bake-off, bug réel trouvé au round 1 par la
+piste agents-seuls) : sélectionner un résultat de recherche
+(`handleSearchSelectObject` dans `App.tsx`) vide systématiquement
+`selectedLayers`/`selectedModules`/`selectedClasses` (remise à "tout
+visible" des niveaux 1/2 du tunnel, plutôt qu'un ajustement chirurgical
+par classe/layer de l'objet) et retire l'id de l'objet de
+`hiddenObjectIds` s'il y figurait, puis navigue vers la page Navigation
+si nécessaire avant de sélectionner l'objet — garantissant que l'objet
+choisi reste toujours visible, quel que soit l'état précédent du tunnel.
+
+**Fichiers** : `frontend/src/components/Navbar.tsx` (réécrite),
+`frontend/src/App.tsx` (`handleSearchSelectObject`, props de `Navbar`),
+`frontend/src/api.ts` (`objectDetailCache`/`getCachedObjectDetails()`,
+write-through non-intrusif dans `apiReadObject()`), `frontend/src/
+styles.css` (`.navbar-search*`). Test e2e dédié :
+`frontend/tests/e2e/navbar-search.spec.ts`.
+
+**Démarche méthodologique** : cette action a été conduite intégralement
+via le pipeline Spec Kit (`speckit-specify` → `speckit-plan` →
+`speckit-tasks` → `speckit-analyze` → `speckit-implement`), dans le cadre
+d'un bake-off comparant 3 méthodologies sur un périmètre identique — voir
+`etude/bakeoff-speckit-openspec-agents/speckit/rapport-round2.md` (hors
+périmètre de ce dépôt de specs) pour le détail du déroulé et les points
+de friction observés.
