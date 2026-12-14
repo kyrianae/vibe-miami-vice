@@ -236,20 +236,48 @@
   déconnexion — tous migrés dans le panneau Réglages de `Sidebar.tsx`)
   mais reste monté comme composant valide, actuellement vide de
   contenu fonctionnel (commit `7c97ec5`).
-- **Correctif** : à concevoir — reconvertir `Navbar.tsx` en bandeau de
-  recherche (zone de texte). Portée exacte non précisée : recherche sur
-  quoi (objets par nom/attribut, classes, pages, actions de
-  configuration) ? Résultats affichés comment (liste déroulante,
-  redirection directe si un seul résultat) ? Porte-t-elle sur le
-  périmètre RBAC/tenant courant uniquement ?
-- **Effort** : indéterminé avant conception.
-- **Fichiers** : `frontend/src/components/Navbar.tsx`, probablement
-  `backend/routes/routes_read.py` ou `routes_search.py` si une
-  recherche serveur est nécessaire (au-delà d'un filtrage 100% client
-  sur les données déjà chargées).
-- **Statut** : 🔲 à faire — démarche interactive à ouvrir, une fois son
-  tour venu (pas de contrainte d'ordre connue avec les autres actions
-  de ce plan).
+- **Correctif — livré (2026-12-14), via bake-off méthodologique** :
+  implémentée en tant que spec figée de test pour un bake-off comparatif
+  Spec Kit / OpenSpec / agents seuls (`etude/bakeoff-speckit-openspec-
+  agents/`, 2 rounds — le round 1 interrompu par une limite hebdomadaire
+  de tokens, le round 2 complet et propre). Recherche 100% client,
+  insensible à la casse, substring, sur le nom affiché ET les attributs
+  texte déjà chargés ; dropdown ~10 résultats max ; clic sélectionne
+  l'objet et réinitialise le narrowing du tunnel Sidebar (`selectedLayers`/
+  `selectedModules`/`selectedClasses` vidés, objet retiré de
+  `hiddenObjectIds`) pour garantir sa visibilité — correctif explicite
+  d'un bug d'intégration trouvé au round 1 (un résultat pouvait être
+  sélectionné puis invisible si le tunnel actif le filtrait). Pas de
+  nouvelle route backend.
+  - **Implémentation retenue** : celle produite par la piste Spec Kit du
+    round 2 (commit `aa9c098` sur `bakeoff2-speckit`, cherry-pické sur
+    master en `ee7a5f1`) — choisie plutôt qu'OpenSpec (bug corrigé
+    différemment : garde le filtre actif, force juste l'objet sélectionné
+    visible en exception, plus de tokens consommés pour une vérification
+    équivalente) et qu'agents seuls (la plus économe en tokens — 110k
+    contre 259k/272k — mais la vérification la plus faible : aucun test
+    réel exécuté, Keycloak inaccessible dans son environnement de mesure).
+    Spec Kit retenu pour : un test e2e PERMANENT committé
+    (`frontend/tests/e2e/navbar-search.spec.ts`, pas un harnais jeté
+    après coup), une décision de conception tracée avant codage
+    (`research.md`, tension cache d'attributs/zéro nouvel appel réseau),
+    et la vérification la plus complète (suite e2e existante entière
+    passée en revue pour confirmer zéro régression). Comparaison complète :
+    `etude/bakeoff-speckit-openspec-agents/comparaison.md` (round 1) et
+    rapports `rapport-round2.md` de chaque piste (round 2).
+  - Les 3 implémentations alternatives restent disponibles sur leurs
+    branches respectives (`bakeoff-speckit`/`bakeoff2-speckit`,
+    `bakeoff-openspec`/`bakeoff2-openspec`, `bakeoff-agents`/
+    `bakeoff2-agents`) à titre d'exemples réutilisables, non supprimées.
+- **Effort** : faible/moyen (confirmé a posteriori) — 1 composant
+  réécrit, câblage léger dans `App.tsx`/`api.ts`, pas de nouvelle route.
+- **Fichiers** : `frontend/src/components/Navbar.tsx`,
+  `frontend/src/App.tsx`, `frontend/src/api.ts`,
+  `frontend/src/styles.css`, `frontend/tests/e2e/navbar-search.spec.ts`,
+  `specifications/05-frontend.md` (§6.36), `specs/002-navbar-recherche/`
+  (artefacts Spec Kit conservés comme documentation).
+- **Statut** : ✅ fait — commit `ee7a5f1` sur master, `tsc -b` vérifié
+  propre post-merge via `node-tools`.
 
 ## 3. Configuration des colonnes visibles par classe (vue tableau)
 
