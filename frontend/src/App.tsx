@@ -13,6 +13,7 @@ import { getValidAuthToken, setOnForcedLogout, setWorkingTenant as setWorkingTen
 import { getAuthInfo, type AuthInfo } from './auth';
 import type { ViewMode, CardsPerRow, Page, Theme, TunnelAxis } from './types';
 import { parseStringSetParam, parseNumberSetParam, setOrDeleteParam, setOrDeleteSetParam, parseColState, serializeColState, type ColumnSortState, type ColumnFiltersState } from './urlState';
+import { ObjectsContext, EMPTY_OBJECTS_SNAPSHOT, type LoadedObjectsSnapshot } from './objectsContext';
 
 // Page <-> route React Router (plan-mark13.md action 7) : remplace l'ancien
 // state `page` piloté uniquement en mémoire - la page active est désormais
@@ -238,6 +239,13 @@ export default function App() {
   const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>(
     () => parseColState(searchParams.get('colstate')).columnFilters,
   );
+  // Snapshot "objets déjà chargés" (Mark 14, bandeau de recherche Navbar) :
+  // publié par NavigationPage (seule page à charger objects/classes/
+  // detailCache aujourd'hui), lu par Navbar via ObjectsContext - voir
+  // ./objectsContext.tsx. Reste celui du dernier montage de NavigationPage
+  // tant qu'une autre page est affichée (jamais vidé par un changement de
+  // page), cohérent avec "objets déjà chargés dans l'app".
+  const [objectsSnapshot, setObjectsSnapshot] = useState<LoadedObjectsSnapshot>(EMPTY_OBJECTS_SNAPSHOT);
 
   // Gating RO/RW réel (point B) : calculé à chaque rendu à partir de
   // authInfo/workingTenant déjà à jour - jamais un état séparé qui pourrait
@@ -389,6 +397,25 @@ export default function App() {
     navigate({ pathname: PAGE_PATHS[next], search: location.search });
   };
 
+  // Sélection d'un objet depuis la recherche Navbar (Mark 14) : même
+  // mécanisme que le clic simple sur une ligne/carte de NavigationPage
+  // (setSelectedObjectId) - bascule en plus sur la page Navigation si une
+  // autre page est affichée, seule page où la sélection est visible
+  // (surbrillance de ligne/carte, cf. NavigationPage.tsx).
+  // Correctif bake-off : l'objet choisi peut être hors du tunnel Sidebar
+  // actif (selectedLayers/selectedModules/selectedClasses), auquel cas
+  // NavigationPage.tsx le filtre et le clic n'a aucun effet visible. On vide
+  // les 3 Set du tunnel (équivalent "aucun filtre actif", cf.
+  // isClassVisibleForLayers qui traite déjà size===0 comme tel) pour
+  // garantir que l'objet reste toujours visible et en surbrillance.
+  const handleSelectObjectFromSearch = (id: number) => {
+    setSelectedLayers(new Set());
+    setSelectedModules(new Set());
+    setSelectedClasses(new Set());
+    setSelectedObjectId(id);
+    if (page !== 'navigation') goToPage('navigation');
+  };
+
   // Sync état -> URL (plan-mark13.md action 7) : un seul effet, qui réécrit
   // en continu tenant/axis/layers/modules/classes/hidden/view/cards PLUS
   // `colstate` (propre à NavigationPage.tsx) à chaque changement - l'URL
@@ -451,7 +478,7 @@ export default function App() {
   };
 
   return (
-    <>
+    <ObjectsContext.Provider value={{ snapshot: objectsSnapshot, onSelectObject: handleSelectObjectFromSearch }}>
       <Navbar />
       <div className="layout">
         {/* Sidebar toujours montée (plan-mark13.md action 11) : le rail
@@ -562,10 +589,11 @@ export default function App() {
               onColumnSortChange={setColumnSort}
               columnFilters={columnFilters}
               onColumnFiltersChange={setColumnFilters}
+              onObjectsSnapshotChange={setObjectsSnapshot}
             />
           )}
         </div>
       </div>
-    </>
+    </ObjectsContext.Provider>
   );
 }

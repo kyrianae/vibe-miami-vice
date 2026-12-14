@@ -8,6 +8,8 @@ import Modal from '../components/Modal';
 import CheckableFilterList, { type CheckableFilterListItem } from '../components/CheckableFilterList';
 import EmptyState from '../components/EmptyState';
 import { useToast } from '../components/ToastProvider';
+import { resolveDisplayName as resolveDisplayNameShared } from '../objectDisplay';
+import type { LoadedObjectsSnapshot } from '../objectsContext';
 
 // --- Types file/image/csv (plan-mark3.md action 3) ---
 //
@@ -612,6 +614,11 @@ interface NavigationPageProps {
   onColumnSortChange: Dispatch<SetStateAction<ColumnSortState>>;
   columnFilters: ColumnFiltersState;
   onColumnFiltersChange: Dispatch<SetStateAction<ColumnFiltersState>>;
+  // Publication du snapshot objects/classes/detailCache (Mark 14, bandeau de
+  // recherche Navbar) : voir ../objectsContext.tsx - optionnel pour ne pas
+  // casser un éventuel autre appelant futur de NavigationPage qui ne s'en
+  // servirait pas.
+  onObjectsSnapshotChange?: (snapshot: LoadedObjectsSnapshot) => void;
 }
 
 // Classe visible pour le filtre layer actif (plan-mark3.md action 14,
@@ -698,7 +705,7 @@ interface JointEdit {
   selected: number[];
 }
 
-export default function NavigationPage({ selectedModule, selectedClass, selectedModules, selectedClasses, readOnly, authInfo, selectedLayers, selectedObjectId, onSelectObject, viewMode, cardsPerRow, workingTenant, columnSort, onColumnSortChange, columnFilters, onColumnFiltersChange }: NavigationPageProps) {
+export default function NavigationPage({ selectedModule, selectedClass, selectedModules, selectedClasses, readOnly, authInfo, selectedLayers, selectedObjectId, onSelectObject, viewMode, cardsPerRow, workingTenant, columnSort, onColumnSortChange, columnFilters, onColumnFiltersChange, onObjectsSnapshotChange }: NavigationPageProps) {
   const [objects, setObjects] = useState<ObjectSummary[]>([]);
   const [detailCache, setDetailCache] = useState<Record<number, ObjectDetail>>({});
   const [loadingIds, setLoadingIds] = useState<Set<number>>(new Set());
@@ -823,6 +830,14 @@ export default function NavigationPage({ selectedModule, selectedClass, selected
       addToast('error', 'Échec du chargement des classes.');
     });
   }, [loadObjects, addToast]);
+
+  // Publication du snapshot (Mark 14, bandeau de recherche Navbar) : voir
+  // ../objectsContext.tsx - purement informatif, ne déclenche jamais de
+  // chargement supplémentaire (mêmes objects/classes/detailCache déjà
+  // détenus ci-dessus).
+  useEffect(() => {
+    onObjectsSnapshotChange?.({ objects, classes, detailCache });
+  }, [objects, classes, detailCache, onObjectsSnapshotChange]);
 
   // Registre des tenants connus (plan-mark5.md action 12) : gating strict
   // sur isGlobalAdmin, cohérent avec le registre strictement global-admin
@@ -982,29 +997,11 @@ export default function NavigationPage({ selectedModule, selectedClass, selected
   };
 
   // --- Display helpers ---
-  const resolveDisplayName = (detail: ObjectDetail): string => {
-    const classDef = classes.find((c) => c.module === detail.module && c.class === detail.class);
-    const template = classDef?.displayname;
-    const currentValues = objectDetailToValues(detail);
-    if (template) {
-      return template.replace(/\{\{(\w+)\}\}/g, (_m, name) => {
-        const attrDef = classDef?.attributes.find((x) => x.name === name);
-        if (attrDef && !isFieldVisible(attrDef, currentValues)) return '';
-        const a = detail.attributes.find((x) => x.name === name);
-        if (!a || a.values.length === 0) return '';
-        const v = a.values[0];
-        return typeof v === 'object' && 'joint_id' in v ? `#${v.joint_id}` : String(v);
-      });
-    }
-    const parts = detail.attributes
-      .filter((a) => a.domain === 'details' && a.values.length > 0 && typeof a.values[0] !== 'object')
-      .filter((a) => {
-        const attrDef = classDef?.attributes.find((x) => x.name === a.name);
-        return !attrDef || isFieldVisible(attrDef, currentValues);
-      })
-      .map((a) => String(a.values[0]));
-    return parts.length > 0 ? parts.join(' ') : `${detail.class} #${detail.id}`;
-  };
+  // resolveDisplayName : logique déplacée dans ../objectDisplay.ts (Mark 14,
+  // bandeau de recherche Navbar - partagée avec Navbar.tsx). Wrapper local
+  // conservé tel quel (même signature `(detail)`) pour ne pas toucher ses 10
+  // appels existants ci-dessous.
+  const resolveDisplayName = (detail: ObjectDetail): string => resolveDisplayNameShared(detail, classes);
 
   const formatValue = (v: string | number | { joint_id: number }) => {
     if (typeof v === 'object' && v && 'joint_id' in v) {

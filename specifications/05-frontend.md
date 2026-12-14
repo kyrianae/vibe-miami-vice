@@ -3131,10 +3131,11 @@ récupérables pour l'espace horizontal des pages tableau/carte/diagramme —
 non challengé explicitement par l'utilisateur, tranché par le worker à
 l'implémentation (à réévaluer si signalé gênant en usage réel).
 
-**`Navbar.tsx` vidée** (pas supprimée) : ne garde que le `<h1>Miami
-Vice</h1>`, plus aucun bouton/groupe — sera repensée en Mark 14 comme
-bandeau de recherche (zone de texte), hors périmètre de cette action.
-`App.tsx` ne lui passe plus aucune prop (`<Navbar />`).
+**`Navbar.tsx` vidée** (pas supprimée) à cette action : ne gardait que le
+`<h1>Miami Vice</h1>`, plus aucun bouton/groupe — repensée en bandeau de
+recherche par Mark 14 (bake-off agents, §6.32 ci-dessous), hors périmètre de
+cette action 11. `App.tsx` ne lui passe toujours aucune prop (`<Navbar />`) —
+elle lit désormais `ObjectsContext` (voir §6.32).
 
 **Types partagés** : `Page`/`Theme` (auparavant des types locaux dupliqués
 dans `App.tsx`/`Navbar.tsx`) déplacés vers `types.ts`, importés par
@@ -3528,3 +3529,63 @@ d'autres lots.
 
 **Fichiers** : `frontend/src/pages/DiagramPage.tsx`,
 `frontend/src/pages/OverviewPage.tsx`.
+
+## 6.36 Navbar bandeau de recherche (`components/Navbar.tsx`/`objectsContext.tsx`/`objectDisplay.ts`/`App.tsx`/`pages/NavigationPage.tsx`, Mark 14, bake-off agents)
+
+`Navbar.tsx` (vidée par `plan-mark13.md` action 11, §6.31) reconvertie en
+bandeau de recherche, comme annoncé : zone de texte, résultats en liste
+déroulante (max 10), clic = sélection de l'objet. Recherche 100% côté
+client sur les objets **déjà chargés** dans l'app — aucune nouvelle route
+backend, aucun nouvel appel réseau déclenché par la recherche elle-même.
+
+**Source des données (`objectsContext.tsx`, nouveau)** : `NavigationPage.tsx`
+reste la seule page à détenir `objects`/`classes`/`detailCache` (chargement
+`apiReadObjects()`/`apiReadClasses()`/`apiReadObject()` par objet, inchangé)
+et publie un snapshot `{ objects, classes, detailCache }` à chaque
+changement via un nouveau prop `onObjectsSnapshotChange`, remonté par
+`App.tsx` dans un state `objectsSnapshot` exposé à `Navbar.tsx` par un
+contexte React (`ObjectsContext`, fourni par `App.tsx` autour de `<Navbar
+/>` et du reste du layout). `Navbar.tsx` étant monté en permanence
+(persiste au changement de page, contrairement à `NavigationPage.tsx`), le
+snapshot reste celui du dernier montage de Navigation tant qu'une autre
+page est affichée — jamais vidé entre-temps, jamais réalimenté par un appel
+réseau propre au bandeau de recherche.
+
+**Portée de recherche** : substring insensible à la casse, sur le nom
+affiché de l'objet (`resolveDisplayName`, voir ci-dessous) ET la valeur de
+ses attributs texte (`type: 'string'`/`'select'` uniquement — ni
+`secret`/`file`/`image`/`csv`/`joint-*`/`datasource`), en respectant la
+visibilité conditionnelle (`isFieldVisible`). Un objet dont le détail n'est
+pas encore en cache (`detailCache`) reste recherchable uniquement par son
+repli `<classe> #<id>` (pas de blocage/attente, pas de fetch déclenché par
+la recherche). Limite : 10 résultats, aucun = message « Aucun résultat ».
+
+**`objectDisplay.ts` (nouveau)** : extrait `resolveDisplayName` (logique de
+gabarit `displayname`/repli, inchangée) et `collectSearchableTextValues`
+(nouveau) depuis `NavigationPage.tsx`, pour être partagés sans duplication
+entre `NavigationPage.tsx` (wrapper local inchangé côté appelants) et
+`Navbar.tsx`.
+
+**Sélection d'un résultat** : réutilise le mécanisme de clic simple existant
+de `NavigationPage.tsx` (prop `onSelectObject` → `App.tsx` →
+`setSelectedObjectId`, surbrillance de ligne/carte, §6.23 — pas une
+nouvelle modale « fiche ») ; `App.tsx` bascule en plus la page active vers
+Navigation (`goToPage('navigation')`) si une autre page est affichée au
+moment du clic, seule page où la sélection est visuellement rendue, et vide
+les 3 Set du tunnel Sidebar (`selectedLayers`/`selectedModules`/
+`selectedClasses`) pour que l'objet choisi reste toujours visible même s'il
+est hors du tunnel actif (filtrage sinon appliqué par `NavigationPage.tsx`).
+
+**Rendu** (`Navbar.tsx`) : `<input>` dans `.navbar` + résultats rendus via
+`createPortal` vers `document.body` en `position: fixed`, positionnés par
+`getBoundingClientRect()` du champ (même pattern que l'ex-menu « Affichage »
+retiré en §6.31 — `.navbar` porte `overflow-y: hidden`, un enfant
+`position: absolute` y serait clippé), fermeture au clic extérieur/Escape/
+resize/scroll. Réutilise `.navbar-dropdown-panel` (styles.css, inchangé).
+
+**Fichiers** : `frontend/src/objectsContext.tsx` (nouveau),
+`frontend/src/objectDisplay.ts` (nouveau), `frontend/src/components/Navbar.tsx`
+(réécrit), `frontend/src/App.tsx` (provider `ObjectsContext`, state
+`objectsSnapshot`, `handleSelectObjectFromSearch`), `frontend/src/pages/NavigationPage.tsx`
+(`resolveDisplayName` délégué à `objectDisplay.ts`, prop
+`onObjectsSnapshotChange` + effet de publication).
