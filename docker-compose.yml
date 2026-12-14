@@ -128,6 +128,25 @@ services:
       - ./frontend:/app
       - /app/node_modules
 
+  # Service dédié au build/tooling Node, SANS installer npm/node sur l'hôte
+  # (2026-12-14) : le conteneur `frontend` ci-dessus est figé en Node 20
+  # (cf. Dockerfile), trop vieux pour certains outils (ex. OpenSpec exige
+  # Node >=22). `node-tools` monte tout le repo (racine, pas seulement
+  # frontend/) pour pouvoir pointer sur n'importe quel worktree
+  # (`.worktrees/<nom>/frontend`), reste démarré en continu (`sleep
+  # infinity`) pour des `docker compose exec node-tools ...` instantanés
+  # au lieu de `docker run --rm` jetable à chaque appel, et persiste les
+  # installs npm globales (ex. `@fission-ai/openspec`) + le cache npm dans
+  # des volumes nommés pour ne pas les refaire à chaque utilisation.
+  node-tools:
+    image: node:22-bookworm-slim
+    working_dir: /work
+    volumes:
+      - .:/work
+      - node_tools_npm_global:/usr/local/lib/node_modules
+      - node_tools_npm_cache:/root/.npm
+    command: ["sleep", "infinity"]
+
   # ldap:
   #   image: osixia/openldap:1.5.0
   #   environment:
@@ -162,3 +181,5 @@ volumes:
   pgdata:
   ldapdata:
   ldapconfig:
+  node_tools_npm_global:
+  node_tools_npm_cache:
