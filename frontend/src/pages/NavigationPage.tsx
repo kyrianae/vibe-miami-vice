@@ -709,6 +709,21 @@ export default function NavigationPage({ selectedModule, selectedClass, selected
   // expandedGroups recalculée par closure pouvait rester vide en
   // permanence en cas de race condition au premier montage).
   const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(new Set());
+  // Correctif post-plan-mark14.md action 2 : refs DOM des lignes/cartes
+  // indexées par object id, pour le scrollIntoView ci-dessous (effet sur
+  // selectedObjectId). Map plutôt qu'un seul ref : toutes les lignes/cartes
+  // visibles s'enregistrent/se désenregistrent à chaque rendu, peu importe
+  // laquelle correspond à la sélection courante.
+  const objectRowRefs = useRef<Map<number, HTMLElement>>(new Map());
+  const registerObjectRowRef = (id: number) => (el: HTMLElement | null) => {
+    if (el) objectRowRefs.current.set(id, el);
+    else objectRowRefs.current.delete(id);
+  };
+  // Correctif itération 2 (régression toggle de groupe manuel) : mémorise
+  // le dernier selectedObjectId pour lequel le scrollIntoView a déjà été
+  // exécuté, pour ne pas le rejouer sur un simple changement de référence de
+  // `collapsedGroups` (toggleGroup) sans rapport avec la sélection courante.
+  const lastScrolledObjectIdRef = useRef<number | null>(null);
   // Filtre texte par groupe de classe (plan-mark3.md action 15, point 4) :
   // une case par card, filtre d'affichage pur sur les lignes déjà chargées -
   // ne touche jamais `objects`/`detailCache`.
@@ -906,6 +921,32 @@ export default function NavigationPage({ selectedModule, selectedClass, selected
     setColumnPanelOpenFor(null);
     setNewViewNameDraft({});
   }, [selectedModules, selectedClasses, selectedModule, selectedClass]);
+
+  // Correctif post-plan-mark14.md action 2 (régression UX recherche Navbar) :
+  // amène à l'écran l'objet sélectionné (teinte déjà existante plus bas,
+  // insuffisante seule s'il est hors viewport). `collapsedGroups` est bien
+  // dans les dépendances - pas un détail : le groupe contenant l'objet peut
+  // être déplié par l'effet ci-dessus APRÈS le rendu qui a suivi le
+  // changement de `selectedObjectId` (deux `setState` distincts côté
+  // App.tsx dans le même commit, mais deux effets locaux qui ne s'exécutent
+  // pas forcément dans le même cycle de rendu) - si la ligne/carte n'est pas
+  // encore montée au premier passage (ref absente de `objectRowRefs`), cet
+  // effet se redéclenche de lui-même dès que `collapsedGroups` change
+  // réellement (le dépliage fait réapparaître l'élément dans le DOM), sans
+  // `setTimeout` arbitraire. Ce mécanisme suppose que l'appelant de
+  // `setSelectedObjectId` réinitialise aussi `selectedModules`/
+  // `selectedClasses` (cf `handleSearchSelectObject` dans App.tsx) : tout
+  // futur point d'entrée de sélection qui omettrait ce reset romprait
+  // silencieusement le scroll si le groupe cible est replié.
+  useEffect(() => {
+    if (selectedObjectId == null) return;
+    if (lastScrolledObjectIdRef.current === selectedObjectId) return;
+    const el = objectRowRefs.current.get(selectedObjectId);
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      lastScrolledObjectIdRef.current = selectedObjectId;
+    }
+  }, [selectedObjectId, collapsedGroups, viewMode]);
 
   // Scoping réel (correctif post-plan-mark13.md action 1 itération 2) :
   // selectedModules/selectedClasses (vrais Set du tunnel Sidebar) priment
@@ -2129,7 +2170,9 @@ export default function NavigationPage({ selectedModule, selectedClass, selected
               {cardObjects.map((o) => {
                 const rowValues = objectDetailToValues(o);
                 return (
-                  <div className="card-view-card" key={o.id} onDoubleClick={() => { if (!readOnly) handleEditObject(o); }}>
+                  <div className="card-view-card" key={o.id} ref={registerObjectRowRef(o.id)} data-object-id={o.id}
+                    onDoubleClick={() => { if (!readOnly) handleEditObject(o); }}
+                  >
                     <h4>
                       <span className="badge badge-class">{o.class}</span>
                       <span style={{ marginLeft: 6, fontSize: 11, color: 'var(--color-text-muted)' }}>#{o.id}</span>
@@ -3057,6 +3100,8 @@ export default function NavigationPage({ selectedModule, selectedClass, selected
                       const rowValues = objectDetailToValues(detail);
                       return (
                         <tr key={obj.id}
+                          ref={registerObjectRowRef(obj.id)}
+                          data-object-id={obj.id}
                           onClick={() => onSelectObject(obj.id)}
                           onDoubleClick={() => { if (!readOnly) handleEditObject(obj); }}
                           style={{

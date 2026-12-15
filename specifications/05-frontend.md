@@ -329,6 +329,20 @@ dépliables par groupe.
   en plus de leur comportement propre — la sélection se déclenche donc
   quelle que soit la cellule cliquée dans la ligne, y compris en mode
   édition normal, pas seulement sur la colonne ID ou une zone vide.
+  **Correctif post-`plan-mark14.md` action 2 (régression recherche Navbar,
+  2026-12-15)** : la seule teinte ne suffit pas quand l'objet sélectionné
+  (via un résultat de recherche Navbar, `handleSearchSelectObject` dans
+  `App.tsx`) est hors du viewport visible. Un `useEffect` ciblé sur
+  `selectedObjectId` appelle `scrollIntoView({ behavior: 'smooth', block:
+  'center' })` sur la ligne (vue tableau) ou la carte (vue carte)
+  correspondante, référencée via une `Map<number, HTMLElement>`
+  (`objectRowRefs`) alimentée par un `ref` + `data-object-id` posés sur
+  chaque ligne/carte. Cet effet dépend aussi de `collapsedGroups` (pas
+  seulement `selectedObjectId`) : le groupe contenant l'objet peut être
+  déplié par l'effet de reset de sélection (ci-dessus, §"remise à
+  'tout visible'") après coup, et la dépendance sur `collapsedGroups`
+  garantit un second passage de l'effet de scroll une fois la ligne/carte
+  effectivement montée dans le DOM — pas de `setTimeout` arbitraire.
 - **Bascule vue tableau / vue carte (ajout 2026-12-04, `plan-mark6.md`
   action 8 — fusion de l'ex-page Affichage, `plan-mark5.md` actions 1/2,
   dans Navigation)** : `viewMode: 'table' | 'card'` (type `ViewMode`,
