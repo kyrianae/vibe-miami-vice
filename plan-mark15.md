@@ -110,22 +110,72 @@
      (`EmptyState`, `Modal` pour confirmation), contrat d'erreur
      unifié (toasts au lieu du `<p>` rouge inline), confirmation de
      suppression via modale partagée (cohérent avec 1b).
+  4. **1d. Zones mortes CSS** : sélecteurs `styles.css` sans aucune
+     référence `.tsx`/`.ts` (au moins 4 cas déjà connus de l'audit
+     d'origine — `.filters`, `.card-view-toolbar`, `.attribute-row`,
+     `.btn-danger` — mais passe fraîche et complète sur tout le fichier,
+     pas seulement confirmation de ces 4 cas).
+  5. **1e. Zones mortes TS/TSX** : exports, fonctions, composants,
+     props jamais importés/utilisés ailleurs dans `frontend/src/` (hors
+     `styles.css`, couvert par 1d) — y compris code commenté laissé en
+     place, branches mortes (`if (false)`/feature flags obsolètes),
+     props déclarées mais jamais lues.
+  6. **1f. Zones mortes HTML/gabarits** : fichiers de template HTML
+     obsolètes ou non référencés (`frontend/public/*.html`, gabarits
+     backend s'il y en a — périmètre à vérifier au dispatch, peut être
+     vide si l'app est 100% SPA React sans gabarit serveur).
+  7. **1g. Modularité** : code dupliqué à factoriser (ex. les deux
+     implémentations concurrentes `Tabs.tsx`/`SegmentedControl.tsx`
+     identifiées en 1b sont un cas de ce type, mais cette sous-action
+     cherche plus largement), fichiers/composants trop gros à découper
+     (ex. `NavigationPage.tsx`, `ConfigurationPage.tsx`, déjà repérés
+     comme particulièrement denses en inline styles), responsabilités
+     mélangées à séparer.
+
+  **Portée 1d-1g volontairement indépendante des constats déjà faits en
+  1a/1b/1c** (demande explicite de l'utilisateur, 2026-12-15 : « ne pas
+  tenir compte de ce qui est déjà fait ») — chaque sous-action fait sa
+  propre passe fraîche plutôt que de se limiter aux cas déjà recensés.
+  **Découpage fin demandé explicitement (2026-12-15)** : plus d'étapes
+  séparées que nécessaire dans l'absolu, pour un suivi d'avancement plus
+  lisible et des dispatchs à budget de tokens plus petit par étape.
+  Ordre vs 1b/1c : 1d-1g peuvent être menées en parallèle de 1b/1c
+  (portée largement disjointe — recherche de code mort/duplication
+  plutôt que remplacement de patterns UI), sauf 1d sur `styles.css` où
+  un passage après 1a (déjà fait) évite de rouvrir le même fichier en
+  même temps qu'un autre chantier.
 - **Speckit ?** Non — règle 1bis de `.claude/agents/orchestrateur.md`
   (forme structurellement nouvelle ET ship en prod) ne s'applique pas
   à du rattrapage de cohérence sur de l'existant déjà en prod.
-- **Effort** : 1a faible, 1b moyen (dépend du nombre de modales/tabs à
-  migrer), 1c moyen (3 chantiers à répliquer sur une seule page).
-- **Fichiers** : `frontend/src/styles.css` (1a) ; `frontend/src/
+- **Effort** : 1a faible (fait), 1b moyen (dépend du nombre de
+  modales/tabs à migrer), 1c moyen (3 chantiers à répliquer sur une
+  seule page), 1d-1g indéterminé avant chaque passe (dépend du volume
+  de code mort/dupliqué réellement trouvé).
+- **Fichiers** : `frontend/src/styles.css` (1a fait, 1d) ; `frontend/src/
   components/{Tabs.tsx,SegmentedControl.tsx,Modal.tsx}`, pages
   consommant des modales nues (1b) ; `frontend/src/pages/
-  DashboardPage.tsx` (1c).
+  DashboardPage.tsx` (1c) ; ensemble de `frontend/src/` TS/TSX (1e, 1g) ;
+  `frontend/public/*.html` et gabarits éventuels (1f).
 - **Statut** : 🔄 en cours — 1a (fondations CSS) **✅ fait** (variables
   fantômes corrigées `--color-hover`/`--color-bg-card`, ajout
   `--color-danger`/`--color-success`/`--color-warning`, tokens
   `--font-size-*`/`--space-*`/`--radius-*` déclarés dans `:root`, 1
   itération, testeur 9/9 + testeur-global OK, changement purement
   additif CSS, aucune régression) ; 1b (cohérence transverse des
-  composants) à dispatcher ensuite.
+  composants) à dispatcher ensuite ; 1d (zones mortes CSS) 🔄 en cours
+  — dispatché 2026-12-15, implémentation en cours ; 1e (zones mortes
+  TS/TSX) 🔄 en cours — dispatché 2026-12-15, implémentation en cours ;
+  1f (zones mortes HTML/gabarits) **✅ fait** — aucun HTML/gabarit mort
+  trouvé, périmètre vide par nature (app 100% SPA React + API Flask).
+  Vérifications faites : `frontend/index.html` est le point d'entrée Vite
+  vivant (contient `<script type="module" src="/src/main.tsx">`, utilisé
+  par la config Vite standard) ; `frontend/public/` n'existe pas (pas de
+  HTML statique additionnel) ; `backend/` ne contient aucun dossier
+  `templates/` custom ni appel `render_template`/référence `.html` dans
+  son code Python (`grep -rn "render_template|\.html" backend/
+  --include=*.py` hors `.venv` : aucune occurrence) — les seuls
+  `templates/flasgger/*.html` trouvés appartiennent au package tiers
+  `flasgger` dans `.venv`, hors périmètre projet.
 
 ## 2. Correctif : boucle de navigation sur l'URL racine nue
 
