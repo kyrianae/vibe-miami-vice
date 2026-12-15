@@ -6,6 +6,11 @@
   --color-text: #eee;
   --color-text-muted: #999;
   --color-border: #2a2a4a;
+  --color-hover: #1f2b4d;
+  --color-bg-card: #1c2440;
+  --color-danger: #ef4444;
+  --color-success: #22c55e;
+  --color-warning: #e5c07b;
   /* Élargie de 260px à 320px (plan-mark6.md action 9) : l'arbre
      module/layer (Sidebar.tsx) et ses badges de comptage étaient à
      l'étroit, d'autant plus depuis l'ajout du champ Recherche et du
@@ -13,6 +18,25 @@
      (action 8/9) juste à côté. */
   --sidebar-rail-width: 52px;
   --navbar-height: 50px;
+
+  --font-size-xs: 11px;
+  --font-size-sm: 12px;
+  --font-size-base: 13px;
+  --font-size-md: 14px;
+  --font-size-lg: 16px;
+  --font-size-xl: 22px;
+  --font-size-2xl: 28px;
+  --space-1: 2px;
+  --space-2: 4px;
+  --space-3: 6px;
+  --space-4: 8px;
+  --space-5: 10px;
+  --space-6: 12px;
+  --space-7: 14px;
+  --space-8: 16px;
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
 }
 
 [data-theme="midnight"] {
@@ -23,6 +47,11 @@
   --color-text: #cdd6f4;
   --color-text-muted: #7f849c;
   --color-border: #45475a;
+  --color-hover: #35354a;
+  --color-bg-card: #242435;
+  --color-danger: #ef4444;
+  --color-success: #22c55e;
+  --color-warning: #e5c07b;
 }
 
 [data-theme="light"] {
@@ -33,6 +62,11 @@
   --color-text: #1e1e2e;
   --color-text-muted: #6c6f85;
   --color-border: #ccd0da;
+  --color-hover: #e4e6ea;
+  --color-bg-card: #f7f8fa;
+  --color-danger: #ef4444;
+  --color-success: #22c55e;
+  --color-warning: #e5c07b;
 }
 
 * {

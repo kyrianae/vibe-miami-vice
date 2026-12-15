@@ -46,29 +46,86 @@
 - **Contexte** : Mark 13 a traité une série d'actions ponctuelles
   issues de l'audit UX (`doc/audit-ux-2026-12-09.md`) — Sidebar, tri/
   filtre colonne, hiérarchie carte/domaine, URL, barre de contexte,
-  socle de composants, contrat d'erreur. Cette action propose une passe
-  de réflexion plus large : une vision ergonomique d'ensemble de l'IHM
-  plutôt qu'une série de correctifs ciblés — portée exacte non définie,
-  à clarifier entièrement en démarche interactive (périmètre : toutes
-  les pages ? un référentiel de design (couleurs, espacements,
-  typographie) formalisé au-delà du socle de composants déjà livré ?
-  nouvel audit, ou exploitation de l'audit existant qui reste
-  partiellement non traité ?).
-- **Correctif** : **démarche interactive à ouvrir** — rien à concevoir
-  avant cette discussion, le périmètre lui-même reste à définir avec
-  l'utilisateur.
-- **Speckit ?** Non, par défaut — règle 1bis de
-  `.claude/agents/orchestrateur.md` exige forme structurellement
-  nouvelle ET ship en prod. Une « vision ergonomique » est une démarche
-  de cadrage/conception, pas en soi un ship de code — elle produira
-  probablement de nouvelles actions de plan (comme l'audit UX a produit
-  Mark 13), chacune évaluée individuellement par la règle 1bis en
-  fonction de ce qu'elle implique concrètement. Ne pas présumer que
-  Speckit s'applique avant de savoir ce que cette vision produira
-  réellement.
-- **Effort** : indéterminé avant la démarche interactive.
-- **Fichiers** : indéterminé.
-- **Statut** : 🔲 à faire — démarche interactive à ouvrir.
+  socle de composants, contrat d'erreur.
+- **Démarche interactive tenue (2026-12-15)** : cadrage effectué avec
+  l'utilisateur — (a) base de travail = audit existant **ET** nouvelle
+  passe légère (« refais une passe légère partout, utilise tout ce qui
+  existe déjà aussi, regarde tous les points comme le ferait un
+  ergonome, que ce soit joli et intuitif ») ; (b) périmètre = toutes
+  les pages ; (c) référentiel de design (couleurs/espacements/
+  typographie) à formaliser, au-delà du socle de composants Mark13.
+  Passe réalisée (agent de recherche, lecture seule) — rapport complet
+  disponible dans l'historique de session du 2026-12-15, résumé ici :
+  - **Statut réel de l'audit d'origine** : Zones 1 (Navbar) et 2
+    (Sidebar) largement résolues par Mark13 (migration vers Sidebar,
+    refonte tunnel). Zones Dashboard/Configuration/Overview quasi
+    intactes — **Dashboard n'a bénéficié d'aucun des 3 chantiers
+    Mark13** (ni socle de composants, ni contrat d'erreur unifié, ni
+    confirmation de suppression).
+  - **Nouveaux problèmes découverts (post-audit)** : socle de
+    composants Mark13 (`Modal.tsx`, `FileField.tsx`...) adopté de façon
+    très inégale (ex. modale objet principale de `NavigationPage.tsx`
+    encore sur l'ancien `.modal-overlay` nu, sans Escape/focus-trap,
+    alors que la modale de filtre colonne de la même page utilise déjà
+    `Modal.tsx`) ; variable CSS fantôme `--color-bg-card` (référencée 6
+    fois, jamais définie, même bug que `--color-hover`/`--color-danger`
+    déjà signalés par l'audit) ; `Tabs.tsx` et `SegmentedControl.tsx`
+    coexistent comme deux implémentations concurrentes du même concept
+    (« choisir 1 parmi N ») ; inline styles en **augmentation** depuis
+    l'audit (≈461 contre 425) malgré le socle livré ; prop drilling
+    aggravé (`SidebarProps` : 29 champs contre 11 à l'audit).
+  - **Référentiel de design (draft)** : base couleurs sémantiques
+    (`--color-bg`, `--color-primary`...) déjà solide, à garder telle
+    quelle — il manque seulement 5 variables jamais déclarées
+    (`--color-danger`, `--color-success`, `--color-warning`,
+    `--color-hover`, `--color-bg-card`). Typographie et espacements
+    ad-hoc mais convergents de facto — échelle proposée reprenant les
+    valeurs déjà utilisées en pratique (`--font-size-*` 11→32px,
+    `--space-*` 2→16px, `--radius-*`), sans rien changer visuellement
+    tant que l'adoption (remplacement des inline styles) ne suit pas.
+- **Priorisation tranchée (2026-12-15)**, découpée en 3 sous-actions
+  séquentielles :
+  1. **1a. Fondations CSS** : corriger les variables fantômes
+     (`--color-hover`, `--color-bg-card`, `--color-danger`,
+     `--color-success`, `--color-warning` — déclarer dans les 3 blocs
+     de thème `:root`/`[data-theme]`, réutiliser les teintes déjà
+     choisies en dur ailleurs, ex. `#ef4444`/`#22c55e`) et formaliser
+     les tokens espacement/typographie (`--font-size-*`, `--space-*`,
+     `--radius-*`) — sans adoption large pour l'instant, juste les
+     déclarer et les faire adopter par le nouveau code à venir.
+  2. **1b. Cohérence transverse des composants** : unifier `Tabs.tsx`
+     vs `SegmentedControl.tsx` (un seul pattern « choisir 1 parmi N »),
+     faire adopter `Modal.tsx` partout où une modale existe encore en
+     `.modal-overlay` nu (dont confirmation de suppression — remplacer
+     les `window.confirm` par une vraie modale de confirmation
+     partagée). À l'issue de cette sous-action, **extraire des best
+     practices/contraintes documentées** (où les appliquer : socle de
+     composants déjà existant plutôt que réimplémentation ad-hoc,
+     variables de thème plutôt que couleurs en dur) pour qu'elles
+     s'appliquent aussi aux nouvelles fonctionnalités à venir, pas
+     seulement à ce rattrapage — emplacement de cette documentation à
+     trancher au dispatch (ex. `CLAUDE.md` ou doc dédiée).
+  3. **1c. Rattrapage Dashboard** : dernier, car page la plus en retard
+     (aucun chantier Mark13 appliqué) — socle de composants
+     (`EmptyState`, `Modal` pour confirmation), contrat d'erreur
+     unifié (toasts au lieu du `<p>` rouge inline), confirmation de
+     suppression via modale partagée (cohérent avec 1b).
+- **Speckit ?** Non — règle 1bis de `.claude/agents/orchestrateur.md`
+  (forme structurellement nouvelle ET ship en prod) ne s'applique pas
+  à du rattrapage de cohérence sur de l'existant déjà en prod.
+- **Effort** : 1a faible, 1b moyen (dépend du nombre de modales/tabs à
+  migrer), 1c moyen (3 chantiers à répliquer sur une seule page).
+- **Fichiers** : `frontend/src/styles.css` (1a) ; `frontend/src/
+  components/{Tabs.tsx,SegmentedControl.tsx,Modal.tsx}`, pages
+  consommant des modales nues (1b) ; `frontend/src/pages/
+  DashboardPage.tsx` (1c).
+- **Statut** : 🔄 en cours — 1a (fondations CSS) **✅ fait** (variables
+  fantômes corrigées `--color-hover`/`--color-bg-card`, ajout
+  `--color-danger`/`--color-success`/`--color-warning`, tokens
+  `--font-size-*`/`--space-*`/`--radius-*` déclarés dans `:root`, 1
+  itération, testeur 9/9 + testeur-global OK, changement purement
+  additif CSS, aucune régression) ; 1b (cohérence transverse des
+  composants) à dispatcher ensuite.
 
 ## 2. Correctif : boucle de navigation sur l'URL racine nue
 

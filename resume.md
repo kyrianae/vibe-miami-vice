@@ -31,7 +31,7 @@
 
 | # | Action | Statut | Complexité | Risque | Commentaire |
 |---|--------|--------|------------|--------|-------------|
-| 1 | Vision ergonomique IHM (passe de design globale) | 🔲 à faire | Indéterminé — c'est un cadrage, pas une implémentation, produira ses propres actions à évaluer ensuite | Faible pour la démarche elle-même (pur cadrage, aucun code) | DI oui. Aucune dépendance connue, peut produire de nouvelles actions |
+| 1 | Vision ergonomique IHM — 1a Fondations CSS / 1b Cohérence composants / 1c Dashboard | 🔄 en cours — 1a **✅ fait** (testeur 9/9 + testeur-global OK, 1 itération), 1b à dispatcher ensuite, 1c en attente | 1a Minimal, 1b Réduit, 1c Réduit | Faible (1a/1c, correctifs ciblés) à Moyen (1b, remplacements window.confirm/modales sur plusieurs pages) | DI tenue, cadrage clos. Ordre séquentiel 1a→1b→1c (Dashboard en dernier, rien n'y a été fait) |
 | 2 | Correctif : boucle de navigation sur l'URL racine nue | 🔲 à faire — diagnostic à approfondir | Indéterminé avant diagnostic, probablement Minimal/Réduit une fois la cause identifiée | Moyen — touche le routing central (`App.tsx`), un correctif maladroit peut casser la navigation entre pages | DI non. Méthodologie : Spec Kit (défaut temporaire 2026-12-15). Aucune dépendance |
 | 3 | Passe de nettoyage — fichiers/worktrees de bake-off terminés | 🔲 à faire | Minimal | Faible — suppressions ciblées, pas de code applicatif | DI non. Aucune dépendance |
 
