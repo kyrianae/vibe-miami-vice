@@ -147,6 +147,13 @@
 - **Speckit ?** Non — règle 1bis de `.claude/agents/orchestrateur.md`
   (forme structurellement nouvelle ET ship en prod) ne s'applique pas
   à du rattrapage de cohérence sur de l'existant déjà en prod.
+  **Clarifié (2026-12-15)** : 1a/1f/1d/1e ont été dispatchées sans tenir
+  compte de l'override Speckit temporaire du header de `resume.md`
+  (« Spec Kit devient le défaut sur le travail réel à venir ») — relevé
+  en cours de route, l'utilisateur a tranché de laisser ces sous-actions
+  telles quelles (pas de reprise rétroactive) et de continuer sans
+  Speckit pour 1b/1c/1g aussi — l'override ne s'applique pas à ce
+  chantier.
 - **Effort** : 1a faible (fait), 1b moyen (dépend du nombre de
   modales/tabs à migrer), 1c moyen (3 chantiers à répliquer sur une
   seule page), 1d-1g indéterminé avant chaque passe (dépend du volume
@@ -162,9 +169,38 @@
   `--font-size-*`/`--space-*`/`--radius-*` déclarés dans `:root`, 1
   itération, testeur 9/9 + testeur-global OK, changement purement
   additif CSS, aucune régression) ; 1b (cohérence transverse des
-  composants) à dispatcher ensuite ; 1d (zones mortes CSS) 🔄 en cours
-  — dispatché 2026-12-15, implémentation en cours ; 1e (zones mortes
-  TS/TSX) 🔄 en cours — dispatché 2026-12-15, implémentation en cours ;
+  composants) à dispatcher ensuite ; 1d (zones mortes CSS) **✅ fait**
+  — suppression confirmée de ~267 lignes CSS mortes (`navbar-spacer`/
+  `navbar-separator`/`navbar-group`, `navbar-dropdown-toggle`/
+  `navbar-dropdown-panel`, `.btn-danger`, `.attribute-row` et
+  descendants, `.object-detail`, `.card-view-toolbar`, bloc page
+  Recherche `.search-*`, puis `.navbar button`/`:hover`/`.active` en 2e
+  itération) ; zéro faux positif après revue croisée testeur+
+  pessimiste+candide ; build frontend (`tsc -b` + `vite build`) validé
+  OK à 2 reprises via `docker compose exec` ; variables de thème issues
+  de 1a non touchées ; 1e (zones mortes
+  TS/TSX) **statut à préciser** (correction ciblée appliquée le
+  2026-12-15, arbitrage final en attente) — initialement 5 cas de code
+  mort TS « confirmés et corrigés » via `tsc --noUnusedLocals
+  --noUnusedParameters` + grep manuel, dont le retrait de la prop
+  `readOnly` dans la déstructuration de `DiagramPage.tsx` : **ce retrait
+  était une erreur, annulé**. `readOnly` sur `DiagramPage.tsx` est une
+  dette actée et tracée, pas du code mort — cf. `finished plan/
+  plan-mark2.md` §7a (✅ fait 2026-11-12, prop ajoutée volontairement non
+  consommée dans le corps du composant, par cohérence d'interface avec
+  les deux autres pages, pour anticiper une future action d'écriture) et
+  `specifications/05-frontend.md` L297-299 (confirmé/daté 2026-11-23 :
+  « ce prop y est accepté mais non consommé dans le corps du
+  composant »). `readOnly` a été remis dans la déstructuration des props
+  de `DiagramPage.tsx`, toujours non utilisé dans le corps — exclu
+  définitivement du périmètre de nettoyage 1e, à ne plus retoucher sans
+  revalidation explicite de la dette actée. Seuls les 4× paramètre `i`
+  inutilisé dans des `results.forEach` de `NavigationPage.tsx` restent
+  des corrections valides de cette sous-action. Build (`tsc -b && vite
+  build`) OK sans warning TS après correctif (noUnusedLocals non actif
+  en permanence dans `tsconfig.json`) ; suite e2e Playwright non
+  relancée (nécessite la stack complète up, hors mandat de cette passe
+  ponctuelle — à couvrir par testeur-global) ;
   1f (zones mortes HTML/gabarits) **✅ fait** — aucun HTML/gabarit mort
   trouvé, périmètre vide par nature (app 100% SPA React + API Flask).
   Vérifications faites : `frontend/index.html` est le point d'entrée Vite

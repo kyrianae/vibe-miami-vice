@@ -124,49 +124,11 @@ body {
   flex-shrink: 0;
 }
 
-/* Sélecteur à deux classes (0-2-0) : plus spécifique que `.navbar > *`
-   ci-dessus (0-1-0, l'universel ne compte pas) ET que `.navbar-spacer {
-   flex: 1 }` plus bas dans ce fichier (0-1-0 aussi, seul une classe) - ces
-   deux dernières règles ont la MÊME spécificité, c'est leur ORDRE
-   D'APPARITION dans le fichier qui tranchait jusqu'ici (`.navbar-spacer`
-   déclaré après `.navbar > *` l'emportait, par chance). Fragile : toute
-   réorganisation future du CSS aurait pu casser ce layout silencieusement.
-   Cette règle (0-2-0) l'emporte désormais sans dépendre de l'ordre
-   (plan-mark12.md action 7, itération 5, point 5). */
-.navbar > .navbar-spacer {
-  flex-shrink: 1;
-}
-
 .navbar h1 {
   font-size: 18px;
   font-weight: 700;
   margin-right: 32px;
   color: var(--color-accent);
-}
-
-.navbar button {
-  background: none;
-  border: none;
-  color: var(--color-text-muted);
-  font-size: 14px;
-  cursor: pointer;
-  padding: 8px 16px;
-  border-radius: 4px;
-  transition: all 0.2s;
-}
-
-.navbar button:hover {
-  background: rgba(255, 255, 255, 0.1);
-  color: var(--color-text);
-}
-
-.navbar button.active {
-  background: var(--color-accent);
-  color: white;
-}
-
-.navbar-spacer {
-  flex: 1;
 }
 
 /* Bandeau de recherche Navbar (plan-mark14.md action 2, bake-off Spec Kit,
@@ -341,70 +303,6 @@ body {
 .tenant-select option {
   background: var(--color-surface);
   color: var(--color-text);
-}
-
-/* Séparateur léger entre les groupes RO/RW, Tenant de travail, Affichage
-   (plan-mark10.md action 1, point D). */
-.navbar-separator {
-  width: 1px;
-  align-self: stretch;
-  margin: 10px 4px;
-  background: rgba(255, 255, 255, 0.15);
-}
-
-/* Groupe générique de la Navbar (point D, "Affichage") - grisé (jamais
-   masqué) via .disabled : opacité réduite + interactions coupées. */
-.navbar-group {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.navbar-group.disabled {
-  opacity: 0.4;
-  pointer-events: none;
-}
-
-/* Menu déroulant "Affichage" (plan-mark12.md action 7, consolidation) :
-   remplace les contrôles séparés (switch Tableau/Carte + select cartes par
-   ligne) affichés côte à côte en permanence par un seul bouton, réduisant
-   la largeur occupée en continu dans la Navbar (contexte historique :
-   "finished plan/plan-mark11.md" ancienne action 4, débordement déjà
-   signalé). Panneau rendu via portail React (`createPortal` vers
-   `document.body`, Navbar.tsx) en `position: fixed` (top/right calculés en
-   JS au clic sur le bouton, injectés en style inline) plutôt qu'en
-   `position: absolute` dans le flux de `.navbar` : `.navbar` porte
-   `overflow-x: auto` (correctif du bug de débordement ci-dessus) et un
-   enfant absolute y serait clippé verticalement par cet overflow -
-   confirmé en reproduction réelle (panneau invisible malgré l'état React
-   "ouvert" avant ce correctif, cf. Navbar.tsx). */
-.navbar-dropdown-toggle {
-  background: rgba(255, 255, 255, 0.1);
-  color: var(--color-text);
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  border-radius: 4px;
-  padding: 6px 10px;
-  font-size: 12px;
-  cursor: pointer;
-  white-space: nowrap;
-}
-
-.navbar-dropdown-toggle:hover {
-  background: rgba(255, 255, 255, 0.18);
-}
-
-.navbar-dropdown-panel {
-  position: fixed;
-  background: var(--color-surface);
-  border: 1px solid var(--color-border);
-  border-radius: 6px;
-  padding: 10px 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  min-width: 190px;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
-  z-index: 110;
 }
 
 .navbar-dropdown-row {
@@ -872,11 +770,6 @@ body {
   opacity: 0.9;
 }
 
-.btn-danger {
-  background: #c0392b;
-  color: white;
-}
-
 .btn-group {
   display: flex;
   gap: 8px;
@@ -990,34 +883,6 @@ tr:hover {
     opacity: 0;
     transform: translateY(20px);
   }
-}
-
-/* Object detail */
-.object-detail {
-  margin-top: 16px;
-}
-
-.attribute-row {
-  display: flex;
-  gap: 12px;
-  align-items: center;
-  padding: 8px 0;
-  border-bottom: 1px solid var(--color-border);
-}
-
-.attribute-row .attr-domain {
-  font-size: 11px;
-  color: var(--color-text-muted);
-  min-width: 80px;
-}
-
-.attribute-row .attr-name {
-  font-weight: 600;
-  min-width: 120px;
-}
-
-.attribute-row .attr-value {
-  flex: 1;
 }
 
 /* Badge */
@@ -1205,144 +1070,8 @@ tr:hover {
   font-size: 1rem;
 }
 
-/* ==================== Recherche Page (plan-mark3.md action 21) ==================== */
-
-.search-page {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.search-form {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-
-.search-form input[type="text"] {
-  flex: 1;
-  min-width: 240px;
-}
-
-.search-switches {
-  display: flex;
-  gap: 24px;
-  flex-wrap: wrap;
-}
-
-.search-facets {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 20px;
-}
-
-.search-facet-group {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  min-width: 200px;
-}
-
-.search-facet-group h4 {
-  font-size: 0.75rem;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-  color: var(--color-text-muted);
-}
-
-.search-facet-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.search-facet-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 3px 10px;
-  border-radius: 14px;
-  border: 1.5px solid var(--color-border);
-  background: transparent;
-  color: var(--color-text);
-  cursor: pointer;
-  font-size: 0.8rem;
-  transition: all 0.2s;
-}
-
-.search-facet-btn:hover {
-  background: rgba(255, 255, 255, 0.08);
-}
-
-.search-facet-btn.active {
-  background: var(--color-accent);
-  color: #fff;
-  border-color: var(--color-accent);
-}
-
-.search-facet-count {
-  font-size: 0.7rem;
-  opacity: 0.75;
-}
-
-.search-suggestions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  align-items: center;
-}
-
-.search-suggestion-chip {
-  padding: 3px 10px;
-  border-radius: 14px;
-  border: 1.5px dashed var(--color-border);
-  background: transparent;
-  color: var(--color-text-muted);
-  cursor: pointer;
-  font-size: 0.8rem;
-  transition: all 0.2s;
-}
-
-.search-suggestion-chip:hover {
-  background: rgba(255, 255, 255, 0.08);
-  color: var(--color-text);
-}
-
-/* Badge actif/historique (revue action 21, point 2) : visible seulement
-   quand history=true, toutes les lignes étant actives par construction
-   sinon. */
-.search-current-badge {
-  display: inline-block;
-  margin-left: 8px;
-  padding: 1px 7px;
-  border-radius: 9px;
-  font-size: 0.68rem;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.3px;
-}
-
-.search-current-badge-active {
-  background: rgba(46, 204, 113, 0.2);
-  color: #2ecc71;
-}
-
-.search-current-badge-historic {
-  background: rgba(149, 165, 166, 0.2);
-  color: var(--color-text-muted);
-}
-
 /* ==================== Vue carte Navigation (plan-mark5.md action 2,
    consolidée dans NavigationPage.tsx par plan-mark6.md action 8) ==================== */
-
-.card-view-toolbar {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  flex-wrap: wrap;
-  margin-top: 12px;
-}
 
 .card-view-grid {
   display: grid;

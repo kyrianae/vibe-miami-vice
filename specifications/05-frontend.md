@@ -3664,3 +3664,50 @@ d'un bake-off comparant 3 méthodologies sur un périmètre identique — voir
 `etude/bakeoff-speckit-openspec-agents/speckit/rapport-round2.md` (hors
 périmètre de ce dépôt de specs) pour le détail du déroulé et les points
 de friction observés.
+
+## 6.37 Nettoyage des zones mortes CSS (`frontend/src/styles.css`, 2026-12-15, `plan-mark15.md` action 1, sous-action 1d)
+
+Passe exhaustive (grep + lecture de contexte sur `frontend/src/**/*.{ts,tsx}`)
+retirant les sélecteurs CSS sans aucune référence — plusieurs étaient des
+résidus de migrations antérieures incomplètement nettoyées (ex. §6.31,
+Navbar vidée de ses groupes sans que le CSS correspondant soit retiré à
+l'époque) :
+- **Groupe Navbar pré-§6.31** (jamais retiré lors de la migration vers
+  `Sidebar.tsx`) : `.navbar-group`/`.navbar-group.disabled`,
+  `.navbar-separator`, `.navbar-dropdown-toggle`(`:hover`),
+  `.navbar-dropdown-panel`, et par ricochet `.navbar-spacer`/`.navbar >
+  .navbar-spacer` (plus aucun enfant flexible dans `.navbar` depuis que
+  celle-ci ne garde que `<h1>`/le bandeau de recherche, §6.36).
+- **Page Recherche pré-fusion** (`plan-mark6.md` action 9, §6.24,
+  jamais retiré du CSS) : bloc entier `.search-page`/`.search-form`/
+  `.search-switches`/`.search-facets`/`.search-facet-group`/
+  `.search-facet-chips`/`.search-facet-btn`(`:hover`/`.active`)/
+  `.search-facet-count`/`.search-suggestions`/`.search-suggestion-chip`
+  (`:hover`)/`.search-current-badge`(`-active`/`-historic`).
+- **Autres résidus ponctuels** : `.attribute-row` (et ses 3 sélecteurs
+  descendants `.attr-domain`/`.attr-name`/`.attr-value`, remplacés de
+  facto par `.card-view-card-attr .attr-name`/`.attr-value` toujours
+  utilisés ailleurs), `.btn-danger` (jamais câblé en `className`, les
+  actions destructrices utilisent `.btn-secondary` ou des styles inline),
+  `.card-view-toolbar` (cf. §6.1, composant déjà retiré de
+  `NavigationPage.tsx` par `plan-mark10.md` action 1 — la règle CSS
+  elle-même avait survécu), `.object-detail`.
+- **Confirmé après revue croisée (pessimiste+candide)** : `.navbar button`/
+  `.navbar button:hover`/`.navbar button.active` — `Navbar.tsx` ne rend
+  plus aucun `<button>` (grep `<button` vide sur tout le fichier).
+
+**Confirmés vivants malgré un grep littéral négatif** (classes construites
+dynamiquement en template string, vérifiées par lecture du composant) :
+`.card-view-grid-2/3/4/6` (`` `card-view-grid-${cardsPerRow}` ``,
+`NavigationPage.tsx`, `cardsPerRow: CardsPerRow` = `2 | 3 | 4 | 6`),
+`.toast-info`/`.toast-warning` (`` `toast toast-${t.type}` ``,
+`Toast.tsx`, `ToastType = 'success' | 'error' | 'info' | 'warning'`),
+`.checkable-filter-list-flag-btn`/`-inline`, `.segmented-control`/
+`-option`, `.sidebar-panel-pin-btn`, `.file-field` (tous en template
+string collée sans espace, invisibles à un grep sur le nom de classe suivi
+d'un séparateur).
+
+**Non touché** : les variables de thème/tokens ajoutées par la
+sous-action 1a (`--color-danger`/`--color-success`/`--color-warning`/
+`--font-size-*`/`--space-*`/`--radius-*`) — volontairement non adoptées
+pour l'instant, pas du code mort (cf. §6 note sous-action 1a).
