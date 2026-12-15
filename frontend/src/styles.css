@@ -137,9 +137,8 @@ body {
 
 /* Bandeau de recherche Navbar (plan-mark14.md action 2, bake-off Spec Kit,
    specs/002-navbar-recherche/) : zone de texte + liste déroulante de
-   résultats en overlay (absolute, ne pousse jamais le reste de la Navbar). */
+   résultats en overlay. */
 .navbar-search {
-  position: relative;
   flex: 1;
   max-width: 420px;
 }
@@ -158,11 +157,15 @@ body {
   color: var(--color-text-muted);
 }
 
+/* Correctif de régression (2026-12-15) : `.navbar` porte `overflow-y:
+   hidden` (plan-mark12.md action 7) qui clippait ce dropdown en
+   `position: absolute`. Rendu désormais via `createPortal` vers
+   `document.body` (Navbar.tsx), `position: fixed`, top/left/width calculés
+   en JS depuis le rect de `.navbar-search` et injectés en style inline -
+   même pattern que `CheckableFilterList.tsx` et l'ex-`.navbar-dropdown-panel`
+   (commentaire ci-dessus). */
 .navbar-search-results {
-  position: absolute;
-  top: calc(100% + 4px);
-  left: 0;
-  right: 0;
+  position: fixed;
   background: var(--color-surface, #1e1e1e);
   border: 1px solid rgba(255, 255, 255, 0.15);
   border-radius: 4px;

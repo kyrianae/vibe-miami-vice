@@ -26,7 +26,24 @@
 // plusieurs attributs (gabarit displayname multi-attribut) ne matche plus
 // (le serveur compare un seul attribut à la fois) - sans impact aujourd'hui,
 // tous les gabarits en place sont mono-attribut.
-import { useEffect, useState } from 'react';
+//
+// Correctif régression #2 (2026-12-15) : le dropdown de résultats était
+// rendu en `position: absolute` dans `.navbar-search`, lui-même enfant de
+// `.navbar` qui porte `overflow-y: hidden` (plan-mark12.md action 7,
+// nécessaire à `overflow-x: auto`) - il était donc clippé/invisible malgré
+// un état React "ouvert". Même pattern déjà appliqué 2 fois ailleurs dans ce
+// projet (ex-`.navbar-dropdown-panel` ici même en Mark12 action 7,
+// `CheckableFilterList.tsx`) : portail `createPortal` vers `document.body`,
+// `position: fixed`, rect de `.navbar-search` recalculé à l'ouverture et sur
+// resize/scroll tant que le dropdown est affiché. Fermeture au clic
+// extérieur ajoutée au passage (absente jusqu'ici) via un state `dismissed`
+// distinct de la query, remis à false à chaque frappe pour ne pas interférer
+// avec le debounce existant. Fermeture au clavier (`Escape`) ajoutée en
+// itération 2 (lacune relevée par l'arbitrage croisé) : même pattern que
+// `CheckableFilterList.tsx`, focus rendu à l'input de recherche via
+// `inputRef`.
+import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { apiReadClasses, apiReadObject, apiSearch } from '../api';
 import type { ClassInfo, ObjectDetail, ObjectSummary } from '../types';
 
@@ -72,6 +89,12 @@ export default function Navbar({ workingTenant, onSelectSearchResult }: NavbarPr
   const [classes, setClasses] = useState<ClassInfo[]>([]);
   const [results, setResults] = useState<SearchResult[]>([]);
   const [loading, setLoading] = useState(false);
+  const [dismissed, setDismissed] = useState(false);
+  const [dropdownPos, setDropdownPos] = useState<{ top: number; left: number; width: number } | null>(null);
+
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const dropdownRef = useRef<HTMLUListElement | null>(null);
+  const inputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     apiReadClasses().then(setClasses).catch(() => setClasses([]));
@@ -131,7 +154,44 @@ export default function Navbar({ workingTenant, onSelectSearchResult }: NavbarPr
     };
   }, [debouncedQuery, classes, workingTenant]);
 
-  const showDropdown = debouncedQuery !== '';
+  const showDropdown = debouncedQuery !== '' && !dismissed;
+
+  const computeDropdownPos = () => {
+    const rect = containerRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    setDropdownPos({ top: rect.bottom + 4, left: rect.left, width: rect.width });
+  };
+
+  useEffect(() => {
+    if (!showDropdown) return;
+    computeDropdownPos();
+    const onReposition = () => computeDropdownPos();
+    const onMouseDown = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (
+        containerRef.current && !containerRef.current.contains(target) &&
+        dropdownRef.current && !dropdownRef.current.contains(target)
+      ) {
+        setDismissed(true);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setDismissed(true);
+        inputRef.current?.focus();
+      }
+    };
+    document.addEventListener('mousedown', onMouseDown);
+    document.addEventListener('keydown', onKeyDown);
+    window.addEventListener('resize', onReposition);
+    window.addEventListener('scroll', onReposition, true);
+    return () => {
+      document.removeEventListener('mousedown', onMouseDown);
+      document.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('resize', onReposition);
+      window.removeEventListener('scroll', onReposition, true);
+    };
+  }, [showDropdown]);
 
   const handleResultClick = (result: SearchResult) => {
     onSelectSearchResult(result.object);
@@ -141,17 +201,26 @@ export default function Navbar({ workingTenant, onSelectSearchResult }: NavbarPr
   return (
     <nav className="navbar">
       <h1>Miami Vice</h1>
-      <div className="navbar-search">
+      <div className="navbar-search" ref={containerRef}>
         <input
+          ref={inputRef}
           type="text"
           className="navbar-search-input"
           placeholder="Rechercher un objet..."
           value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          onChange={(e) => {
+            setQuery(e.target.value);
+            setDismissed(false);
+          }}
           aria-label="Rechercher un objet"
         />
-        {showDropdown && (
-          <ul className="navbar-search-results" role="listbox">
+        {showDropdown && dropdownPos && createPortal(
+          <ul
+            ref={dropdownRef}
+            className="navbar-search-results"
+            role="listbox"
+            style={{ top: dropdownPos.top, left: dropdownPos.left, width: dropdownPos.width }}
+          >
             {loading ? (
               <li className="navbar-search-no-results">Recherche…</li>
             ) : results.length === 0 ? (
@@ -169,7 +238,8 @@ export default function Navbar({ workingTenant, onSelectSearchResult }: NavbarPr
                 </li>
               ))
             )}
-          </ul>
+          </ul>,
+          document.body,
         )}
       </div>
     </nav>

@@ -3615,17 +3615,33 @@ par classe/layer de l'objet) et retire l'id de l'objet de
 si nécessaire avant de sélectionner l'objet — garantissant que l'objet
 choisi reste toujours visible, quel que soit l'état précédent du tunnel.
 
+**Correctif de régression #2 (2026-12-15) — dropdown clippé** : le
+dropdown `.navbar-search-results` était rendu en `position: absolute`
+dans `.navbar-search`, lui-même enfant de `.navbar` qui porte
+`overflow-y: hidden` (plan-mark12.md action 7) — invisible/coupé malgré
+un état React "ouvert". Même pattern déjà appliqué 2 fois ailleurs dans
+ce projet (ex-`.navbar-dropdown-panel` historique de `Navbar.tsx`,
+`CheckableFilterList.tsx`) repris à l'identique : rendu via `createPortal`
+vers `document.body`, `position: fixed`, rect de `.navbar-search`
+(`getBoundingClientRect()`) recalculé à l'ouverture et sur resize/scroll
+tant que le dropdown est affiché, largeur alignée sur celle du conteneur.
+Fermeture au clic extérieur ajoutée au passage (absente jusqu'ici,
+l'affichage ne dépendait que de la query) via un state `dismissed` dédié,
+réinitialisé à chaque frappe.
+
 **Fichiers** : `frontend/src/components/Navbar.tsx` (réécrite deux fois :
-mise en place action 2, puis correctif de régression 2026-12-15),
-`frontend/src/App.tsx` (`handleSearchSelectObject`, props de `Navbar`,
-inchangé par le correctif), `frontend/src/api.ts`
+mise en place action 2, puis correctif de régression 2026-12-15 —
+recherche serveur, puis portail du dropdown), `frontend/src/App.tsx`
+(`handleSearchSelectObject`, props de `Navbar`, inchangé par les
+correctifs), `frontend/src/api.ts`
 (`objectDetailCache`/`getCachedObjectDetails()`/`apiSearch` — write-through
 non-intrusif dans `apiReadObject()`, commentaire mis à jour pour ne plus
 décrire une lecture passive du cache par `Navbar.tsx`), `frontend/src/
-styles.css` (`.navbar-search*`, inchangé). Test e2e dédié :
-`frontend/tests/e2e/navbar-search.spec.ts` (adapté par le correctif :
-scénario de régression ajouté — recherche en tout premier, sans visite
-préalable de Navigation).
+styles.css` (`.navbar-search-results` passée en `position: fixed`,
+top/left/width injectés en style inline par `Navbar.tsx`). Test e2e dédié :
+`frontend/tests/e2e/navbar-search.spec.ts` (adapté par le premier
+correctif : scénario de régression ajouté — recherche en tout premier,
+sans visite préalable de Navigation).
 
 **Démarche méthodologique** : cette action a été conduite intégralement
 via le pipeline Spec Kit (`speckit-specify` → `speckit-plan` →

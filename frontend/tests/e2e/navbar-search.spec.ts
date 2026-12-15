@@ -90,3 +90,37 @@ test('Navbar recherche : "Aucun résultat", et visibilité malgré le narrowing 
 
   expect(errors).toEqual([]);
 });
+
+
+test('Navbar recherche : Escape ferme le dropdown et refocus l\'input, réouverture au prochain caractère', async ({ page }) => {
+  const errors = collectConsoleErrors(page);
+  await page.goto('/');
+
+  const searchInput = page.getByLabel('Rechercher un objet');
+  const results = page.locator('.navbar-search-results');
+
+  // 1. Tape une recherche avec résultats ("bleu" ou équivalent connu)
+  await searchInput.fill('bleu');
+  // Attendre le debounce + résultats
+  await expect(results.locator('.navbar-search-result').first()).toBeVisible({ timeout: 5000 });
+
+  // 2 & 3. Appuie sur Escape (focus dans l'input) et vérifie fermeture
+  await searchInput.focus();
+  await page.keyboard.press('Escape');
+  
+  // Vérifie que le dropdown est fermé
+  await expect(results).not.toBeVisible({ timeout: 1000 });
+
+  // 4. Vérifie que le focus revient sur l'input
+  const isFocused = await page.evaluate(() => {
+    const input = document.querySelector('input[aria-label="Rechercher un objet"]') as HTMLInputElement;
+    return input === document.activeElement;
+  });
+  expect(isFocused).toBe(true);
+
+  // 5. Retape un caractère, vérifie que le dropdown se rouvre
+  await searchInput.type('a'); // "bleua"
+  await expect(results).toBeVisible({ timeout: 5000 });
+
+  expect(errors).toEqual([]);
+});

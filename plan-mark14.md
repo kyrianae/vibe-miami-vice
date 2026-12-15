@@ -276,11 +276,25 @@
   `frontend/src/styles.css`, `frontend/tests/e2e/navbar-search.spec.ts`,
   `specifications/05-frontend.md` (§6.36), `specs/002-navbar-recherche/`
   (artefacts Spec Kit conservés comme documentation).
-- **Statut** : ✅ fait — mergé sur master, commit `ee7a5f1`, `tsc -b`
-  vérifié propre post-merge via `node-tools`. Correctif de régression
-  post-merge du 2026-12-15 (recherche 100% client cassée sur session
-  fraîche, remplacée par `GET /api/search` déjà existant) également clos
-  et vérifié, testeur-global vert.
+- **Statut** : ✅ fait — correctif de régression dropdown recherche
+  appliqué 2026-12-15 (portail React, clic extérieur, Escape), 2
+  itérations, testeur-global OK. Historique détaillé ci-dessous :
+  précédemment ✅ fait (mergé sur master, commit `ee7a5f1`, `tsc -b`
+  vérifié propre post-merge via `node-tools`) ; premier correctif de
+  régression post-merge du 2026-12-15 (recherche 100% client cassée
+  sur session fraîche, remplacée par `GET /api/search` déjà existant)
+  clos et vérifié, testeur-global vert.
+- **Correctif de régression (2026-12-15, #2)** : `.navbar-search-results`
+  (`position: absolute` dans `.navbar-search`, lui-même enfant de
+  `.navbar` qui porte `overflow-y: hidden` depuis Mark12 action 7)
+  était clippé/invisible malgré un état React "ouvert" — même symptôme
+  et même pattern déjà résolus 2 fois (ex-`.navbar-dropdown-panel` ici
+  même en Mark12 action 7, cf. commentaire styles.css ligne ~331 ;
+  `CheckableFilterList.tsx`). Repris à l'identique : portail
+  `createPortal` vers `document.body`, `position: fixed`, rect du
+  conteneur `.navbar-search` recalculé à l'ouverture + resize/scroll,
+  fermeture au clic extérieur ajoutée (absente jusqu'ici, `showDropdown`
+  ne dépendait que de la query).
 - **Suivi — correctif de régression clos (2026-12-15)** : la recherche
   100% client ne fonctionnait pas sur session fraîche (cache mémoire des
   attributs vide à froid) ; remplacée par un appel à la route backend
