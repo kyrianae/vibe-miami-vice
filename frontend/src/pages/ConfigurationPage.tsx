@@ -18,6 +18,7 @@ import type { StandardPalette } from '../api';
 import { CLASS_ICONS, classIconDataUri } from '../classIcons';
 import Tabs, { type TabDefinition } from '../components/Tabs';
 import DualListModal from '../components/DualListModal';
+import Modal from '../components/Modal';
 import EmptyState from '../components/EmptyState';
 import SegmentedControl from '../components/SegmentedControl';
 import { useToast } from '../components/ToastProvider';
@@ -1978,13 +1979,20 @@ export default function ConfigurationPage({ selectedModule, authInfo, onSelectMo
                   </div>
 
                   {serviceTokenModalOpen && (
-                    <div className="modal-overlay" onClick={(e) => { if (e.target === e.currentTarget && !serviceTokensSaving) { setServiceTokenModalOpen(false); setServiceTokenForm(emptyServiceTokenForm()); } }}>
-                      <div className="modal">
-                        <div className="modal-header">
-                          <h3>Nouveau token de service</h3>
-                          <button className="modal-close" disabled={serviceTokensSaving} onClick={() => { setServiceTokenModalOpen(false); setServiceTokenForm(emptyServiceTokenForm()); }}>✕</button>
-                        </div>
-
+                    <Modal
+                      open
+                      title="Nouveau token de service"
+                      onClose={() => { setServiceTokenModalOpen(false); setServiceTokenForm(emptyServiceTokenForm()); }}
+                      isDirty={serviceTokensSaving}
+                      footer={
+                        <>
+                          <button className="btn btn-secondary" disabled={serviceTokensSaving} onClick={() => { setServiceTokenModalOpen(false); setServiceTokenForm(emptyServiceTokenForm()); }}>Annuler</button>
+                          <button className="btn btn-primary" onClick={handleCreateServiceToken} disabled={serviceTokensSaving}>
+                            Créer le token de service
+                          </button>
+                        </>
+                      }
+                    >
                         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 8 }}>
                           <div className="form-group" style={{ marginBottom: 0 }}>
                             <label style={{ fontSize: 12 }}>Nom</label>
@@ -2017,14 +2025,7 @@ export default function ConfigurationPage({ selectedModule, authInfo, onSelectMo
                           ))}
                         </div>
 
-                        <div className="modal-footer">
-                          <button className="btn btn-secondary" disabled={serviceTokensSaving} onClick={() => { setServiceTokenModalOpen(false); setServiceTokenForm(emptyServiceTokenForm()); }}>Annuler</button>
-                          <button className="btn btn-primary" onClick={handleCreateServiceToken} disabled={serviceTokensSaving}>
-                            Créer le token de service
-                          </button>
-                        </div>
-                      </div>
-                    </div>
+                    </Modal>
                   )}
         </>
       ),
@@ -2109,12 +2110,20 @@ export default function ConfigurationPage({ selectedModule, authInfo, onSelectMo
                 </div>
 
                 {bindingModalOpen && (
-                  <div className="modal-overlay" onClick={(e) => { if (e.target === e.currentTarget && !bindingSaving) closeBindingModal(); }}>
-                    <div className="modal">
-                      <div className="modal-header">
-                        <h3>{bindingForm.id != null ? 'Modifier le binding' : 'Nouveau binding'}</h3>
-                        <button className="modal-close" disabled={bindingSaving} onClick={closeBindingModal}>✕</button>
-                      </div>
+                  <Modal
+                    open
+                    title={bindingForm.id != null ? 'Modifier le binding' : 'Nouveau binding'}
+                    onClose={closeBindingModal}
+                    isDirty={bindingSaving}
+                    footer={
+                      <>
+                        <button className="btn btn-secondary" disabled={bindingSaving} onClick={closeBindingModal}>Annuler</button>
+                        <button className="btn btn-primary" onClick={handleSaveBinding} disabled={bindingSaving}>
+                          {bindingForm.id != null ? 'Mettre à jour' : 'Créer'}
+                        </button>
+                      </>
+                    }
+                  >
 
                       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12, marginBottom: 12 }}>
                         <div className="form-group" style={{ marginBottom: 0 }}>
@@ -2164,15 +2173,7 @@ export default function ConfigurationPage({ selectedModule, authInfo, onSelectMo
                       <button onClick={addMappingRow}
                         style={{ background: 'none', border: 'none', color: 'var(--color-accent)', cursor: 'pointer', fontSize: 12, padding: '4px 0', textDecoration: 'underline' }}
                       >+ Ajouter une paire</button>
-
-                      <div className="modal-footer">
-                        <button className="btn btn-secondary" disabled={bindingSaving} onClick={closeBindingModal}>Annuler</button>
-                        <button className="btn btn-primary" onClick={handleSaveBinding} disabled={bindingSaving}>
-                          {bindingForm.id != null ? 'Mettre à jour' : 'Créer'}
-                        </button>
-                      </div>
-                    </div>
-                  </div>
+                  </Modal>
                 )}
         </>
       ),

@@ -5,6 +5,7 @@ import { isFieldVisible, objectDetailToValues } from '../types';
 import type { AuthInfo } from '../auth';
 import type { ColumnSortState, ColumnFiltersState } from '../urlState';
 import Modal from '../components/Modal';
+import ConfirmDialog from '../components/ConfirmDialog';
 import CheckableFilterList, { type CheckableFilterListItem } from '../components/CheckableFilterList';
 import EmptyState from '../components/EmptyState';
 import { useToast } from '../components/ToastProvider';
@@ -696,6 +697,7 @@ interface JointEdit {
   attrName: string;
   attrDef: AttributeDefinition;
   selected: number[];
+  initialSelected: number[];
 }
 
 export default function NavigationPage({ selectedModule, selectedClass, selectedModules, selectedClasses, readOnly, authInfo, selectedLayers, selectedObjectId, onSelectObject, viewMode, cardsPerRow, workingTenant, columnSort, onColumnSortChange, columnFilters, onColumnFiltersChange }: NavigationPageProps) {
@@ -824,6 +826,13 @@ export default function NavigationPage({ selectedModule, selectedClass, selected
   const [knownTenants, setKnownTenants] = useState<string[]>([]);
   const [jointValues, setJointValues] = useState<Record<string, number[]>>({});
   const [candidateLabels, setCandidateLabels] = useState<Record<number, string>>({});
+  // Détection de saisie modifiée pour la modale création/édition d'objet
+  // (correctif post-revue croisée plan-mark15.md 1b) : snapshot pris à
+  // l'ouverture (handleSelectNewClass/handleEditObject), comparé à l'état
+  // courant à la demande de fermeture (Echap/overlay/bouton ✕) - même
+  // principe que isColumnFilterModalDirty plus bas, étendu aux champs texte/
+  // joints/tenant (fichiers suivis par présence de clé, pas par contenu).
+  const createModalInitialSnapshotRef = useRef('');
 
   // Inline cell editing
   const [inlineEdit, setInlineEdit] = useState<InlineEdit | null>(null);
@@ -1471,6 +1480,9 @@ export default function NavigationPage({ selectedModule, selectedClass, selected
       setNewImageDownloads({});
       setImageUrlDraft({});
       loadCandidatesForDef(def);
+      createModalInitialSnapshotRef.current = buildCreateModalSnapshot({
+        attrs, joints, imagePending: {}, tenant: objectTenant, fileKeys: [], fileRefKeys: [], downloadCounts: {},
+      });
     } else {
       setNewAttrs({});
       setJointValues({});
@@ -1479,6 +1491,9 @@ export default function NavigationPage({ selectedModule, selectedClass, selected
       setNewImagePending({});
       setNewImageDownloads({});
       setImageUrlDraft({});
+      createModalInitialSnapshotRef.current = buildCreateModalSnapshot({
+        attrs: {}, joints: {}, imagePending: {}, tenant: objectTenant, fileKeys: [], fileRefKeys: [], downloadCounts: {},
+      });
     }
   };
 
@@ -1534,6 +1549,9 @@ export default function NavigationPage({ selectedModule, selectedClass, selected
     setImageUrlDraft({});
     loadCandidatesForDef(def);
     setShowCreate(true);
+    createModalInitialSnapshotRef.current = buildCreateModalSnapshot({
+      attrs, joints, imagePending: imagePendingInit, tenant: objectTenant, fileKeys: [], fileRefKeys: [], downloadCounts: {},
+    });
   };
 
   // --- Galerie "image" : ajout d'une URL (externe ou à télécharger) ---
@@ -1579,8 +1597,19 @@ export default function NavigationPage({ selectedModule, selectedClass, selected
   };
 
   // --- Delete (suppression logique, action 6.1) ---
-  const handleDeleteObject = async (obj: ObjectSummary) => {
-    if (!window.confirm(`Supprimer l'objet #${obj.id} (${obj.class}) ?`)) return;
+  // Confirmation via modale partagée (ConfirmDialog.tsx) au lieu de
+  // window.confirm (rapport ergonomique 2026-12-15 zone 7) : handleDeleteObject
+  // ouvre la modale, la suppression effective part de son onConfirm.
+  const [deleteTarget, setDeleteTarget] = useState<ObjectSummary | null>(null);
+
+  const handleDeleteObject = (obj: ObjectSummary) => {
+    setDeleteTarget(obj);
+  };
+
+  const confirmDeleteObject = async () => {
+    const obj = deleteTarget;
+    if (!obj) return;
+    setDeleteTarget(null);
     try {
       await apiDeleteObject(obj.id);
       addToast('success', `Objet #${obj.id} supprimé`);
@@ -1785,6 +1814,33 @@ export default function NavigationPage({ selectedModule, selectedClass, selected
     setImageUrlDraft({});
   };
 
+  const buildCreateModalSnapshot = (opts: {
+    attrs: Record<string, string>;
+    joints: Record<string, number[]>;
+    imagePending: Record<string, string[]>;
+    tenant: string;
+    fileKeys: string[];
+    fileRefKeys: string[];
+    downloadCounts: Record<string, number>;
+  }): string => JSON.stringify(opts);
+
+  const isCreateModalDirty = (): boolean =>
+    buildCreateModalSnapshot({
+      attrs: newAttrs,
+      joints: jointValues,
+      imagePending: newImagePending,
+      tenant: objectTenant,
+      fileKeys: Object.keys(newFileUploads).filter((k) => newFileUploads[k]),
+      fileRefKeys: Object.keys(newFileReferences).filter((k) => newFileReferences[k]),
+      downloadCounts: Object.fromEntries(Object.entries(newImageDownloads).map(([k, f]) => [k, f.length])),
+    }) !== createModalInitialSnapshotRef.current;
+
+  const requestCloseModal = () => {
+    if (!isCreateModalDirty() || window.confirm('Fermer sans enregistrer les modifications en cours ?')) {
+      closeModal();
+    }
+  };
+
   // --- Inline cell click ---
   const handleCellClick = (obj: ObjectSummary, attrName: string) => {
     const def = getClassDef(obj.module, obj.class);
@@ -1811,7 +1867,7 @@ export default function NavigationPage({ selectedModule, selectedClass, selected
             ?.values.filter((v): v is { joint_id: number } => typeof v === 'object' && 'joint_id' in v)
             .map((v) => v.joint_id) || []
         : [];
-      setJointEdit({ objectId: obj.id, attrName, attrDef, selected: currentIds });
+      setJointEdit({ objectId: obj.id, attrName, attrDef, selected: currentIds, initialSelected: currentIds });
       // Load candidates
       const targetClasses = new Set(attrDef.classes || []);
       const candidates = objects.filter((o) => targetClasses.has(o.class));
@@ -1945,6 +2001,19 @@ export default function NavigationPage({ selectedModule, selectedClass, selected
       addToast('error', e instanceof Error ? e.message : 'Erreur');
     }
     setInlineEdit(null);
+  };
+
+  const isJointEditDirty = (edit: JointEdit): boolean => {
+    if (edit.selected.length !== edit.initialSelected.length) return true;
+    const initialSet = new Set(edit.initialSelected);
+    return edit.selected.some((id) => !initialSet.has(id));
+  };
+
+  const requestCloseJointEdit = () => {
+    if (!jointEdit) return;
+    if (!isJointEditDirty(jointEdit) || window.confirm('Fermer sans valider la sélection en cours ?')) {
+      setJointEdit(null);
+    }
   };
 
   // --- Save joint edit ---
@@ -2299,15 +2368,23 @@ export default function NavigationPage({ selectedModule, selectedClass, selected
 
       {/* Modal création / édition */}
       {showCreate && (
-        <div className="modal-overlay" onClick={(e) => { if (e.target === e.currentTarget) closeModal(); }}>
-          <div className="modal">
-            <div className="modal-header">
-              <h3>{editingObjectId
-                ? `Modifier « ${detailCache[editingObjectId] ? resolveDisplayName(detailCache[editingObjectId]) : ''} » (#${editingObjectId})`
-                : 'Créer un objet'}</h3>
-              <button className="modal-close" onClick={closeModal}>✕</button>
-            </div>
-
+        <Modal
+          open
+          onClose={closeModal}
+          onRequestClose={requestCloseModal}
+          isDirty={isCreateModalDirty()}
+          title={editingObjectId
+            ? `Modifier « ${detailCache[editingObjectId] ? resolveDisplayName(detailCache[editingObjectId]) : ''} » (#${editingObjectId})`
+            : 'Créer un objet'}
+          footer={
+            <>
+              <button className="btn btn-secondary" onClick={closeModal}>Annuler</button>
+              <button className="btn btn-primary" onClick={handleSave}>
+                {editingObjectId ? 'Enregistrer' : 'Créer'}
+              </button>
+            </>
+          }
+        >
             {!editingObjectId && !selectedModule && (
               <div className="form-group">
                 <label>Module</label>
@@ -2767,25 +2844,24 @@ export default function NavigationPage({ selectedModule, selectedClass, selected
               </div>
             )}
 
-            <div className="modal-footer">
-              <button className="btn btn-secondary" onClick={closeModal}>Annuler</button>
-              <button className="btn btn-primary" onClick={handleSave}>
-                {editingObjectId ? 'Enregistrer' : 'Créer'}
-              </button>
-            </div>
-          </div>
-        </div>
+        </Modal>
       )}
 
       {/* Modal édition jointure (depuis clic cellule) */}
       {jointEdit && (
-        <div className="modal-overlay" onClick={(e) => { if (e.target === e.currentTarget) setJointEdit(null); }}>
-          <div className="modal">
-            <div className="modal-header">
-              <h3>Modifier « {jointEdit.attrName} » — {detailCache[jointEdit.objectId] ? resolveDisplayName(detailCache[jointEdit.objectId]) : `#${jointEdit.objectId}`}</h3>
-              <button className="modal-close" onClick={() => setJointEdit(null)}>✕</button>
-            </div>
-
+        <Modal
+          open
+          onClose={() => setJointEdit(null)}
+          onRequestClose={requestCloseJointEdit}
+          isDirty={isJointEditDirty(jointEdit)}
+          title={`Modifier « ${jointEdit.attrName} » — ${detailCache[jointEdit.objectId] ? resolveDisplayName(detailCache[jointEdit.objectId]) : `#${jointEdit.objectId}`}`}
+          footer={
+            <>
+              <button className="btn btn-secondary" onClick={() => setJointEdit(null)}>Annuler</button>
+              <button className="btn btn-primary" onClick={saveJointEdit}>Enregistrer</button>
+            </>
+          }
+        >
             {jointEdit.attrDef.type === 'joint-1-1' ? (
               <div className="form-group">
                 <label>{jointEdit.attrName} <span style={{ color: 'var(--color-text-muted)' }}>(joint 1:1)</span></label>
@@ -2858,14 +2934,19 @@ export default function NavigationPage({ selectedModule, selectedClass, selected
             )}
 
             {jointEdit.attrDef.type === 'joint-1-n' && renderQuickCreateButton(jointEdit.attrDef, 'jointEdit')}
-
-            <div className="modal-footer">
-              <button className="btn btn-secondary" onClick={() => setJointEdit(null)}>Annuler</button>
-              <button className="btn btn-primary" onClick={saveJointEdit}>Enregistrer</button>
-            </div>
-          </div>
-        </div>
+        </Modal>
       )}
+
+      {/* Confirmation de suppression d'objet (rapport ergonomique
+          2026-12-15 zone 7) : ConfirmDialog.tsx remplace window.confirm. */}
+      <ConfirmDialog
+        open={deleteTarget !== null}
+        title="Supprimer l'objet"
+        message={deleteTarget ? `Supprimer l'objet #${deleteTarget.id} (${deleteTarget.class}) ?` : ''}
+        confirmLabel="Supprimer"
+        onConfirm={confirmDeleteObject}
+        onCancel={() => setDeleteTarget(null)}
+      />
 
       {/* Tableaux groupés par classe (vue tableau) */}
       {viewMode === 'table' && Object.entries(grouped).map(([groupKey, group]) => {

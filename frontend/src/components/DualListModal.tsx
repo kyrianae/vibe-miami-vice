@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import Modal from './Modal';
 
 interface DualListModalProps {
   title: string;
@@ -55,13 +56,17 @@ export default function DualListModal({ title, allItems, initialSelected, onConf
   };
 
   return (
-    <div className="modal-overlay" onClick={(e) => { if (e.target === e.currentTarget) onCancel(); }}>
-      <div className="modal">
-        <div className="modal-header">
-          <h3>{title}</h3>
-          <button className="modal-close" onClick={onCancel}>✕</button>
-        </div>
-
+    <Modal
+      open
+      title={title}
+      onClose={onCancel}
+      footer={
+        <>
+          <button className="btn btn-secondary" onClick={onCancel}>Annuler</button>
+          <button className="btn btn-primary" onClick={() => onConfirm(selected)}>Valider</button>
+        </>
+      }
+    >
         <div style={{ display: 'grid', gridTemplateColumns: '1fr auto 1fr', gap: 12, alignItems: 'stretch' }}>
           <div>
             <input type="text" placeholder="Filtrer..." value={filter}
@@ -100,12 +105,6 @@ export default function DualListModal({ title, allItems, initialSelected, onConf
             </div>
           </div>
         </div>
-
-        <div className="modal-footer">
-          <button className="btn btn-secondary" onClick={onCancel}>Annuler</button>
-          <button className="btn btn-primary" onClick={() => onConfirm(selected)}>Valider</button>
-        </div>
-      </div>
-    </div>
+    </Modal>
   );
 }

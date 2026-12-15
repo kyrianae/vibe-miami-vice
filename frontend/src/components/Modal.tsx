@@ -131,6 +131,8 @@ export default function Modal({
 
   if (!open) return null;
 
+  const closeButtonBlocked = isDirty && !onRequestClose;
+
   return (
     <div
       className="modal-overlay"
@@ -154,6 +156,9 @@ export default function Modal({
                 type="button"
                 className="modal-close"
                 aria-label="Fermer"
+                aria-disabled={closeButtonBlocked}
+                disabled={closeButtonBlocked}
+                title={closeButtonBlocked ? 'Modifications non enregistrées' : undefined}
                 onClick={() => requestClose('close-button')}
               >
                 ✕

@@ -150,10 +150,18 @@
   **Clarifié (2026-12-15)** : 1a/1f/1d/1e ont été dispatchées sans tenir
   compte de l'override Speckit temporaire du header de `resume.md`
   (« Spec Kit devient le défaut sur le travail réel à venir ») — relevé
-  en cours de route, l'utilisateur a tranché de laisser ces sous-actions
-  telles quelles (pas de reprise rétroactive) et de continuer sans
-  Speckit pour 1b/1c/1g aussi — l'override ne s'applique pas à ce
-  chantier.
+  en cours de route, l'utilisateur a d'abord laissé ces sous-actions
+  telles quelles (pas de reprise rétroactive).
+  **Re-tranché (2026-12-15, plus tard dans la journée)** : l'utilisateur
+  réaffirme que Spec Kit reste le défaut temporaire pour la suite de ce
+  chantier (« on a dit spec kit par défaut temporaire pour la suite, on
+  verra pour refaire un test comparatif avec speckit et agent ») — donc
+  **1b (implémentation déjà faite en agent classique, seule la clôture
+  de revue/commit reste à finir) se termine telle quelle**, mais **1g,
+  1c et toute action suivante de ce plan basculent en Spec Kit** par
+  défaut, sauf nouvelle exception explicite. Un futur test comparatif
+  Speckit vs agent classique est évoqué mais pas encore cadré — à
+  ouvrir en démarche interactive le moment venu, pas à anticiper ici.
 - **Effort** : 1a faible (fait), 1b moyen (dépend du nombre de
   modales/tabs à migrer), 1c moyen (3 chantiers à répliquer sur une
   seule page), 1d-1g indéterminé avant chaque passe (dépend du volume
@@ -169,7 +177,40 @@
   `--font-size-*`/`--space-*`/`--radius-*` déclarés dans `:root`, 1
   itération, testeur 9/9 + testeur-global OK, changement purement
   additif CSS, aucune régression) ; 1b (cohérence transverse des
-  composants) à dispatcher ensuite ; 1d (zones mortes CSS) **✅ fait**
+  composants) **✅ fait** — `Tabs.tsx` réécrit pour déléguer à
+  `SegmentedControl.tsx` (plus de duplication de bouton-groupe ad-hoc),
+  nouvelle prop `keepMounted` (activée sur `OverviewPage.tsx`, corrige la
+  perte d'état de l'onglet Debug — point 7.1 de l'audit) ; `Modal.tsx`
+  adopté sur les 2 modales nues de `NavigationPage.tsx` (création/édition
+  d'objet, édition de jointure) et les 2 de `ConfigurationPage.tsx` (token
+  de service, binding d'ingestion) ainsi que sur `DualListModal.tsx`
+  lui-même — plus aucun `.modal-overlay` écrit à la main dans
+  `frontend/src/` ; nouveau composant `components/ConfirmDialog.tsx`
+  (bâti sur `Modal.tsx`) remplaçant le `window.confirm` de suppression
+  d'objet de `NavigationPage.tsx:1583` (celui de la modale de filtre de
+  colonne, `:1207` — « fermer sans valider » — volontairement laissé en
+  l'état, cas distinct d'une suppression) ; conventions documentées dans
+  le nouveau `doc/conventions-frontend.md` (`doc/dev-workflow.md` jugé non
+  adapté, couvre le pipeline d'agents) ; `specifications/05-frontend.md`
+  §6.38 ajouté + 2 renvois historiques (§6.17/§6.19) corrigés ; build
+  (`tsc -b && vite build`) validé OK via `docker compose exec`.
+  Revue croisée complète effectuée via cycle orchestrateur (worker →
+  testeur+pessimiste en parallèle, 2 points bloquants relevés et
+  corrigés — perte de saisie silencieuse sur Escape sur les 2 modales
+  `NavigationPage.tsx`, graphiques EChart cassés par `keepMounted` sur
+  `OverviewPage.tsx` — + 1 point mineur (bouton ✕ de `Modal.tsx` non
+  désactivé visuellement) + 1 point de documentation (compromis charge
+  réseau simultanée sous `keepMounted` sur Overview) → correctifs
+  appliqués : `isDirty`/`onRequestClose` câblés sur les 2 modales
+  `NavigationPage.tsx` (création/édition d'objet, édition de jointure)
+  avec confirmation `window.confirm` sur fermeture avec saisie non
+  validée ; `ResizeObserver` ajouté à `EChart` (`OverviewPage.tsx`) pour
+  corriger le redimensionnement des graphiques Debug/Stats sous
+  `keepMounted` ; bouton ✕ de `Modal.tsx` visuellement/nativement
+  désactivé quand `isDirty && !onRequestClose` ; §6.38 de
+  `specifications/05-frontend.md` complété sur le compromis appels
+  réseau simultanés de `keepMounted` → 2e itération testeur+pessimiste
+  OK, testeur-global OK. ; 1d (zones mortes CSS) **✅ fait**
   — suppression confirmée de ~267 lignes CSS mortes (`navbar-spacer`/
   `navbar-separator`/`navbar-group`, `navbar-dropdown-toggle`/
   `navbar-dropdown-panel`, `.btn-danger`, `.attribute-row` et

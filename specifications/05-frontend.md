@@ -1577,10 +1577,11 @@ seulement son emplacement dans la page.
   aux deux usages (création, `bindingForm.id == null`, et édition,
   `bindingForm.id != null`, déclenchée par `startEditBinding`), vivait
   auparavant toujours affiché en ligne sous la liste — il est désormais
-  déplacé **tel quel** dans une fenêtre modale (même pattern CSS
-  `modal-overlay`/`modal`/`modal-header`/`modal-close`/`modal-footer` que
-  la modale de création d'objet de `NavigationPage.tsx`, pas de nouveau
-  composant générique), ouverte/fermée par le state `bindingModalOpen`.
+  déplacé **tel quel** dans une fenêtre modale (à l'origine même pattern
+  CSS `modal-overlay`/`modal`/`modal-header`/`modal-close`/`modal-footer`
+  que la modale de création d'objet de `NavigationPage.tsx`, pas de
+  nouveau composant générique — **migrée vers `components/Modal.tsx`
+  depuis, §6.38**), ouverte/fermée par le state `bindingModalOpen`.
   Un bouton « Ajouter » près du titre « Ingestion » ouvre la modale en
   mode création (`bindingForm` réinitialisé via `emptyBindingForm()`) ;
   `startEditBinding` ouvre la même modale, préremplie. Fermeture (croix,
@@ -1750,10 +1751,11 @@ dans la page.
 - **Formulaire de création via fenêtre modale** (`plan-mark5.md` action
   14, 2026-12-01) : auparavant toujours affiché en ligne sous la liste
   des tokens, le formulaire (`serviceTokenForm`, `handleCreateServiceToken`)
-  est désormais déplacé **tel quel** dans une fenêtre modale (même pattern
-  CSS `modal-overlay`/`modal`/`modal-header`/`modal-close`/`modal-footer`
-  que §6.17 ci-dessus et la modale de création d'objet de
-  `NavigationPage.tsx`), ouverte par un bouton « Ajouter » près du titre
+  est désormais déplacé **tel quel** dans une fenêtre modale (à l'origine
+  même pattern CSS `modal-overlay`/`modal`/`modal-header`/`modal-close`/
+  `modal-footer` que §6.17 ci-dessus et la modale de création d'objet de
+  `NavigationPage.tsx` — **migrée vers `components/Modal.tsx` depuis,
+  §6.38**), ouverte par un bouton « Ajouter » près du titre
   « Tokens de service », pilotée par le state `serviceTokenModalOpen`.
   Fermeture (croix, bouton « Annuler », ou clic sur l'overlay) ou création
   réussie réinitialisent `serviceTokenForm` et ferment la modale. Contenu
@@ -3711,3 +3713,111 @@ d'un séparateur).
 sous-action 1a (`--color-danger`/`--color-success`/`--color-warning`/
 `--font-size-*`/`--space-*`/`--radius-*`) — volontairement non adoptées
 pour l'instant, pas du code mort (cf. §6 note sous-action 1a).
+
+## 6.38 Unification Tabs/SegmentedControl, adoption de `Modal.tsx`, `ConfirmDialog.tsx` (rapport ergonomique 2026-12-15 zone 7, `plan-mark15.md` action 1, sous-action 1b)
+
+- **`Tabs.tsx` réécrit pour déléguer à `SegmentedControl.tsx`** (§6.28) :
+  l'ancien rendu de boutons ad-hoc (style inline dupliquant de facto
+  `SegmentedControl`) est retiré ; `Tabs` ne garde que la gestion de
+  l'onglet actif et du panneau de contenu associé, le sélecteur visuel et
+  le comportement clavier/ARIA viennent entièrement de
+  `SegmentedControl`. Contrat conservé (`tabs: { id, label, content }[]`)
+  — zéro changement requis côté appelants existants. Nouvelle prop
+  optionnelle `keepMounted` (défaut `false`, comportement historique
+  inchangé) : au lieu de démonter l'onglet inactif, tous les panneaux
+  restent montés et l'onglet inactif est caché en CSS (`display: none`)
+  — corrige le point 7.1 de l'audit UX 2026-12-09 (`Tabs` démonte
+  l'onglet inactif, perd l'état local des composants enfants).
+  `pages/OverviewPage.tsx` passe désormais `keepMounted` : son onglet
+  Debug (`DebugTab`) garde un état local (`logQuery` entre autres) qui ne
+  doit pas se perdre au changement d'onglet. `pages/ConfigurationPage.tsx`
+  n'active pas ce flag (6 onglets, pas de besoin identifié, et
+  `keepMounted` ferait tourner au montage de la page les effets de
+  chargement des 6 onglets simultanément au lieu du seul onglet actif —
+  écarté par prudence plutôt que par contrainte technique). Compromis
+  assumé côté `OverviewPage.tsx` (3 onglets, pas 6) : `keepMounted` y
+  monte simultanément Santé, Debug et Stats dès l'arrivée sur la page —
+  leurs appels réseau respectifs (PromQL/HTTP santé pour Santé ; LogQL/
+  TraceQL pour Debug ; comptages de classes pour Stats) partent donc tous
+  en même temps, même si l'utilisateur ne consulte jamais Debug ou Stats.
+  Volume jugé raisonnable (3 onglets contre 6) et accepté pour corriger la
+  perte d'état de l'onglet Debug (point 7.1 de l'audit) — à revisiter si
+  un futur onglet supplémentaire alourdit ce coût. Les graphiques
+  `EChart` des onglets inactifs (`display: none` tant que l'onglet n'est
+  pas actif) s'initialisaient à une taille de conteneur nulle et ne se
+  redimensionnaient qu'au `window.resize` — jamais déclenché par un
+  changement d'onglet. Correctif : `EChart` observe désormais aussi son
+  conteneur via `ResizeObserver` (en plus du listener `window.resize`
+  existant), qui se déclenche naturellement au passage `display:none` →
+  `display:block` et couvre aussi le premier montage de l'onglet actif.
+  `Tabs.tsx`
+  n'est donc pas supprimé (toujours utilisé par `OverviewPage.tsx` et
+  `ConfigurationPage.tsx`, §6.23/§6.1) : il devient un petit composant de
+  « panneaux » au-dessus du seul véritable sélecteur (`SegmentedControl`),
+  ce qui supprime la duplication relevée par le point 9.3 de l'audit sans
+  toucher aux 2 call-sites. `DashboardPage.tsx` n'utilise en réalité pas
+  `Tabs.tsx` (vérifié par grep, contrairement à une supposition initiale
+  — son propre pattern reste hors périmètre de cette sous-action, couvert
+  par la sous-action 1c).
+- **`Modal.tsx` (§6.28) adopté sur toutes les modales encore en
+  `.modal-overlay` nu** : modale création/édition d'objet et modale
+  d'édition de jointure de `pages/NavigationPage.tsx` (point 4.1 de
+  l'audit — ni Escape ni focus-trap auparavant), modale « Nouveau token
+  de service » et modale binding d'ingestion de
+  `pages/ConfigurationPage.tsx`, et `components/DualListModal.tsx`
+  lui-même (jusqu'ici l'un des deux seuls consommateurs directs des
+  classes CSS `.modal-overlay`/`.modal-*`, cf. §6.28 — désormais bâti sur
+  `Modal` comme tout le reste). Plus aucun `.modal-overlay` écrit à la
+  main dans `frontend/src/` (vérifié par grep). La confirmation « fermer
+  sans valider la sélection en cours » de la modale de filtre de colonne
+  (`isColumnFilterModalDirty`/`requestCloseColumnFilter`,
+  `NavigationPage.tsx`, §6.30) reste volontairement en `window.confirm` :
+  ce n'est pas une suppression mais une perte de saisie non validée, un
+  cas distinct de celui couvert par `ConfirmDialog.tsx` ci-dessous — pas
+  unifiée dans ce cycle. Correctif post-revue croisée (ces 2 modales
+  n'avaient avant la migration aucun listener Escape du tout — Escape ne
+  les fermait pas ; adopter `Modal` sans câbler `isDirty`/`onRequestClose`
+  aurait donc introduit une régression, perte de saisie silencieuse sur
+  Escape) : même pattern `window.confirm` reproduit pour les deux —
+  `isCreateModalDirty`/`requestCloseModal` (snapshot JSON pris à
+  l'ouverture — champs texte, joints, tenant, présence de
+  fichier/référence/téléchargement — comparé à l'état courant) pour la
+  modale création/édition d'objet, `isJointEditDirty`/
+  `requestCloseJointEdit` (comparaison d'ensembles d'ids sélectionnés,
+  même principe que `isColumnFilterModalDirty`) pour la modale d'édition
+  de jointure. `Modal.tsx` : le bouton de fermeture (✕) devient
+  visuellement et nativement désactivé (`disabled`/`aria-disabled`,
+  grisé via `.modal-close:disabled`, cohérent avec les autres boutons
+  disabled du projet) quand `isDirty` est vrai sans `onRequestClose`
+  fourni — avant ce correctif la fermeture était bloquée silencieusement
+  (`console.warn` DEV uniquement) mais le bouton restait visuellement
+  cliquable.
+- **`components/ConfirmDialog.tsx` (nouveau)** : modale de confirmation
+  générique bâtie sur `Modal.tsx` (props `open`/`title`/`message`/
+  `confirmLabel`/`cancelLabel`/`danger`/`onConfirm`/`onCancel`), aucune
+  logique métier. Remplace le `window.confirm` de suppression d'objet de
+  `pages/NavigationPage.tsx` (point 4.9/8.4 de l'audit) :
+  `handleDeleteObject` ouvre désormais la modale (état `deleteTarget`)
+  au lieu de bloquer sur `window.confirm`, la suppression effective part
+  de son `onConfirm` (`confirmDeleteObject`). Bouton de confirmation en
+  rouge via la variable `--color-danger` (sous-action 1a) plutôt qu'une
+  couleur codée en dur ou la classe `.btn-danger` (retirée comme morte en
+  sous-action 1d, §6.37 — jamais câblée). Générique et découplé de
+  `NavigationPage.tsx` : destiné à être réutilisé par la sous-action 1c
+  (confirmations de suppression sur `DashboardPage.tsx`) et par tout futur
+  appelant.
+- **Conventions documentées** : `doc/conventions-frontend.md` (nouveau
+  fichier dédié — `doc/dev-workflow.md` couvre le pipeline d'agents, pas
+  les conventions de code frontend, jugé non adapté après lecture) fixe
+  la règle à suivre pour les 3 patterns ci-dessus : `SegmentedControl`/
+  `Tabs` pour « choisir 1 parmi N », `Modal` pour toute modale,
+  `ConfirmDialog` pour toute confirmation destructive — plus de
+  réimplémentation ad-hoc.
+
+**Fichiers** : `frontend/src/components/Tabs.tsx` (réécrit),
+`frontend/src/components/ConfirmDialog.tsx` (nouveau),
+`frontend/src/components/DualListModal.tsx`,
+`frontend/src/pages/NavigationPage.tsx`,
+`frontend/src/pages/ConfigurationPage.tsx`,
+`frontend/src/pages/OverviewPage.tsx` ; `doc/conventions-frontend.md`
+(nouveau).

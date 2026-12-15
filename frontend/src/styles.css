@@ -956,9 +956,14 @@ tr:hover {
   transition: all 0.2s;
 }
 
-.modal-close:hover {
+.modal-close:hover:not(:disabled) {
   background: rgba(255, 255, 255, 0.1);
   color: var(--color-text);
+}
+
+.modal-close:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
 }
 
 .modal-footer {

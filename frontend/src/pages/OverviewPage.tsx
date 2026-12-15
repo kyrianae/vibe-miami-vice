@@ -29,7 +29,11 @@ import type {
 
 // Page « Overview » (plan-mark5.md action 7) : 3 sous-onglets (Santé/Debug/
 // Stats objets) via le composant générique `Tabs.tsx` (même composant que
-// ConfigurationPage.tsx). Tous les widgets passent EXCLUSIVEMENT par le
+// ConfigurationPage.tsx, construit sur `SegmentedControl.tsx` - rapport
+// ergonomique 2026-12-15 zone 7). `keepMounted` activé ici : l'onglet Debug
+// contient une requête tapée localement qui ne doit pas se perdre au
+// changement d'onglet (bug identifié par le rapport). Tous les widgets
+// passent EXCLUSIVEMENT par le
 // proxy backend `backend/routes/routes_overview.py` (`api.ts`) - jamais
 // d'appel direct Prometheus/Loki/Tempo depuis ce fichier, cf. démarche
 // interactive du 2026-12-03.
@@ -55,8 +59,21 @@ function EChart({ option, height = 260 }: { option: echarts.EChartsOption; heigh
   useEffect(() => {
     const handleResize = () => chartRef.current?.resize();
     window.addEventListener('resize', handleResize);
+    // ResizeObserver (correctif post-revue croisée plan-mark15.md 1b) : avec
+    // `keepMounted` (Tabs.tsx), un onglet inactif reste monté en
+    // `display:none` - le conteneur passe de 0x0 à sa vraie taille quand
+    // l'onglet redevient actif, ce que window.resize ne capte jamais (aucun
+    // événement de fenêtre déclenché par un changement d'onglet). Le
+    // ResizeObserver, lui, réagit à ce changement de taille de conteneur,
+    // que ce soit au premier montage (onglet actif) ou à la réactivation.
+    let observer: ResizeObserver | null = null;
+    if (containerRef.current) {
+      observer = new ResizeObserver(() => chartRef.current?.resize());
+      observer.observe(containerRef.current);
+    }
     return () => {
       window.removeEventListener('resize', handleResize);
+      observer?.disconnect();
       chartRef.current?.dispose();
       chartRef.current = null;
     };
@@ -512,7 +529,7 @@ export default function OverviewPage({ authInfo, workingTenant }: { authInfo: Au
   return (
     <div style={{ padding: 16 }}>
       <h2>Overview</h2>
-      <Tabs tabs={tabs} />
+      <Tabs tabs={tabs} keepMounted />
     </div>
   );
 }
