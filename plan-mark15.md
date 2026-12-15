@@ -179,28 +179,20 @@
   pessimiste+candide ; build frontend (`tsc -b` + `vite build`) validé
   OK à 2 reprises via `docker compose exec` ; variables de thème issues
   de 1a non touchées ; 1e (zones mortes
-  TS/TSX) **statut à préciser** (correction ciblée appliquée le
-  2026-12-15, arbitrage final en attente) — initialement 5 cas de code
-  mort TS « confirmés et corrigés » via `tsc --noUnusedLocals
-  --noUnusedParameters` + grep manuel, dont le retrait de la prop
-  `readOnly` dans la déstructuration de `DiagramPage.tsx` : **ce retrait
-  était une erreur, annulé**. `readOnly` sur `DiagramPage.tsx` est une
-  dette actée et tracée, pas du code mort — cf. `finished plan/
-  plan-mark2.md` §7a (✅ fait 2026-11-12, prop ajoutée volontairement non
-  consommée dans le corps du composant, par cohérence d'interface avec
-  les deux autres pages, pour anticiper une future action d'écriture) et
-  `specifications/05-frontend.md` L297-299 (confirmé/daté 2026-11-23 :
-  « ce prop y est accepté mais non consommé dans le corps du
-  composant »). `readOnly` a été remis dans la déstructuration des props
-  de `DiagramPage.tsx`, toujours non utilisé dans le corps — exclu
-  définitivement du périmètre de nettoyage 1e, à ne plus retoucher sans
-  revalidation explicite de la dette actée. Seuls les 4× paramètre `i`
-  inutilisé dans des `results.forEach` de `NavigationPage.tsx` restent
-  des corrections valides de cette sous-action. Build (`tsc -b && vite
-  build`) OK sans warning TS après correctif (noUnusedLocals non actif
-  en permanence dans `tsconfig.json`) ; suite e2e Playwright non
-  relancée (nécessite la stack complète up, hors mandat de cette passe
-  ponctuelle — à couvrir par testeur-global) ;
+  TS/TSX) **✅ fait** (2 itérations de cycle, testeur OK, revue croisée
+  OK après 1 itération, testeur-global OK) — `DiagramPage.tsx` : prop
+  `readOnly` finalement conservée dans la déstructuration (retrait
+  initial annulé) ; c'est une dette actée et tracée, pas du code mort —
+  cf. `finished plan/plan-mark2.md` §7a (✅ fait 2026-11-12, prop ajoutée
+  volontairement non consommée dans le corps du composant, par
+  cohérence d'interface avec les deux autres pages, pour anticiper une
+  future action d'écriture) et `specifications/05-frontend.md` L297-299
+  (confirmé/daté 2026-11-23 : « ce prop y est accepté mais non consommé
+  dans le corps du composant ») — exclue définitivement du périmètre de
+  nettoyage 1e, à ne plus retoucher sans revalidation explicite de la
+  dette actée. `NavigationPage.tsx` : 4× paramètre d'index `i` inutilisé
+  retirés de callbacks `results.forEach`. Build (`tsc -b && vite build`)
+  et testeur-global validés ;
   1f (zones mortes HTML/gabarits) **✅ fait** — aucun HTML/gabarit mort
   trouvé, périmètre vide par nature (app 100% SPA React + API Flask).
   Vérifications faites : `frontend/index.html` est le point d'entrée Vite

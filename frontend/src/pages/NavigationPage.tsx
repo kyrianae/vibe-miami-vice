@@ -1439,7 +1439,7 @@ export default function NavigationPage({ selectedModule, selectedClass, selected
     if (toLoad.length > 0) {
       Promise.allSettled(toLoad.map((o) => apiReadObject(o.id))).then((results) => {
         const labels: Record<number, string> = {};
-        results.forEach((r, i) => {
+        results.forEach((r) => {
           if (r.status === 'fulfilled') {
             const d = r.value;
             setDetailCache((prev) => ({ ...prev, [d.id]: d }));
@@ -1819,7 +1819,7 @@ export default function NavigationPage({ selectedModule, selectedClass, selected
       if (toLoad.length > 0) {
         Promise.allSettled(toLoad.map((o) => apiReadObject(o.id))).then((results) => {
           const labels: Record<number, string> = {};
-          results.forEach((r, i) => {
+          results.forEach((r) => {
             if (r.status === 'fulfilled') {
               const d = r.value;
               setDetailCache((prev) => ({ ...prev, [d.id]: d }));
@@ -1845,7 +1845,7 @@ export default function NavigationPage({ selectedModule, selectedClass, selected
       if (toLoad.length > 0) {
         Promise.allSettled(toLoad.map((o) => apiReadObject(o.id))).then((results) => {
           const labels: Record<number, string> = {};
-          results.forEach((r, i) => {
+          results.forEach((r) => {
             if (r.status === 'fulfilled') {
               const d = r.value;
               setDetailCache((prev) => ({ ...prev, [d.id]: d }));
@@ -1869,7 +1869,7 @@ export default function NavigationPage({ selectedModule, selectedClass, selected
       if (toLoad.length > 0) {
         Promise.allSettled(toLoad.map((o) => apiReadObject(o.id))).then((results) => {
           const labels: Record<number, string> = {};
-          results.forEach((r, i) => {
+          results.forEach((r) => {
             if (r.status === 'fulfilled') {
               const d = r.value;
               setDetailCache((prev) => ({ ...prev, [d.id]: d }));

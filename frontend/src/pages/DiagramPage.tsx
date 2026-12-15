@@ -216,7 +216,7 @@ function getObjectEffectiveLayers(
   return extra.length > 0 ? [...new Set([...base, ...extra])] : base;
 }
 
-export default function DiagramPage({ selectedModules, selectedClasses, readOnly, selectedLayers, hiddenObjectIds, selectedObjectId, workingTenant }: DiagramPageProps) {
+export default function DiagramPage({ selectedModules, selectedClasses, selectedLayers, hiddenObjectIds, selectedObjectId, workingTenant, readOnly }: DiagramPageProps) {
   const { addToast } = useToast();
   const chartRef = useRef<HTMLDivElement>(null);
   const chartInstance = useRef<echarts.ECharts | null>(null);
