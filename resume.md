@@ -33,6 +33,7 @@
 |---|--------|--------|------------|--------|-------------|
 | 1 | Vision ergonomique IHM (passe de design globale) | 🔲 à faire | Indéterminé — c'est un cadrage, pas une implémentation, produira ses propres actions à évaluer ensuite | Faible pour la démarche elle-même (pur cadrage, aucun code) | DI oui. Aucune dépendance connue, peut produire de nouvelles actions |
 | 2 | Correctif : boucle de navigation sur l'URL racine nue | 🔲 à faire — diagnostic à approfondir | Indéterminé avant diagnostic, probablement Minimal/Réduit une fois la cause identifiée | Moyen — touche le routing central (`App.tsx`), un correctif maladroit peut casser la navigation entre pages | DI non. Méthodologie : Spec Kit (défaut temporaire 2026-12-15). Aucune dépendance |
+| 3 | Passe de nettoyage — fichiers/worktrees de bake-off terminés | 🔲 à faire | Minimal | Faible — suppressions ciblées, pas de code applicatif | DI non. Aucune dépendance |
 
 ## Mark 16 — préparé (reliquats de Mark 14, en attente)
 

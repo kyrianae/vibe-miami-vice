@@ -116,3 +116,36 @@
   `plan-mark13.md` action 7).
 - **Statut** : 🔲 à faire — diagnostic à approfondir, pas encore de
   cause racine confirmée.
+
+## 3. Passe de nettoyage — fichiers/worktrees de bake-off terminés
+
+> Demande utilisateur (2026-12-15) : « ajouter de faire une passe sur
+> [l'existant] to check et supprimer ce qui est fait ».
+
+- **Contexte** : plusieurs sessions de bake-off méthodologique (Mark14
+  actions 2/3) ont laissé des artefacts qui s'accumulent et ne sont
+  jamais revus une fois le choix d'implémentation tranché : 6 worktrees
+  (`.worktrees/bakeoff*`, gitignorés mais toujours présents sur disque),
+  6 branches git locales correspondantes (jamais supprimées, conservées
+  "comme exemples réutilisables" sur décision explicite antérieure),
+  et des scripts de vérification scratch ponctuellement oubliés en
+  racine du dépôt par des agents en cours de tâche (déjà nettoyés une
+  fois ce jour, cf. commit `591b519`, mais le risque de récidive est
+  réel à chaque nouveau cycle agent).
+- **Correctif** : une passe de revue régulière (pas forcément
+  automatisée dans un premier temps) qui : (a) vérifie l'état des
+  worktrees de bake-off terminés et propose leur suppression si plus
+  utile (le choix d'implémentation déjà tranché et mergé rend le
+  worktree perdant obsolète, sauf besoin explicite de le ré-inspecter) ;
+  (b) repère les fichiers scratch non trackés laissés en dehors des
+  zones attendues (racine du dépôt, `frontend/` en dehors de
+  `tests/e2e/`) et les supprime s'ils sont clairement des reliquats de
+  vérification ponctuelle, pas des livrables. Portée exacte (fréquence,
+  automatisation éventuelle via un hook) à préciser au dispatch — pas
+  de démarche interactive bloquante nécessaire, un premier passage
+  manuel suffit pour commencer.
+- **Effort** : faible — revue + suppressions ciblées, pas de code
+  applicatif modifié.
+- **Fichiers** : `.worktrees/*`, branches git locales `bakeoff*`,
+  racine du dépôt et `frontend/` pour les scripts scratch.
+- **Statut** : 🔲 à faire.
