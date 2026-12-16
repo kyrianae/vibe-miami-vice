@@ -531,7 +531,24 @@
   rapport) ; build/tests unitaires/e2e frontend (`tsc -b`, `vite
   build`, `npm run test:unit` 25/25, e2e Playwright conteneur dédié)
   tous verts.
+- **Suivi — cache navigateur périmé (même jour)** : l'utilisateur a
+  continué à voir les nœuds déformés après le correctif, y compris en
+  navigation privée — vérifié par `curl` direct (bypass navigateur/VPN)
+  que le serveur servait déjà le SVG corrigé, donc cache intermédiaire
+  (VPN visible dans sa barre d'outils) plutôt qu'un bug résiduel. Ajout
+  d'un `ETag` (hash du contenu) + `must-revalidate` sur la route
+  `GET /api/class_icon/<module>/<class>` (`backend/routes/
+  routes_read.py`) pour qu'un changement futur de ce SVG ne reste plus
+  jamais bloqué jusqu'à 24h (`Cache-Control: max-age=86400` d'origine)
+  sans revalidation possible — n'a pas purgé le cache déjà existant au
+  moment du correctif (pas de mécanisme rétroactif possible côté
+  serveur), mais empêche la récidive à la prochaine régénération
+  d'icône. **Confirmé définitivement résolu par l'utilisateur après
+  fermeture/réouverture complète de Firefox** (vide le cache mémoire du
+  processus, contournement que ni le rechargement forcé ni la
+  navigation privée n'avaient suffi à déclencher dans ce cas précis).
 - **Fichiers** : `backend/files/class_icon.py`,
-  `frontend/src/classIcons.tsx`.
-- **Statut** : ✅ fait.
+  `frontend/src/classIcons.tsx`, `backend/routes/routes_read.py`.
+- **Statut** : ✅ fait, confirmé par l'utilisateur en conditions
+  réelles (2026-12-16).
 
