@@ -435,7 +435,20 @@ export default function App() {
   // `colstate` est désormais levé ici avec columnSort/columnFilters
   // (ci-dessus), un seul `setSearchParams` pour tout l'état suivi, plus
   // aucune concurrence possible.
+  // Garde route invalide (correctif plan-mark15.md action 2, boucle de
+  // navigation sur l'URL racine nue) : toutes les dépendances ci-dessous
+  // ont une valeur initiale (localStorage ou défaut), donc cet effet
+  // s'exécute inconditionnellement au montage - y compris sur `/` avant
+  // que l'effet "route invalide" plus haut n'ait eu le temps de rediriger
+  // vers `/navigation`. `setSearchParams` recalcule son `navigate()`
+  // interne à partir de `location.pathname` du rendu courant, encore `/`
+  // dans la closure de CE commit (la navigation de l'autre effet ne prend
+  // effet qu'au commit React suivant) - sans cette garde, cet effet
+  // réécrit `{replace:true}` sur `/`, annulant la redirection qui venait
+  // d'avoir lieu et produisant l'oscillation observée (amplifiée par
+  // React.StrictMode qui double-invoque les effets au montage en dev).
   useEffect(() => {
+    if (!(location.pathname in PATH_TO_PAGE)) return;
     setSearchParams((prev) => {
       const next = new URLSearchParams(prev);
       setOrDeleteParam(next, 'tenant', workingTenant);
@@ -451,7 +464,7 @@ export default function App() {
       else next.delete('colstate');
       return next;
     }, { replace: true });
-  }, [workingTenant, axis, selectedLayers, selectedModules, selectedClasses, hiddenObjectIds, viewMode, cardsPerRow, columnSort, columnFilters, setSearchParams]);
+  }, [location.pathname, workingTenant, axis, selectedLayers, selectedModules, selectedClasses, hiddenObjectIds, viewMode, cardsPerRow, columnSort, columnFilters, setSearchParams]);
 
   if (authenticated !== true) {
     return (

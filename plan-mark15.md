@@ -374,11 +374,47 @@
   d'une URL de page valide (`/navigation?...`) — l'usage courant
   (favori déjà sur une page précise) n'est probablement pas affecté,
   seul un chargement sur l'URL racine nue l'est.
-- **Correctif** : à diagnostiquer puis corriger — tracer précisément
-  quel effet/état cause le retour à `/` après la redirection initiale
-  vers `/navigation` (ajouter du logging temporaire dans les 2 effets
-  de redirection de `App.tsx` si besoin pour capturer la séquence
-  exacte avant de conclure).
+- **Cause racine confirmée (2026-12-16, lecture de code, pas de
+  logging nécessaire)** : deux effets de `App.tsx` écrivent tous deux
+  sur l'URL au montage, dans le même ordre de déclaration mais sans
+  coordination :
+  1. L'effet « route invalide » (`App.tsx:377-381`) détecte `/` hors de
+     `PATH_TO_PAGE` et `navigate({pathname: '/navigation', ...},
+     {replace:true})`.
+  2. L'effet « Sync état → URL » (`App.tsx:438-454`,
+     `setSearchParams((prev) => ..., {replace:true})`) a des
+     dépendances (`workingTenant`, `axis`, `selectedLayers`, etc.) qui
+     ont TOUTES une valeur initiale (localStorage ou défaut,
+     `loadWorkingTenant()`/`loadSelectedLayers()`/... lignes 44-85) — il
+     s'exécute donc **inconditionnellement au montage**, y compris sur
+     `/`. `setSearchParams` de `react-router-dom` recalcule son
+     `navigate()` interne à partir du `location.pathname` du rendu
+     courant — qui est encore `/` dans la closure de CE commit (la
+     navigation de l'effet 1 ne prend effet qu'au commit React suivant,
+     pas de façon synchrone au sein du même effet flush). Résultat :
+     l'effet 2 réécrit `{replace:true}` sur `/` (avec les search
+     params), annulant la redirection de l'effet 1 qui venait de
+     pousser `/navigation`. Au rendu suivant, pathname repasse à `/`,
+     l'effet 1 se redéclenche (`location.pathname` a changé) et
+     re-redirige vers `/navigation` — mais cette fois l'effet 2 ne
+     re-tourne pas (ses dépendances n'ont pas changé), donc ça devrait
+     se stabiliser après UN aller-retour... sauf que `React.StrictMode`
+     (`main.tsx`, montage/démontage/remontage des effets en dev)
+     double-déclenche ce même scénario une seconde fois au montage,
+     produisant la séquence à plusieurs cycles observée
+     (`/ → / → /navigation → / → /navigation → / → /`). Cohérent avec
+     le fait que ça ne reproduit jamais en partant d'une URL de page
+     déjà valide (`/navigation?...`) : dans ce cas l'effet 1 ne fait
+     jamais rien, aucune course possible.
+- **Correctif (diagnostiqué, pas encore implémenté)** : garder l'effet
+  « Sync état → URL » (`App.tsx:438-454`) inactif tant que le pathname
+  courant n'est pas une page valide — ajouter un garde en tête d'effet
+  (`if (!(location.pathname in PATH_TO_PAGE)) return;`, avant de
+  construire/poser les search params) pour qu'il ne puisse jamais
+  réécrire l'URL pendant la fenêtre transitoire où `/` n'a pas encore
+  été redirigé. Pas de changement de comportement hors de ce cas
+  limite : sur toute URL de page déjà valide, l'effet continue à
+  fonctionner exactement comme avant.
 - **Méthodologie (tranchée 2026-12-15)** : **Spec Kit par défaut**,
   décision temporaire de l'utilisateur (« on va basculer en Spec Kit,
   on refera une session de check ») — continuer à accumuler des points
@@ -388,13 +424,26 @@
   `.claude/agents/orchestrateur.md` pour cette action précise (et les
   suivantes tant que ce défaut temporaire n'est pas révisé) — pas une
   réécriture permanente de la règle elle-même.
-- **Effort** : indéterminé avant diagnostic — probablement faible une
-  fois la cause identifiée (bug de routing, pas un chantier de
-  conception).
-- **Fichiers** : `frontend/src/App.tsx` (effets de redirection
-  `plan-mark13.md` action 7).
-- **Statut** : 🔲 à faire — diagnostic à approfondir, pas encore de
-  cause racine confirmée.
+- **Effort** : faible — confirmé après coup (1 ligne de garde + 1 ligne
+  de dépendance, cf. `specs/004-fix-navigation-loop/`).
+- **Fichiers** : `frontend/src/App.tsx` (effet « Sync état → URL »,
+  ~L438-454) ; `frontend/tests/unit/App/navigationSync.test.tsx`
+  (nouveau).
+- **Statut** : ✅ fait (Speckit, `specs/004-fix-navigation-loop/`, 8/8
+  tâches) — garde `if (!(location.pathname in PATH_TO_PAGE)) return;`
+  ajoutée en tête de l'effet « Sync état → URL », `location.pathname`
+  ajouté à ses dépendances. Test Vitest `navigationSync.test.tsx` écrit
+  et vérifié positivement : désactivé temporairement pendant la
+  validation, il reproduit fidèlement l'oscillation (`seen` reste
+  bloqué sur `/`, timeout) — preuve que le test n'est pas un placebo.
+  `tsc -b`/`vite build` OK. E2e Playwright (conteneur dédié) relancé
+  après stabilisation du correctif : **25 passed / 11 failed, identique
+  au baseline** (mêmes 11 échecs préexistants, zéro régression, zéro
+  nouvel échec). T005 (confirmation visuelle en navigateur réel) non
+  réalisable par l'agent (pas d'outil navigateur disponible dans cette
+  session) — laissé ouvert pour confirmation manuelle par l'utilisateur
+  s'il le souhaite, non bloquant pour la clôture (preuve mécanique déjà
+  apportée par le test Vitest + l'e2e).
 
 ## 3. Passe de nettoyage — fichiers/worktrees de bake-off terminés
 
