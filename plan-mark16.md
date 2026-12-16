@@ -462,3 +462,42 @@
   `frontend/src/pages/NavigationPage.tsx` (modale fiche objet).
 - **Statut** : 🔲 à faire — démarche interactive à ouvrir.
 
+## 7. Rattrapage Dashboard (vision ergonomique IHM)
+
+> Déplacée depuis `plan-mark15.md` action 1 sous-action 1c (2026-12-15,
+> demande explicite de l'utilisateur : « passer dashboard en plan 16,
+> on va voir pour tout le reste en plan 15 »). Contenu inchangé lors du
+> déplacement — issue du même cadrage démarche interactive du
+> 2026-12-15 que les sous-actions 1a/1b/1d-1g restées dans
+> `plan-mark15.md`.
+
+- **Contexte** : rapport ergonomique du 2026-12-15 (voir
+  `plan-mark15.md` action 1 pour le détail complet) — `DashboardPage.tsx`
+  est la seule page du frontend à n'avoir bénéficié d'AUCUN des 3
+  chantiers Mark13 (socle de composants, contrat d'erreur unifié,
+  confirmation de suppression). Elle reste au stade pré-Mark13 sur tous
+  les axes : formulaire de tab en inputs texte nus avec placeholders
+  techniques bruts (`target_module`, `target_class`...) alors que
+  Configuration propose des cascades pour la même donnée ; jointure
+  rendue en `#<id>` brut (pas de résolution displayname, contrairement à
+  Navigation) ; erreur en `<p style={{color:...}}>` rouge inline au lieu
+  d'un toast ; tabs en `btn-group` maison au lieu du composant unifié
+  (voir `plan-mark15.md` 1b, `Tabs.tsx`/`SegmentedControl.tsx` déjà
+  unifiés) ; sélecteur de dashboard masqué s'il n'y en a qu'un, sans
+  indication de lequel est affiché ; `{dashboards.length === 0 && <p>...}`
+  au lieu du composant `EmptyState` standard.
+- **Correctif** : rattraper les 3 chantiers Mark13 sur cette page —
+  adopter le socle de composants (`EmptyState`, `LoadingState`, `Modal`
+  pour toute modale, `ConfirmDialog` — déjà créé par
+  `plan-mark15.md` 1b — pour les suppressions au lieu du `window.confirm`
+  actuel sur la suppression de tab), contrat d'erreur unifié (toasts au
+  lieu du `<p>` rouge inline), formulaire de tab avec libellés lisibles/
+  cascades cohérentes avec Configuration pour la même donnée, résolution
+  displayname pour les jointures (cohérent avec Navigation), tabs migrés
+  vers le composant unifié `Tabs.tsx`/`SegmentedControl.tsx` de 1b.
+- **Effort** : moyen — 3 chantiers à répliquer sur une seule page, mais
+  tous les composants/patterns nécessaires existent déjà (créés par
+  Mark13 et par `plan-mark15.md` 1b), pas de nouvelle conception.
+- **Fichiers** : `frontend/src/pages/DashboardPage.tsx`.
+- **Statut** : 🔲 à faire.
+
