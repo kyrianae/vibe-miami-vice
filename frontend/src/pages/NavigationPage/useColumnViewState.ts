@@ -183,7 +183,7 @@ export function useColumnViewState(params: UseColumnViewStateParams) {
       .catch(() => addToast('error', 'Échec du chargement des vues de colonnes.'));
   };
 
-  const toggleColumnPanel = (groupKey: string, classDbId: number | undefined) => {
+  const toggleColumnPanel = (groupKey: string, classDbId: number | null | undefined) => {
     setColumnPanelOpenFor((prev) => (prev === groupKey ? null : groupKey));
     if (classDbId != null) loadColumnViewsForGroup(groupKey, classDbId);
   };

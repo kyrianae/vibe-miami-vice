@@ -135,9 +135,13 @@ export interface ClassDefinition {
   // auto-générée backend, puis la couleur de palette, cf. DiagramPage.tsx).
   icon?: string;
   // Index dans la palette de couleur active (plan-mark13.md action 5) ;
-  // absent/hors bornes = repli déterministe sur `class_db_id % longueur
-  // palette`, cf. DiagramPage.tsx/resolveClassColor.
-  color_index?: number;
+  // absent/null/hors bornes = repli déterministe sur `class_db_id %
+  // longueur palette`, cf. DiagramPage.tsx/resolveClassColor. `| null`
+  // reflète la valeur JSON réelle renvoyée par le backend pour une
+  // classe sans couleur explicite (pas seulement `undefined` -
+  // correctif 2026-12-17, resolveClassColor traitait `null` différemment
+  // d'`undefined` par erreur).
+  color_index?: number | null;
   // Génère l'icône de secours colorée (true/absent) ou la désactive
   // explicitement (false) pour cette classe, cf. ClassInfo ci-dessous.
   auto_color_icon?: boolean;
@@ -168,17 +172,20 @@ export interface ClassInfo {
   // Id stable de la classe en base (plan-mark11.md action 8), distinct de
   // l'index global 1-based "id" de GET /api/read/class/<id> - repli de
   // couleur déterministe (plan-mark13.md action 5) quand `color_index` est
-  // absent. `undefined` si la classe n'a pas encore été synchronisée
-  // (aucun /api/init n'a encore chargé ce fichier).
-  class_db_id?: number;
+  // absent. `null` (valeur JSON réelle, pas `undefined`) si la classe n'a
+  // pas encore été synchronisée (aucun /api/init n'a encore chargé ce
+  // fichier) - cf. `stable_ids.get(...)` côté backend, `None` par défaut.
+  class_db_id?: number | null;
   displayname?: string;
   tenants?: string[];
   // Calques thématiques (plan-mark3.md action 14), cf. ClassDefinition.layers.
   layers?: string[];
   icon?: string;
   // Palette de couleur par classe (plan-mark13.md action 5), cf.
-  // ClassDefinition.color_index/auto_color_icon.
-  color_index?: number;
+  // ClassDefinition.color_index/auto_color_icon. `| null` : valeur JSON
+  // réelle renvoyée par le backend (pas seulement `undefined`), cf.
+  // correctif 2026-12-17 sur `resolveClassColor`.
+  color_index?: number | null;
   auto_color_icon?: boolean;
   // Domaines visibles dans la vue carte de Navigation (plan-mark5.md
   // action 2), cf. ClassDefinition.card_visible_domains.

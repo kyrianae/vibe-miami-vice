@@ -552,3 +552,60 @@
 - **Statut** : ✅ fait, confirmé par l'utilisateur en conditions
   réelles (2026-12-16).
 
+## 9. Bug : couleur de légende Diagramme non alignée sur les objets
+
+> Découvert par l'utilisateur (2026-12-17) en testant la vue Diagramme
+> après l'action 8 (« la couleur légende du diagramme n'est pas
+> alignée avec les couleurs des objets ») — deux bugs distincts et
+> indépendants trouvés en creusant, tous deux corrigés dans la foulée.
+
+- **Bug A (légende ECharts)** : `legend.data` ne passait que les noms
+  des catégories (`graphData.categories.map((c) => c.name)`), pas leur
+  couleur — ECharts (5.6.0) ne déduit pas automatiquement la couleur
+  d'un marqueur de légende depuis les catégories de la série
+  correspondante sans `itemStyle` explicite sur l'entrée de légende
+  elle-même, contrairement à l'hypothèse initiale. **Correctif** :
+  `frontend/src/pages/DiagramPage.tsx` — `legend.data` passe désormais
+  `{ name, itemStyle: { color } }` par entrée au lieu d'une simple
+  chaîne.
+- **Bug B (plus profond, trouvé en diagnostiquant le premier — vrai
+  responsable de la légende restée grise après le correctif A)** :
+  `resolveClassColor` (`frontend/src/classColor.ts`) traitait
+  `color_index`/`class_db_id` à `null` (valeur JSON réelle renvoyée par
+  le backend pour une classe sans valeur explicite) différemment
+  d'`undefined` — `colorIndex !== undefined` laisse passer `null`, puis
+  les comparaisons `>= 0`/`< length` coercent silencieusement `null` en
+  `0` (JS), mais `colors[null]` (converti en `colors["null"]`) renvoie
+  `undefined` : `classColorMap` se retrouvait **vide pour toute classe
+  sans `color_index` explicite dans le schéma** (cas majoritaire). Resté
+  invisible jusqu'ici car les nœuds avec icône (backend ou manuelle)
+  affichent une couleur bakée côté image, indépendante de cette carte —
+  seule la légende en dépendait réellement, d'où la découverte tardive.
+  **Correctif** : `colorIndex != null`/`classDbId != null` (comparaison
+  faible excluant explicitement `null` ET `undefined`, cohérente avec
+  la garde Python `is not None` de la règle miroir
+  `backend/files/color_palette.py`). Types `ClassDefinition.color_index`/
+  `ClassInfo.color_index`/`ClassInfo.class_db_id` élargis à `| null`
+  dans `frontend/src/types.ts` pour refléter la vraie forme JSON (révèle
+  2 ricochets de typage à corriger : `toggleColumnPanel` dans
+  `NavigationPage/{TableView.tsx,useColumnViewState.ts}`, signature
+  élargie de la même façon, aucun changement de comportement).
+- **Diagnostic** : conduit avec des `console.log`/une exposition
+  temporaire de l'option ECharts sur `window` (retirés avant commit),
+  confirmant `classColorMap` vide malgré 58 classes chargées — aucune
+  de ces traces n'est restée dans le code final.
+- **Validation** : capture d'écran avant/après confirmant visuellement
+  l'alignement légende/nœuds ; `tsc -b`/`vite build` OK ; `npm run
+  test:unit` 25/25 ; `test_logo_and_class_icon.py` 25/27 (2 échecs
+  préexistants, chemin de schéma absolu hors conteneur, sans rapport —
+  confirmé que les 47 échecs observés sur `pytest backend/tests/`
+  complet via `.venv` hôte proviennent tous de cette même limitation
+  d'environnement, pas une régression) ; e2e Playwright (conteneur
+  dédié) : **25 passed / 11 failed, identique au baseline**, zéro
+  régression.
+- **Fichiers** : `frontend/src/pages/DiagramPage.tsx`,
+  `frontend/src/classColor.ts`, `frontend/src/types.ts`,
+  `frontend/src/pages/NavigationPage/{TableView.tsx,
+  useColumnViewState.ts}`.
+- **Statut** : ✅ fait.
+

@@ -42,7 +42,7 @@ export interface TableViewProps {
   columnLayoutDraft: Record<string, string[] | undefined>;
   columnViewsByGroup: Record<string, ColumnView[]>;
   columnPanelOpenFor: string | null;
-  toggleColumnPanel: (groupKey: string, classDbId: number | undefined) => void;
+  toggleColumnPanel: (groupKey: string, classDbId: number | null | undefined) => void;
   getEffectiveColumnNames: (groupKey: string, attrNames: string[]) => string[];
   toggleColumnVisible: (groupKey: string, attrNames: string[], name: string) => void;
   moveColumn: (groupKey: string, attrNames: string[], index: number, direction: -1 | 1) => void;

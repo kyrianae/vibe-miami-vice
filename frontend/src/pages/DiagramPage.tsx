@@ -52,7 +52,8 @@ export function buildLegendCategories(
     const [mod, cls] = key.split('::');
     const sampleObj = objects.find((o) => o.module === mod && o.class === cls);
     const label = (classNameOccurrences.get(cls) ?? 0) > 1 ? `${cls} (${mod})` : cls;
-    categories.push({ name: label, itemStyle: { color: sampleObj ? colorForObject(sampleObj) : '#888' } });
+    const color = sampleObj ? colorForObject(sampleObj) : '#888';
+    categories.push({ name: label, itemStyle: { color } });
   });
   return { categories, catIndex };
 }
@@ -892,7 +893,15 @@ export default function DiagramPage({ selectedModules, selectedClasses, selected
           },
         },
         legend: {
-          data: graphData.categories.map((c) => c.name),
+          // Couleur de légende alignée sur les nœuds réels (bug signalé
+          // par l'utilisateur, 2026-12-16) : passer seulement le nom ne
+          // suffit pas à faire hériter la couleur de la catégorie de
+          // série correspondante dans cette version d'ECharts (5.6.0) -
+          // le marqueur de légende retombe sur un gris neutre par
+          // défaut sans itemStyle.color explicite ici, redondant avec
+          // celui déjà posé sur `categories` mais nécessaire aux deux
+          // endroits.
+          data: graphData.categories.map((c) => ({ name: c.name, itemStyle: { color: c.itemStyle.color } })),
           orient: 'vertical',
           right: 10,
           top: 10,
