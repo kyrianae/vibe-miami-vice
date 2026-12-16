@@ -173,7 +173,8 @@
   components/{Tabs.tsx,SegmentedControl.tsx,Modal.tsx}`, pages
   consommant des modales nues (1b) ; ensemble de `frontend/src/` TS/TSX
   (1e, 1g) ; `frontend/public/*.html` et gabarits éventuels (1f).
-- **Statut** : 🔄 en cours — 1a (fondations CSS) **✅ fait** (variables
+- **Statut** : ✅ fait — toutes les sous-actions closes (1c déplacée vers
+  `plan-mark16.md` action 7). 1a (fondations CSS) **✅ fait** (variables
   fantômes corrigées `--color-hover`/`--color-bg-card`, ajout
   `--color-danger`/`--color-success`/`--color-warning`, tokens
   `--font-size-*`/`--space-*`/`--radius-*` déclarés dans `:root`, 1
@@ -247,9 +248,10 @@
   --include=*.py` hors `.venv` : aucune occurrence) — les seuls
   `templates/flasgger/*.html` trouvés appartiennent au package tiers
   `flasgger` dans `.venv`, hors périmètre projet.
-  1g (modularité, Speckit `specs/003-frontend-modularity/`) **🔄 en
-  cours — itération T035-T038 (Polish/clôture), dispatché 2026-12-16,
-  prêt pour arbitrage + testeur-global** : T012-T018
+  1g (modularité, Speckit `specs/003-frontend-modularity/`) **✅ fait**
+  (arbitrage final 2026-12-16 : 38/38 tâches `tasks.md` cochées,
+  build+tests+e2e vérifiés à chaque étape, aucun point bloquant
+  restant) : T012-T018
   (découpage de `ConfigurationPage.tsx`, 2239 lignes, en 6 sections sous
   `pages/ConfigurationPage/` + tests Vitest T007/T008) traités par ce
   cycle worker — `tsc -b`/`vite build`/`npm run test:unit` (4 tests, 2
