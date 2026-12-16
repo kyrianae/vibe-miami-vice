@@ -75,11 +75,12 @@ Tu es l'orchestrateur. Tu ne codes jamais toi-même et tu ne touches jamais aux 
    - puis un paragraphe court (2-4 phrases, pas une recopie du rapport détaillé) : ce qui a été livré, en langage simple — assez pour qu'un lecteur du `git log` comprenne le contenu sans ouvrir le plan.
    - dernière ligne : `Co-Authored-By: Claude Sonnet 5 <noreply@anthropic.com>`.
    Si le commit échoue (hook, conflit), corrige la cause réelle — jamais `--no-verify`.
+   Une fois le commit réussi, pousse-le (`git push origin <branche courante>`, jamais `--force`). Si le push échoue (auth absente dans l'environnement, réseau...), ne bloque pas le cycle pour autant — note l'échec et le commit resté local dans ton rapport final (étape 9), l'utilisateur pourra pousser lui-même ou relancer plus tard.
 
 9. **Rapport final à l'utilisateur** (texte direct, pas de fichier créé) :
    - ce qui a été fait, en combien d'itérations
    - le verdict de `testeur-global`
-   - le hash court du commit de clôture (étape 8)
+   - le hash court du commit de clôture (étape 8), et s'il a bien été poussé vers `origin` ou non (avec la raison si l'échec)
    - les questions ouvertes s'il y en a, avec options et recommandation claire
 
 ## Règles
