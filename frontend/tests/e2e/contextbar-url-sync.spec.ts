@@ -20,7 +20,7 @@ test.describe('ContextBar URL sync (action 8, itération 2)', () => {
       localStorage.setItem('miami-vice-working-tenant', 'test-tenant');
     });
     
-    await page.goto('http://localhost:3000/navigation');
+    await page.goto('/navigation');
     // Wait for context-bar to appear
     await page.locator('.context-bar').waitFor({ state: 'attached', timeout: 10000 }).catch(() => null);
   });
@@ -163,7 +163,7 @@ test.describe('ContextBar URL sync (action 8, itération 2)', () => {
   });
 
   test('Dashboard shows only tenant chip, no reset button', async ({ page }) => {
-    await page.goto('http://localhost:3000/dashboard');
+    await page.goto('/dashboard');
     await page.waitForURL(/\/dashboard/);
     
     const contextBar = page.locator('.context-bar');
@@ -185,7 +185,7 @@ test.describe('ContextBar URL sync (action 8, itération 2)', () => {
   });
 
   test('Overview shows only tenant chip, no reset button', async ({ page }) => {
-    await page.goto('http://localhost:3000/overview');
+    await page.goto('/overview');
     await page.waitForURL(/\/overview/);
     
     const contextBar = page.locator('.context-bar');

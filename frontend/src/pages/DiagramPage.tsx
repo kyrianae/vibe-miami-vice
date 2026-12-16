@@ -5,7 +5,7 @@ import type { StandardPalette } from '../api';
 import { findClassIcon, classIconDataUri } from '../classIcons';
 import { resolveClassColor } from '../classColor';
 import ObjectGraphExplorer from '../components/ObjectGraphExplorer';
-import EmptyState from '../components/EmptyState';
+import EmptyState, { ErrorIcon } from '../components/EmptyState';
 import { useToast } from '../components/ToastProvider';
 import type { ObjectSummary, ObjectDetail, ClassInfo, AttributeDefinition } from '../types';
 
@@ -1098,7 +1098,7 @@ export default function DiagramPage({ selectedModules, selectedClasses, selected
   if (loadError) {
     return (
       <div className="diagram-page">
-        <EmptyState message="Échec du chargement des objets/classes. Réessayez ou vérifiez votre connexion." />
+        <EmptyState icon={<ErrorIcon />} message="Échec du chargement des objets/classes. Réessayez ou vérifiez votre connexion." />
       </div>
     );
   }

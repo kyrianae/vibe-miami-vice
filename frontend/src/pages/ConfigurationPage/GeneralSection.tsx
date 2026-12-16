@@ -7,7 +7,7 @@ import {
 import type { ClassInfo } from '../../types';
 import type { AuthInfo } from '../../auth';
 import type { StandardPalette } from '../../api';
-import EmptyState from '../../components/EmptyState';
+import EmptyState, { ErrorIcon } from '../../components/EmptyState';
 import SegmentedControl from '../../components/SegmentedControl';
 import { useToast } from '../../components/ToastProvider';
 
@@ -220,7 +220,7 @@ export default function GeneralSection({
           <div className="form-group" style={{ marginBottom: 0 }}>
             <label>Tenants connus</label>
             {knownTenantsLoadFailed ? (
-              <EmptyState message="Échec du chargement des tenants connus." />
+              <EmptyState icon={<ErrorIcon />} message="Échec du chargement des tenants connus." />
             ) : knownTenants.length > 0 && (
               <ul style={{ listStyle: 'none', padding: 0, margin: '0 0 8px 0' }}>
                 {knownTenants.map((tenant) => (

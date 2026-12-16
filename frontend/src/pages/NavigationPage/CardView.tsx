@@ -1,6 +1,6 @@
 import type { AttributeDefinition, CardsPerRow, ClassInfo, ObjectDetail, ObjectSummary } from '../../types';
 import { isFieldVisible, objectDetailToValues } from '../../types';
-import EmptyState from '../../components/EmptyState';
+import EmptyState, { EmptyIcon, ErrorIcon } from '../../components/EmptyState';
 import { formatCardPlaceholder } from './navigationHelpers';
 import type { GroupedEntry } from './TableView';
 
@@ -89,7 +89,7 @@ function renderCardGroup(groupKey: string, group: GroupedEntry, props: CardViewP
         {cardObjects.length === 0 ? (
           classObjects.length === 0 ? (
             <div className="object-subcard">
-              <EmptyState message={objectsLoadFailed ? 'Échec du chargement des objets.' : 'Aucun objet trouvé'} />
+              <EmptyState icon={objectsLoadFailed ? <ErrorIcon /> : <EmptyIcon />} message={objectsLoadFailed ? 'Échec du chargement des objets.' : 'Aucun objet trouvé'} />
             </div>
           ) : (
             <div className="object-subcard">

@@ -1246,6 +1246,24 @@ tr:hover {
   }
 }
 
+/* Skeleton loader (plan-mark16.md action 4, 2026-12-17) :
+   SkeletonBlock.tsx - pulsation d'opacité plutôt qu'un déplacement de
+   fond (plus simple, fonctionne identiquement quel que soit le thème
+   sans dégradé à recalibrer par thème). */
+.skeleton-block {
+  background: var(--color-border);
+  animation: skeleton-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes skeleton-pulse {
+  0%, 100% {
+    opacity: 0.4;
+  }
+  50% {
+    opacity: 0.8;
+  }
+}
+
 /* Segmented control (plan-mark13.md action 9, Groupe 2) */
 .segmented-control {
   display: inline-flex;

@@ -5,7 +5,7 @@ import { isFieldVisible, objectDetailToValues } from '../types';
 import type { AuthInfo } from '../auth';
 import type { ColumnSortState, ColumnFiltersState } from '../urlState';
 import ConfirmDialog from '../components/ConfirmDialog';
-import EmptyState from '../components/EmptyState';
+import EmptyState, { EmptyIcon, ErrorIcon } from '../components/EmptyState';
 import { useToast } from '../components/ToastProvider';
 import { parseFilePointer, isClassVisibleForLayers, getObjectEffectiveLayers } from './NavigationPage/navigationHelpers';
 import type { InlineEdit, JointEdit } from './NavigationPage/navigationTypes';
@@ -979,7 +979,7 @@ export default function NavigationPage({ selectedModule, selectedClass, selected
       )}
 
       {filtered.length === 0 && Object.keys(grouped).length === 0 && (
-        <EmptyState message={objectsLoadFailed ? 'Échec du chargement des objets.' : 'Aucun objet trouvé'} />
+        <EmptyState icon={objectsLoadFailed ? <ErrorIcon /> : <EmptyIcon />} message={objectsLoadFailed ? 'Échec du chargement des objets.' : 'Aucun objet trouvé'} />
       )}
 
       {/* Modale de filtre de colonne (vue tableau, plan-mark13.md action 2) */}

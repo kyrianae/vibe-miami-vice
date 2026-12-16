@@ -5,6 +5,7 @@ import type { ColumnFiltersState, ColumnSortState } from '../../urlState';
 import { AutosuggestInput, CascadeJointSelect, computeCascadeChain } from './CascadeJointSelect';
 import { FileAttributeValueDisplay, SecretRevealCell } from './FileAttributeDisplay';
 import type { InlineEdit } from './navigationTypes';
+import SkeletonBlock from '../../components/SkeletonBlock';
 
 export interface GroupedEntry {
   module: string;
@@ -152,7 +153,14 @@ export default function TableView(props: TableViewProps) {
             {isExpanded && (
               <div className="object-group-body">
               <div className="table-container object-subcard">
-                {isLoading && <p style={{ fontSize: 13, color: 'var(--color-text-muted)', padding: 8 }}>Chargement des attributs...</p>}
+                {isLoading && (
+                  <div style={{ padding: 8 }}>
+                    {/* Skeleton (plan-mark16.md action 4) : évoque des
+                        lignes de tableau à venir, remplace le texte
+                        "Chargement des attributs..." générique. */}
+                    <SkeletonBlock count={3} height={16} gap={6} />
+                  </div>
+                )}
                 <div style={{ display: 'flex', gap: 8, marginBottom: 8, alignItems: 'flex-start' }}>
                   <input
                     type="text"

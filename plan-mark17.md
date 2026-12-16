@@ -632,3 +632,28 @@
   useColumnViewState.ts}`.
 - **Statut** : ✅ fait.
 
+## 10. Test e2e flaky : `contextbar-url-sync.spec.ts` utilise `localhost`
+
+> Repéré le 2026-12-17 en validant les actions 4/6 de `plan-mark16.md`
+> (échec intermittent non reproductible de façon stable, pas une
+> régression de ces actions).
+
+- **Problème** : `frontend/tests/e2e/contextbar-url-sync.spec.ts:165`
+  (« Dashboard shows only tenant chip, no reset button ») appelle
+  `page.goto('http://localhost:3000/dashboard')` en dur, au lieu de
+  `127.0.0.1` ou d'un chemin relatif (`baseURL` déjà configuré en
+  `127.0.0.1:3000` dans `playwright.config.ts`). Le commentaire du
+  config explique déjà pourquoi : résolution dual-stack de `localhost`
+  (`::1` + `127.0.0.1`) combinée à une rafale de requêtes parallèles
+  peut déclencher `ERR_NETWORK_CHANGED` sous Chromium en réseau host —
+  ce test unique semble être le seul reliquat à ne pas suivre cette
+  convention déjà établie partout ailleurs.
+- **Correctif** : remplacer par un chemin relatif (`page.goto
+  ('/dashboard')`, cohérent avec `baseURL`) ou `http://127.0.0.1:3000/
+  dashboard` explicite.
+- **Effort** : trivial — 1 ligne.
+- **Fichiers** : `frontend/tests/e2e/contextbar-url-sync.spec.ts`.
+- **Statut** : ✅ fait — 3 occurrences de `http://localhost:3000/...`
+  trouvées dans ce même fichier (pas seulement celle qui avait échoué),
+  toutes remplacées par des chemins relatifs cohérents avec `baseURL`.
+

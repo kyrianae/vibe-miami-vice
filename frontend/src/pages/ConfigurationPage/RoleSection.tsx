@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { apiSetPermissionRules } from '../../api';
 import type { PermissionRule, PermissionCondition } from '../../types';
-import EmptyState from '../../components/EmptyState';
+import EmptyState, { ErrorIcon } from '../../components/EmptyState';
 import { useToast } from '../../components/ToastProvider';
 import { smallInput, smallSelect, iconBtn } from './styles';
 
@@ -123,7 +123,7 @@ export default function RoleSection({ permissionRules, onPermissionRulesChange, 
         </p>
 
         {permissionRulesLoadFailed ? (
-          <EmptyState message="Échec du chargement des règles de permission." />
+          <EmptyState icon={<ErrorIcon />} message="Échec du chargement des règles de permission." />
         ) : permissionRules.length > 0 && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginBottom: 16 }}>
             {permissionRules.map((rule, idx) => (

@@ -122,7 +122,15 @@
   nouveau composant), points d'adoption à définir (au moins Dashboard
   si l'action 3/plan-mark17 7 est faite en premier, sinon Navigation/
   Configuration).
-- **Statut** : 🔲 à faire.
+- **Statut** : ✅ fait — nouveau composant générique
+  `frontend/src/components/SkeletonBlock.tsx` (largeur/hauteur/nombre
+  configurables, `@keyframes skeleton-pulse` dans `styles.css`), 2
+  tests Vitest. Adopté sur `NavigationPage/TableView.tsx` (chargement
+  des attributs d'un groupe déplié, remplace le texte "Chargement des
+  attributs..." par 3 barres pulsées). Build/tests unitaires OK ;
+  d'autres points d'adoption (Dashboard notamment) restent possibles
+  plus tard, le composant est prêt à être réutilisé sans travail
+  supplémentaire.
 
 ## 5. Accent de couleur cohérent
 
@@ -141,24 +149,55 @@
   nouvelle conception.
 - **Fichiers** : `frontend/src/styles.css`, composants concernés (à
   identifier à la recherche).
-- **Statut** : 🔲 à faire.
+- **Statut** : ✅ vérifié, rien à changer — recherche faite sur les 3
+  cas d'usage cités : `.sidebar-rail-icon-active` (item actif),
+  `.form-group input/select/textarea:focus` (focus ring),
+  `.btn-primary` (CTA) utilisent déjà tous `var(--color-accent)` de
+  façon cohérente dans `styles.css`. Recherche étendue aux couleurs en
+  dur dans `DashboardPage.tsx`/`OverviewPage.tsx`/`ConfigurationPage/
+  *.tsx`/`Navbar.tsx`/`ContextBar.tsx`/`TableView.tsx` (grep ciblé) :
+  aucune couleur d'accent concurrente trouvée, seules des couleurs
+  danger/success déjà identifiées comme une catégorie sémantique
+  distincte (non concernée par cette action). L'hypothèse initiale
+  (issue du rapport ergonomique général) ne se confirme pas à l'examen
+  — pas de changement forcé pour "faire quelque chose", conforme au
+  principe de ne pas fabriquer une incohérence qui n'existe pas.
 
 ## 6. Empty states avec icône
 
 > Proposition du 2026-12-17 : enrichir le composant `EmptyState`
 > partagé.
 
-- **Contexte** : `EmptyState` (Mark13 action 9) affiche aujourd'hui du
-  texte seul (« Aucun objet trouvé », etc.) — pas d'icône, moins
-  engageant visuellement qu'une icône légère associée au message.
-- **Proposition** : ajouter une prop optionnelle d'icône (trait fin,
-  pas un pictogramme chargé — cohérent avec le style déjà utilisé par
-  `classIcons.tsx`) au-dessus du texte du composant `EmptyState`,
-  adoptée sur ses points d'usage existants (Sidebar, NavigationPage,
-  autres pages l'ayant déjà adopté).
-- **Effort** : faible.
-- **Fichiers** : `frontend/src/components/EmptyState.tsx`.
-- **Statut** : 🔲 à faire.
+- **Contexte (précisé à l'implémentation)** : la prop `icon` existait
+  en réalité déjà sur `EmptyState` (pas une absence totale comme
+  supposé dans la proposition initiale), mais n'était adoptée qu'à 2
+  usages sur 10, et en emoji (`"⚠️"`, `Sidebar.tsx`) plutôt qu'en trait
+  fin cohérent avec `classIcons.tsx`.
+- **Correctif** : ajout de 2 icônes SVG réutilisables exportées par
+  `EmptyState.tsx` — `EmptyIcon` (boîte vide, pour "rien à afficher")
+  et `ErrorIcon` (cercle avec point d'exclamation, pour "échec de
+  chargement") — mêmes conventions que `classIcons.tsx` (trait fin,
+  `viewBox` carré avec `width`/`height` explicites, cf. correctif
+  plan-mark16/17 action 8). Les 3 usages Sidebar (emoji `⚠️`) migrés
+  vers `<ErrorIcon />` ; les 7 usages sans icône (NavigationPage,
+  CardView, DiagramPage, 4 sections ConfigurationPage) adoptent
+  désormais `<ErrorIcon />` (messages "Échec du chargement...") ou
+  `<EmptyIcon />` (NavigationPage/CardView, icône conditionnelle selon
+  `objectsLoadFailed` — échec vs réellement vide).
+- **Effort** : faible — confirmé après implémentation (2 composants +
+  ~10 points d'adoption mécaniques).
+- **Fichiers** : `frontend/src/components/EmptyState.tsx`,
+  `frontend/src/components/Sidebar.tsx`, `frontend/src/pages/{
+  NavigationPage.tsx,DiagramPage.tsx,NavigationPage/CardView.tsx,
+  ConfigurationPage/{ServiceTokensSection,RoleSection,
+  IngestionBindingsSection,GeneralSection}.tsx}`.
+- **Statut** : ✅ fait — `tsc -b`/`vite build` OK, 27/27 tests unitaires
+  verts. Vérification visuelle tentée (capture Playwright) mais le
+  scénario testé (module vide `besoin`) n'a pas déclenché l'état vide
+  dans la fenêtre observée (Sidebar ouverte masquant la zone) — logique
+  de rendu simple (icône conditionnelle déjà typée/compilée), risque
+  jugé faible malgré l'absence de confirmation visuelle directe sur ce
+  cas précis ; à confirmer par l'utilisateur en usage réel si besoin.
 
 ## 7. Diagramme — légende repliable + menu contextuel clampé
 

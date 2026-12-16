@@ -5,7 +5,7 @@ import {
 } from '../../api';
 import type { PermissionRule, ServiceToken } from '../../types';
 import Modal from '../../components/Modal';
-import EmptyState from '../../components/EmptyState';
+import EmptyState, { ErrorIcon } from '../../components/EmptyState';
 import { useToast } from '../../components/ToastProvider';
 import { smallInput, iconBtn } from './styles';
 
@@ -201,7 +201,7 @@ export default function ServiceTokensSection({ permissionRules }: ServiceTokensS
         )}
 
         {serviceTokensLoadFailed ? (
-          <EmptyState message="Échec du chargement des tokens de service." />
+          <EmptyState icon={<ErrorIcon />} message="Échec du chargement des tokens de service." />
         ) : serviceTokens.length > 0 && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 16 }}>
             {serviceTokens.map((t) => (

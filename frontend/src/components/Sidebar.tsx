@@ -7,7 +7,7 @@ import type { AuthInfo } from '../auth';
 import type { ClassInfo, ObjectCountEntry, ObjectSummary, Page, Theme, ViewMode, CardsPerRow, TunnelAxis } from '../types';
 import SegmentedControl from './SegmentedControl';
 import CheckableFilterList, { type CheckableFilterListItem } from './CheckableFilterList';
-import EmptyState from './EmptyState';
+import EmptyState, { ErrorIcon } from './EmptyState';
 import { useToast } from './ToastProvider';
 
 const THEME_LABELS: Record<Theme, string> = {
@@ -745,7 +745,7 @@ const Sidebar = forwardRef<SidebarHandle, SidebarProps>(function Sidebar({
           {openLevel === 1 && (
             (classesError || layersError) && level1Items.length === 0 ? (
               <EmptyState
-                icon="⚠️"
+                icon={<ErrorIcon />}
                 message={
                   axis === 'layer'
                     ? (layersError
@@ -775,7 +775,7 @@ const Sidebar = forwardRef<SidebarHandle, SidebarProps>(function Sidebar({
 
           {openLevel === 2 && level1Done && (
             classesError && level2Items.length === 0 ? (
-              <EmptyState icon="⚠️" message="Échec du chargement des classes — pas forcément vide, réessayez plus tard." />
+              <EmptyState icon={<ErrorIcon />} message="Échec du chargement des classes — pas forcément vide, réessayez plus tard." />
             ) : (
               <>
                 {countsError && (
@@ -798,7 +798,7 @@ const Sidebar = forwardRef<SidebarHandle, SidebarProps>(function Sidebar({
           {openLevel === 3 && level2Done && !level3Collapsed && (
             (objectsError || classesError) && level3Items.length === 0 ? (
               <EmptyState
-                icon="⚠️"
+                icon={<ErrorIcon />}
                 message={
                   classesError
                     ? "Impossible de filtrer : échec du chargement des classes — la liste d'objets peut être vide à tort."

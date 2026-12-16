@@ -5,7 +5,7 @@ import {
 } from '../../api';
 import type { ClassInfo, IngestionBinding, FieldMapping } from '../../types';
 import Modal from '../../components/Modal';
-import EmptyState from '../../components/EmptyState';
+import EmptyState, { ErrorIcon } from '../../components/EmptyState';
 import { useToast } from '../../components/ToastProvider';
 import { smallInput, smallSelect, iconBtn } from './styles';
 
@@ -165,7 +165,7 @@ export default function IngestionBindingsSection({ allClasses }: IngestionBindin
         </div>
 
         {ingestionBindingsLoadFailed ? (
-          <EmptyState message="Échec du chargement des bindings d'ingestion." />
+          <EmptyState icon={<ErrorIcon />} message="Échec du chargement des bindings d'ingestion." />
         ) : ingestionBindings.length === 0 ? (
           <p style={{ color: 'var(--color-text-muted)', fontSize: 13 }}>Aucun binding d'ingestion configuré.</p>
         ) : (

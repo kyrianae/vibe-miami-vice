@@ -34,9 +34,9 @@
 | 1 | Profondeur — ombres et rayons de coin unifiés | ✅ fait — box-shadow sur cartes/dropdown, 42 border-radius unifiés en tokens, e2e identique baseline | Minimal | Faible — CSS seulement | DI non. Aucune dépendance |
 | 2 | Micro-interactions (boutons, hover, tunnel Sidebar) | 🔄 partiel — bouton (scale au clic) + hover ligne faits ; tunnel Sidebar volontairement non touché (display non animable, risque a11y disproportionné) | Réduit | Faible — transitions CSS, animation à vérifier sur le tunnel | DI non. Aucune dépendance |
 | 3 | Dashboard en tuiles KPI | ➡️ déplacée vers `plan-mark17.md` action 7 | — | — | « Dashboard plus tard plan 17 » (2026-12-17) |
-| 4 | Skeleton loaders | 🔲 à faire | Minimal | Faible — nouveau composant + adoption ciblée | DI non. Aucune dépendance |
-| 5 | Accent de couleur cohérent | 🔲 à faire | Minimal | Faible — recherche + remplacements | DI non. Aucune dépendance |
-| 6 | Empty states avec icône | 🔲 à faire | Minimal | Faible — 1 composant | DI non. Aucune dépendance |
+| 4 | Skeleton loaders | ✅ fait — SkeletonBlock.tsx générique, adopté sur TableView (chargement attributs groupe) | Minimal | Faible — nouveau composant + adoption ciblée | DI non. Aucune dépendance |
+| 5 | Accent de couleur cohérent | ✅ vérifié, rien à changer — déjà cohérent partout (CTA/actif/focus), hypothèse initiale ne se confirme pas | Minimal | Faible — recherche + remplacements | DI non. Aucune dépendance |
+| 6 | Empty states avec icône | ✅ fait — EmptyIcon/ErrorIcon ajoutées (EmptyState.tsx), adoptées sur ~10 points d'usage (Sidebar, NavigationPage, Diagram, Configuration) | Minimal | Faible — 1 composant + adoption | DI non. Aucune dépendance |
 | 7 | Diagramme — légende repliable + menu contextuel clampé | 🔲 à faire | Réduit | Faible — 2 correctifs ciblés | DI non. Aucune dépendance |
 
 ## Mark 17 — préparé (ex-Mark 16 : héritage, outillage, Dashboard, bugs Diagramme déjà clos)
