@@ -21,6 +21,42 @@ import type { ObjectSummary, ObjectDetail, ClassInfo, AttributeDefinition } from
 // exigé par la lecture tenant-scoped (auth.py/rbac.py, fail-closed), donc
 // l'image échouait silencieusement pour tout objet tenant-scoped. Résolu
 // ici en Blob authentifié (apiReadObjectFileBlob) transformé en object URL.
+// Construction des catégories de légende ECharts (correctif
+// plan-mark15.md action 4, « légende ne reflète pas les vraies
+// couleurs ») : déduplication par couple module::class, PAS par nom de
+// classe brut - deux modules distincts définissant une classe du même
+// nom doivent produire 2 entrées de légende séparées, chacune avec sa
+// propre couleur (déjà correcte côté nœuds via colorForObject, clé
+// module::class). Le libellé n'inclut le module que pour les classes
+// réellement en collision de nom, pour ne rien changer visuellement au
+// cas majoritaire (aucune collision). Extraite en fonction pure (hors
+// du useMemo qui l'utilise) pour rester testable sans monter tout
+// DiagramPage/ECharts.
+export function buildLegendCategories(
+  objects: { module: string; class: string }[],
+  colorForObject: (obj: { module: string; class: string }) => string,
+): {
+  categories: { name: string; itemStyle: { color: string } }[];
+  catIndex: Record<string, number>;
+} {
+  const catIndex: Record<string, number> = {};
+  const categories: { name: string; itemStyle: { color: string } }[] = [];
+  const usedKeys = [...new Set(objects.map((o) => `${o.module}::${o.class}`))];
+  const classNameOccurrences = new Map<string, number>();
+  usedKeys.forEach((key) => {
+    const cls = key.split('::')[1];
+    classNameOccurrences.set(cls, (classNameOccurrences.get(cls) ?? 0) + 1);
+  });
+  usedKeys.forEach((key, i) => {
+    catIndex[key] = i;
+    const [mod, cls] = key.split('::');
+    const sampleObj = objects.find((o) => o.module === mod && o.class === cls);
+    const label = (classNameOccurrences.get(cls) ?? 0) > 1 ? `${cls} (${mod})` : cls;
+    categories.push({ name: label, itemStyle: { color: sampleObj ? colorForObject(sampleObj) : '#888' } });
+  });
+  return { categories, catIndex };
+}
+
 const logoBlobCache = new Map<string, Promise<{ blob: Blob; filename: string }>>();
 function getCachedLogoBlob(objectId: number, pointer: string) {
   const key = `${objectId}:${pointer}`;
@@ -604,14 +640,12 @@ export default function DiagramPage({ selectedModules, selectedClasses, selected
     const links: DiagramGraphLink[] = [];
     const categories: { name: string; itemStyle: { color: string } }[] = [];
 
-    // Build category index
-    const catIndex: Record<string, number> = {};
-    const usedClasses = [...new Set(filteredObjects.map((o) => o.class))];
-    usedClasses.forEach((cls, i) => {
-      catIndex[cls] = i;
-      const sampleObj = filteredObjects.find((o) => o.class === cls);
-      categories.push({ name: cls, itemStyle: { color: sampleObj ? colorForObject(sampleObj) : '#888' } });
-    });
+    // Build category index (correctif plan-mark15.md action 4, légende
+    // ne reflétant pas les vraies couleurs) - voir buildLegendCategories
+    // ci-dessus pour le détail : déduplication par couple module::class,
+    // PAS par nom de classe brut.
+    const { categories: builtCategories, catIndex } = buildLegendCategories(filteredObjects, colorForObject);
+    categories.push(...builtCategories);
 
     const reconstructedEdgeCountByEntryNode = new Map<number, number>();
     const addedReconstructedLinks = new Set<string>();
@@ -667,7 +701,7 @@ export default function DiagramPage({ selectedModules, selectedClasses, selected
       nodes.push({
         id: String(obj.id),
         name: label,
-        category: catIndex[obj.class] ?? 0,
+        category: catIndex[`${obj.module}::${obj.class}`] ?? 0,
         symbolSize: 40,
         ...(symbol ? { symbol } : {}),
         itemStyle: { color: colorForObject(obj) },

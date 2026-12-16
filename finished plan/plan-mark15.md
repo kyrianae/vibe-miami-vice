@@ -536,5 +536,50 @@
   déjà hébergée par `colorForObject`/`classColorMap` à réutiliser.
 - **Fichiers** : `frontend/src/pages/DiagramPage.tsx` (lignes
   608-614, 670).
-- **Statut** : 🔲 à faire — noté pour plus tard, pas prioritaire sur
-  1g/1c en cours.
+- **Statut** : ✅ fait (Speckit, `specs/005-fix-diagram-legend-colors/`,
+  8/8 tâches) — logique de construction de la légende extraite en
+  fonction pure `buildLegendCategories` (exportée depuis
+  `DiagramPage.tsx`), dédupliquant désormais par couple `module::class`
+  (clé composite, cohérente avec `colorForObject`/`classColorMap`) au
+  lieu du nom de classe brut. Libellé enrichi du module uniquement en
+  cas de collision réelle de nom (`"Serveur (ModuleA)"` vs `"Serveur
+  (ModuleB)"`) — aucun changement visuel sur le cas majoritaire sans
+  collision. 3 tests Vitest ajoutés
+  (`frontend/tests/unit/DiagramPage/buildLegendCategories.test.ts`) :
+  collision 2 modules → 2 entrées distinctes avec les bonnes couleurs,
+  absence de collision → libellé inchangé, plusieurs objets d'un même
+  couple → une seule entrée. `tsc -b`/`vite build` OK. E2e Playwright
+  (conteneur dédié) : **25 passed / 11 failed, identique au baseline**
+  (`diagramme.spec.ts` toujours vert), zéro régression.
+
+## Clôture de Mark 15
+
+Les 4 actions de ce plan sont closes (2026-12-16) :
+
+1. **Vision ergonomique IHM** — 1a/1b/1d/1e/1f/1g toutes livrées
+   (fondations CSS, cohérence Tabs/Modal/confirmation, nettoyage CSS/TS/
+   HTML mort, modularité NavigationPage/ConfigurationPage). 1c
+   (rattrapage Dashboard) déplacée vers `plan-mark16.md` action 7 sur
+   demande explicite de l'utilisateur — pas abandonnée, juste reportée
+   à un autre plan.
+2. **Boucle de navigation URL racine nue** — corrigée (Speckit,
+   `specs/004-fix-navigation-loop/`), cause racine confirmée par
+   lecture de code, e2e identique au baseline.
+3. **Nettoyage bake-off** — revue faite, rien supprimé sur décision
+   explicite de l'utilisateur (comparaison méthodologique Speckit vs
+   OpenSpec vs Agents pas encore tranchée, `plan-mark16.md` action 3) —
+   à revisiter lors d'un futur passage, pas une clôture définitive du
+   besoin de revue récurrente.
+4. **Bug légende Diagramme** — corrigé (Speckit,
+   `specs/005-fix-diagram-legend-colors/`), déduplication par
+   module::class au lieu du nom de classe brut.
+
+Rien d'abandonné silencieusement. Point ouvert non bloquant : T005 de
+`specs/004-fix-navigation-loop/tasks.md` (confirmation visuelle en
+navigateur réel de la stabilisation de l'URL racine) n'a pas pu être
+faite par l'agent (pas d'outil navigateur disponible) — laissée pour
+confirmation manuelle optionnelle par l'utilisateur.
+
+`plan-mark16.md` existe déjà (reliquats de Mark 14 + action 7 ajoutée
+depuis ce plan) — devient le plan actif, `resume.md` ne garde désormais
+que son tableau récapitulatif.
