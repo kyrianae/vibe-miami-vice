@@ -476,7 +476,31 @@
   applicatif modifié.
 - **Fichiers** : `.worktrees/*`, branches git locales `bakeoff*`,
   racine du dépôt et `frontend/` pour les scripts scratch.
-- **Statut** : 🔲 à faire.
+- **Revue effectuée (2026-12-16)** : état des lieux réel (`git worktree
+  list` + `git branch`) — **9** worktrees/branches de bake-off présents
+  (pas 6 comme estimé au moment de la rédaction de cette action, un 3e
+  cycle `bakeoff2-*` et un cycle `bakeoff-colonnes-*` s'y sont ajoutés
+  depuis) : `bakeoff-agents`, `bakeoff-openspec`, `bakeoff-speckit`,
+  `bakeoff-colonnes-agents`, `bakeoff-colonnes-openspec`,
+  `bakeoff-colonnes-speckit`, `bakeoff2-agents`, `bakeoff2-openspec`,
+  `bakeoff2-speckit`. Aucun fichier scratch isolé trouvé actuellement à
+  la racine du dépôt ni dans `frontend/` hors `tests/e2e/` (`git status
+  --ignored` propre, seuls les répertoires attendus — `node_modules/`,
+  `__pycache__/`, `dist/`, `.auth/`...).
+  **Décision explicite de l'utilisateur (2026-12-16)** : ne rien
+  supprimer pour l'instant — la comparaison méthodologique Speckit vs
+  OpenSpec vs Agents n'est pas tranchée (`plan-mark16.md` action 3,
+  toujours « en cours », score 1-1), ces worktrees/branches restent une
+  référence active tant que le choix n'est pas fait. Le critère
+  "worktree perdant obsolète une fois le choix tranché" de cette action
+  ne s'applique donc à aucun cas actuellement — rien à nettoyer tant
+  que `plan-mark16.md` action 3 reste ouverte.
+- **Statut** : ✅ fait pour cette passe — revue réalisée, rien à
+  supprimer (décision explicite de garder, pas un oubli). À revisiter
+  lors d'un futur passage une fois `plan-mark16.md` action 3 tranchée,
+  ou si de nouveaux fichiers scratch isolés apparaissent (pas une
+  clôture définitive du besoin de revue récurrente, juste de ce
+  passage-ci).
 
 ## 4. Bug : légende de la vue Diagramme ne reflète pas les vraies couleurs
 
