@@ -28,7 +28,14 @@ function icon(id: string, label: string, body: string): ClassIconDef {
   return {
     id,
     label,
-    svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" ${STROKE}>${body}</svg>`,
+    // width/height explicites (correctif plan-mark16.md, icônes de
+    // nœuds Diagramme rendues ovales) : un <svg> utilisé comme source
+    // d'image (new Image() + canvas drawImage, `image://` ECharts) sans
+    // ces attributs peut retomber sur une taille intrinsèque par défaut
+    // non carrée selon le navigateur, le viewBox seul ne suffisant pas
+    // à garantir l'aspect avant rasterisation - même correctif que
+    // l'icône de secours backend (backend/files/class_icon.py).
+    svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" ${STROKE}>${body}</svg>`,
   };
 }
 

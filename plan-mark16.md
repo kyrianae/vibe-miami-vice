@@ -501,3 +501,37 @@
 - **Fichiers** : `frontend/src/pages/DashboardPage.tsx`.
 - **Statut** : 🔲 à faire.
 
+## 8. Bug : icônes de nœuds ovales sur la vue Diagramme
+
+> Découvert par l'utilisateur (2026-12-16) en testant la vue Diagramme
+> après la clôture de Mark 15 (« les diagrammes semblent déformés ») —
+> diagnostiqué et corrigé dans la foulée (hors cycle de plan formel,
+> consigné ici après coup pour traçabilité).
+
+- **Problème (confirmé visuellement via capture d'écran Playwright
+  ad-hoc)** : les nœuds du graphe utilisant une icône générée (rond +
+  initiales — icône de secours backend `backend/files/class_icon.py`,
+  ou icône de classe choisie manuellement `frontend/src/
+  classIcons.tsx`) s'affichaient légèrement ovales/étirés, alors que
+  les nœuds sans icône (couleur plane, ex. agrégats "+N objets")
+  restaient parfaitement ronds. Cause : les deux SVG utilisés comme
+  source d'image (`image://...` ECharts, `new Image()` + canvas
+  `drawImage`) ne déclaraient qu'un `viewBox`, sans attributs
+  `width`/`height` explicites — intrinsèque non garantie carrée selon
+  le navigateur avant rasterisation (piège connu des SVG utilisés comme
+  source d'image, indépendant du `viewBox`).
+- **Correctif** : ajout de `width`/`height` explicites (valeurs du
+  `viewBox` réutilisées telles quelles, aucune valeur en dur
+  nouvelle) — `backend/files/class_icon.py` (`_normalize_svg`, 64x64)
+  et `frontend/src/classIcons.tsx` (`icon()`, 24x24).
+- **Validation** : capture d'écran avant/après (script Playwright
+  ad-hoc, supprimé après usage) confirmant visuellement la correction ;
+  suite backend (`test_logo_and_class_icon.py`, 25/27 passent — 2
+  échecs préexistants, chemin de schéma absolu hors conteneur, sans
+  rapport) ; build/tests unitaires/e2e frontend (`tsc -b`, `vite
+  build`, `npm run test:unit` 25/25, e2e Playwright conteneur dédié)
+  tous verts.
+- **Fichiers** : `backend/files/class_icon.py`,
+  `frontend/src/classIcons.tsx`.
+- **Statut** : ✅ fait.
+

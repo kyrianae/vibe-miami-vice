@@ -76,8 +76,20 @@ def _normalize_svg(inner_markup, viewbox=ICON_VIEWBOX):
     externe (non implémenté ici, voir docstring de module) puisse brancher
     dessus sans refactoring : enveloppe le markup interne dans un <svg> au
     viewBox fixe. Rien d'autre à normaliser pour un rond plein + texte (pas
-    de stroke, cf. ICON_STROKE_WIDTH)."""
-    return f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{viewbox}">{inner_markup}</svg>'
+    de stroke, cf. ICON_STROKE_WIDTH).
+
+    `width`/`height` explicites (correctif plan-mark16.md, icônes de
+    nœuds Diagramme rendues ovales) : un <svg> utilisé comme source
+    d'image (new Image() + canvas drawImage, cf. `image://` ECharts côté
+    frontend) sans attributs `width`/`height` peut retomber sur une
+    taille intrinsèque par défaut dépendante du navigateur (souvent non
+    carrée), le `viewBox` seul n'étant pas garanti suffire à en déduire
+    l'aspect réel avant rasterisation - déformation constatée en usage
+    réel (capture d'écran) sur les nœuds utilisant cette icône de
+    secours. Les deux dimensions du viewBox sont réutilisées telles
+    quelles, aucune valeur en dur supplémentaire."""
+    w, h = viewbox.split()[2:4]
+    return f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{viewbox}" width="{w}" height="{h}">{inner_markup}</svg>'
 
 
 def _render_fallback_markup(class_name, color):
