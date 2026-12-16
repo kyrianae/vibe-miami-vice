@@ -1,3 +1,4 @@
+import hashlib
 import json
 
 import psycopg2.extras
@@ -956,8 +957,23 @@ def get_class_fallback_icon(module, cls):
         color_index=class_def.get("color_index"),
         palette_id=palette_id,
     )
-    response = Response(svg, content_type="image/svg+xml")
-    response.headers["Cache-Control"] = "public, max-age=86400"
+    # ETag basé sur le contenu (correctif plan-mark16.md action 8, suite) :
+    # le `Cache-Control: public, max-age=86400` seul laissait un navigateur
+    # (ou un proxy intermédiaire) servir une version PÉRIMÉE jusqu'à 24h
+    # après un changement réel du SVG (palette de couleur, correctif de
+    # rendu...), sans aucun moyen de revalider avant expiration - confirmé
+    # en pratique sur le correctif width/height de ce même fichier. L'ETag
+    # (hash du SVG généré) permet au navigateur de revalider à chaque
+    # requête (If-None-Match) : contenu inchangé -> 304 sans retransfert,
+    # contenu changé -> 200 avec le nouveau SVG immédiatement, jamais plus
+    # de latence de propagation cachée.
+    etag = hashlib.sha256(svg.encode("utf-8")).hexdigest()
+    if request.headers.get("If-None-Match") == etag:
+        response = Response(status=304)
+    else:
+        response = Response(svg, content_type="image/svg+xml")
+    response.headers["Cache-Control"] = "public, max-age=86400, must-revalidate"
+    response.headers["ETag"] = etag
     return response
 
 
