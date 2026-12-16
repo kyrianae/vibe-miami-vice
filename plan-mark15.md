@@ -105,11 +105,13 @@
      s'appliquent aussi aux nouvelles fonctionnalités à venir, pas
      seulement à ce rattrapage — emplacement de cette documentation à
      trancher au dispatch (ex. `CLAUDE.md` ou doc dédiée).
-  3. **1c. Rattrapage Dashboard** : dernier, car page la plus en retard
-     (aucun chantier Mark13 appliqué) — socle de composants
-     (`EmptyState`, `Modal` pour confirmation), contrat d'erreur
-     unifié (toasts au lieu du `<p>` rouge inline), confirmation de
-     suppression via modale partagée (cohérent avec 1b).
+  3. **1c. Rattrapage Dashboard — déplacée vers `plan-mark16.md` action 7
+     (2026-12-15)** : sur demande explicite de l'utilisateur (« passer
+     dashboard en plan 16, on va voir pour tout le reste en plan 15 »)
+     — le reste de la vision ergonomique IHM (1a/1b/1d-1g) reste dans ce
+     plan, seul le rattrapage Dashboard est reporté. Voir
+     `plan-mark16.md` pour le détail complet (contenu inchangé lors du
+     déplacement).
   4. **1d. Zones mortes CSS** : sélecteurs `styles.css` sans aucune
      référence `.tsx`/`.ts` (au moins 4 cas déjà connus de l'audit
      d'origine — `.filters`, `.card-view-toolbar`, `.attribute-row`,
@@ -157,20 +159,20 @@
   chantier (« on a dit spec kit par défaut temporaire pour la suite, on
   verra pour refaire un test comparatif avec speckit et agent ») — donc
   **1b (implémentation déjà faite en agent classique, seule la clôture
-  de revue/commit reste à finir) se termine telle quelle**, mais **1g,
-  1c et toute action suivante de ce plan basculent en Spec Kit** par
-  défaut, sauf nouvelle exception explicite. Un futur test comparatif
+  de revue/commit reste à finir) se termine telle quelle**, mais **1g et
+  toute action suivante de ce plan basculent en Spec Kit** par défaut,
+  sauf nouvelle exception explicite (1c a depuis été déplacée vers
+  `plan-mark16.md` action 7, voir ci-dessus). Un futur test comparatif
   Speckit vs agent classique est évoqué mais pas encore cadré — à
   ouvrir en démarche interactive le moment venu, pas à anticiper ici.
-- **Effort** : 1a faible (fait), 1b moyen (dépend du nombre de
-  modales/tabs à migrer), 1c moyen (3 chantiers à répliquer sur une
-  seule page), 1d-1g indéterminé avant chaque passe (dépend du volume
-  de code mort/dupliqué réellement trouvé).
+- **Effort** : 1a faible (fait), 1b moyen (fait), 1d-1g indéterminé
+  avant chaque passe (dépend du volume de code mort/dupliqué réellement
+  trouvé) — 1c (effort moyen) n'est plus dans ce plan, voir
+  `plan-mark16.md` action 7.
 - **Fichiers** : `frontend/src/styles.css` (1a fait, 1d) ; `frontend/src/
   components/{Tabs.tsx,SegmentedControl.tsx,Modal.tsx}`, pages
-  consommant des modales nues (1b) ; `frontend/src/pages/
-  DashboardPage.tsx` (1c) ; ensemble de `frontend/src/` TS/TSX (1e, 1g) ;
-  `frontend/public/*.html` et gabarits éventuels (1f).
+  consommant des modales nues (1b) ; ensemble de `frontend/src/` TS/TSX
+  (1e, 1g) ; `frontend/public/*.html` et gabarits éventuels (1f).
 - **Statut** : 🔄 en cours — 1a (fondations CSS) **✅ fait** (variables
   fantômes corrigées `--color-hover`/`--color-bg-card`, ajout
   `--color-danger`/`--color-success`/`--color-warning`, tokens
@@ -245,6 +247,105 @@
   --include=*.py` hors `.venv` : aucune occurrence) — les seuls
   `templates/flasgger/*.html` trouvés appartiennent au package tiers
   `flasgger` dans `.venv`, hors périmètre projet.
+  1g (modularité, Speckit `specs/003-frontend-modularity/`) **🔄 en
+  cours — itération T035-T038 (Polish/clôture), dispatché 2026-12-16,
+  prêt pour arbitrage + testeur-global** : T012-T018
+  (découpage de `ConfigurationPage.tsx`, 2239 lignes, en 6 sections sous
+  `pages/ConfigurationPage/` + tests Vitest T007/T008) traités par ce
+  cycle worker — `tsc -b`/`vite build`/`npm run test:unit` (4 tests, 2
+  nouveaux fichiers) validés OK. NavigationPage.tsx (T019-T027) traité en
+  parallèle par un autre cycle, non touché ici.
+  **T028-T031 (US2, duplication résiduelle)** : recherche menée sur
+  `frontend/src/` (hors Tabs/SegmentedControl 1b). Un pattern dupliqué
+  confirmé : la double liste "Disponibles/Sélectionnés" d'un attribut
+  joint-1-n, trouvée quasi-identique (~35 lignes, mêmes styles inline,
+  mêmes handlers hover) entre `ObjectEditModal.tsx` (formulaire objet)
+  et `JointEditModal.tsx` (édition de jointure depuis une cellule
+  tableau) — factorisée dans
+  `frontend/src/pages/NavigationPage/JointMultiPicker.tsx`
+  (`JointMultiPicker`, props paramétrant les 2 différences déjà
+  existantes avant factorisation : `maxHeight` 160 vs 200,
+  `showEmptyAvailable` absent côté `JointEditModal`), les deux
+  call-sites migrés sans changement de comportement. Test Vitest ajouté
+  : `frontend/tests/unit/NavigationPage/JointMultiPicker.test.tsx` (4
+  tests). Cas examinés et **laissés en l'état (FR-005)** :
+  - `DualListModal.tsx` (`components/`, utilisé par
+    `ConfigurationPage/ModeleSection.tsx`) vs le nouveau
+    `JointMultiPicker` : apparence similaire (deux listes
+    disponibles/sélectionnés) mais interaction fonctionnellement
+    distincte (sélection-puis-flèche + champ de filtre texte, items
+    `string[]` génériques) contre clic-direct-pour-déplacer sans filtre
+    (items `ObjectSummary` avec label dérivé) — pas de bloc de code
+    quasi-identique entre les deux, juste un concept UI voisin ;
+    fusionner forcerait une réécriture de l'un des deux avec risque de
+    régression comportementale pour un bénéfice de lisibilité marginal.
+    Laissé séparé.
+  - Couleur de survol `rgba(99,102,241,0.1)` répétée dans
+    `CascadeJointSelect.tsx` (liste de suggestions `AutosuggestInput`,
+    structure popup absolue) en plus des deux call-sites fusionnés :
+    une seule ligne de style identique, structure de composant par
+    ailleurs différente (popup vs double-liste côte à côte) — en
+    dessous du seuil ">15-20 lignes, logique non triviale" de la spec,
+    non traité.
+  - `readOnly` de `DiagramPage.tsx` : dette actée (plan-mark2.md §7a,
+    `specifications/05-frontend.md` L297-299) — non touché, conforme à
+    l'edge case documenté de `spec.md`.
+  Vérifications : `tsc -b`, `vite build`, `npm run test:unit` (18 tests,
+  6 fichiers, tous verts) OK.
+  **T032-T034 (US3, responsabilités mélangées)** : parmi les
+  sous-modules extraits en US1, un cas flagrant identifié —
+  `ConfigurationPage/ModeleSection.tsx` mélangeait récupération de
+  données (fetch classes/attributs, état de formulaire d'édition
+  classe/attribut/cascade/select/layer_map) et rendu. Extraction dans le
+  hook `frontend/src/pages/ConfigurationPage/useModeleSectionState.ts`
+  (457 lignes) — `ModeleSection.tsx` ne consomme plus que le résultat du
+  hook (state + handlers), réduit à 556 lignes. 3 hooks supplémentaires
+  déjà extraits côté `NavigationPage/` au fil de US1
+  (`useObjectEditForm.ts`, `useColumnViewState.ts`, `useQuickCreate.tsx`)
+  — pas un nouveau périmètre US3, mais consolident le même principe.
+  Test Vitest ajouté : `frontend/tests/unit/ConfigurationPage/
+  useModeleSectionState.test.tsx` (3 tests). Aucun autre cas jugé assez
+  flagrant pour justifier une extraction supplémentaire (portée limitée
+  aux cas rencontrés, pas de passe exhaustive — cf. clarification
+  2026-12-15 de `spec.md`).
+
+  **Bilan final (T035-T038, Polish/clôture, 2026-12-16)** :
+  - `NavigationPage.tsx` : 3501 → 998 lignes, sous-dossier
+    `pages/NavigationPage/` (9 sous-modules : `TableView.tsx`,
+    `CardView.tsx`, `ObjectEditModal.tsx`, `JointEditModal.tsx`,
+    `ColumnFilterModal.tsx`, `CascadeJointSelect.tsx`,
+    `FileAttributeDisplay.tsx`, `navigationHelpers.ts`,
+    `navigationTypes.ts`, `JointMultiPicker.tsx` + 3 hooks :
+    `useObjectEditForm.ts`, `useColumnViewState.ts`, `useQuickCreate.tsx`)
+  - `ConfigurationPage.tsx` : 2239 → 218 lignes, sous-dossier
+    `pages/ConfigurationPage/` (6 sections : `GeneralSection.tsx`,
+    `ModeleSection.tsx`, `RoleSection.tsx`, `ServiceTokensSection.tsx`,
+    `IngestionBindingsSection.tsx`, `DemoSection.tsx` + `styles.ts`/
+    `shared.ts` + 1 hook `useModeleSectionState.ts`)
+  - Composant factorisé : `JointMultiPicker.tsx` (US2), partagé entre
+    `ObjectEditModal.tsx` et `JointEditModal.tsx`
+  - 21 tests Vitest créés au total (`frontend/tests/unit/
+    NavigationPage/` et `ConfigurationPage/`), suite complète verte en
+    9.05s (`npm run test:unit`, 7 fichiers/21 tests)
+  - SC-001 confirmé : tous les fichiers de `pages/NavigationPage/` et
+    `pages/ConfigurationPage/` (y compris les 2 fichiers d'orchestration
+    d'origine) sont sous ~1000 lignes (`wc -l`, max observé 598 lignes
+    pour `TableView.tsx`)
+  - SC-002/SC-003 : déjà acquis (build + e2e identiques au baseline
+    25 passed/11 failed, JointMultiPicker testé aux 2 call-sites)
+  - SC-005 confirmé : suite Vitest rapide (9.05s, 21 tests)
+  - `tsc -b`/`vite build`/`npm run test:unit` revalidés OK à la clôture ;
+    e2e Playwright non relancé (déjà vérifié identique au baseline par
+    le cycle précédent, aucune modification runtime dans ce dernier
+    cycle — uniquement `specifications/05-frontend.md` + fichiers de
+    plan/resume)
+  - `specifications/05-frontend.md` mis à jour (§6.2 et §6.3) pour
+    refléter la nouvelle structure en sous-modules des 2 pages
+  - 3 cas de duplication examinés et volontairement laissés en l'état
+    (FR-005, détaillés ci-dessus en T028-T031) : `DualListModal.tsx` vs
+    `JointMultiPicker`, couleur de survol répétée dans
+    `CascadeJointSelect.tsx`, `readOnly` de `DiagramPage.tsx` (dette déjà
+    actée `plan-mark2.md` §7a)
 
 ## 2. Correctif : boucle de navigation sur l'URL racine nue
 
@@ -325,3 +426,40 @@
 - **Fichiers** : `.worktrees/*`, branches git locales `bakeoff*`,
   racine du dépôt et `frontend/` pour les scripts scratch.
 - **Statut** : 🔲 à faire.
+
+## 4. Bug : légende de la vue Diagramme ne reflète pas les vraies couleurs
+
+> Découvert par l'utilisateur (2026-12-15) en testant la vue Diagramme
+> après redémarrage de Keycloak (« la légende de la vue diagramme ne
+> tient pas compte des couleurs ») — bug préexistant, pas introduit par
+> les sous-actions 1a-1g de ce plan (confirmé par `git log`, la ligne en
+> cause date de `bcffb1c`, Mark13 action 5 « palette de couleurs
+> configurable pour les classes »).
+
+- **Problème (confirmé par lecture de code)** : `DiagramPage.tsx:609`
+  construit la liste des classes utilisées pour la légende ECharts en
+  dédupliquant **uniquement par nom de classe brut** (`usedClasses =
+  [...new Set(filteredObjects.map((o) => o.class))]`), sans tenir
+  compte du module. Si deux modules différents possèdent chacun une
+  classe du même nom, ils fusionnent en une seule entrée de légende
+  avec une seule couleur arbitraire (`DiagramPage.tsx:610-613`,
+  `catIndex`/`categories`). Chaque **nœud** individuel affiche
+  pourtant la bonne couleur (`DiagramPage.tsx:673`, `itemStyle: {
+  color: colorForObject(obj) }`, correctement calculée par
+  `module::class` via `classColorMap`) — d'où le décalage observé :
+  les nœuds sont corrects, la légende ne l'est pas pour les classes en
+  collision de nom entre modules.
+- **Correctif** : dédupliquer par `module::class` (comme
+  `classColorMap`/`colorForObject`) au lieu du nom de classe brut, pour
+  `usedClasses`/`catIndex`/`categories` (`DiagramPage.tsx:608-614`) et
+  l'affectation `category: catIndex[obj.class] ?? 0` à la ligne 670
+  (passer la clé composite cohérente). Vérifier l'affichage de la
+  légende (libellé actuel = nom de classe seul — à enrichir du module
+  si la collision de nom doit rester distinguable visuellement, pas
+  seulement en couleur).
+- **Effort** : faible — correctif ciblé sur un seul fichier, logique
+  déjà hébergée par `colorForObject`/`classColorMap` à réutiliser.
+- **Fichiers** : `frontend/src/pages/DiagramPage.tsx` (lignes
+  608-614, 670).
+- **Statut** : 🔲 à faire — noté pour plus tard, pas prioritaire sur
+  1g/1c en cours.

@@ -182,6 +182,30 @@
 
 ## 6.2 Page Navigation (`pages/NavigationPage.tsx`)
 
+**Découpage en sous-modules (`plan-mark15.md` action 1, sous-action 1g,
+2026-12-15/16, `specs/003-frontend-modularity/`)** : `NavigationPage.tsx`
+(3501 → 998 lignes) n'est plus qu'un point d'orchestration (sélection,
+filtres reçus de `App.tsx`/Sidebar, état `colstate`/URL §6.30/§6.32) qui
+compose les sous-modules de `pages/NavigationPage/` : `TableView.tsx`
+(vue tableau), `CardView.tsx` (vue carte), `ObjectEditModal.tsx` (modale
+création/édition d'objet), `JointEditModal.tsx` (modale jointure),
+`ColumnFilterModal.tsx` (modale filtre de colonne),
+`CascadeJointSelect.tsx` (sélection en cascade, §6.10bis),
+`FileAttributeDisplay.tsx` (rendu fichier/image/csv/secret, §6.9bis),
+`navigationHelpers.ts` (utilitaires purs) et `navigationTypes.ts` (types
+partagés), plus 3 hooks d'état extraits : `useObjectEditForm.ts`,
+`useColumnViewState.ts` (§6.30) et `useQuickCreate.tsx`. Comportement
+inchangé par rapport à l'implémentation monolithique précédente — pas de
+détail exhaustif par sous-fichier ici, se référer au code. Tests Vitest
+ciblés : `frontend/tests/unit/NavigationPage/` (`ObjectEditModal`,
+`JointEditModal`, `CascadeJointSelect`, et les hooks extraits).
+
+`JointMultiPicker.tsx` (sélecteur multi-jointure factorisé, US2 de la
+même feature) est partagé entre `ObjectEditModal.tsx` et
+`JointEditModal.tsx` (dropdown + chips de sélection joint-1-N, un seul
+point de maintenance pour ce pattern, rendu identique aux 2 anciens
+blocs dupliqués).
+
 Vue tableau des objets, groupés par (module, classe), avec panneaux
 dépliables par groupe.
 - Au montage : charge `apiReadObjects()` (liste légère) et
@@ -487,6 +511,37 @@ dépliables par groupe.
   suffit, portée déjà réduite à la sélection courante.
 
 ## 6.3 Page Configuration (`pages/ConfigurationPage.tsx`)
+
+**Découpage en sous-modules (`plan-mark15.md` action 1, sous-action 1g,
+2026-12-15, `specs/003-frontend-modularity/`)** : `ConfigurationPage.tsx`
+n'est plus qu'un point d'orchestration (état transverse : `allClasses`,
+`defaultLayersStored`/`defaultLayersDraft`, `standardPalettes`/
+`classColorPalette`, `permissionRules` — ce dernier aussi lu en lecture
+seule par l'onglet Token pour la liste des rôles proposés) qui compose 6
+sous-modules sous `pages/ConfigurationPage/`, un par onglet : chacun
+porte son propre state/handlers/effets de chargement, sans changement de
+comportement par rapport à l'implémentation monolithique précédente :
+- `GeneralSection.tsx` — onglet Général (localise entièrement purge grace
+  period + tenants connus)
+- `ModeleSection.tsx` — onglet Modèle (localise entièrement
+  `moduleName`/`classDefs`/`handleSave` et toute l'édition classes/
+  attributs/cascade/select/layer_map — ces états ne sont PAS partagés
+  avec l'onglet Général, contrairement à `standardPalettes`/
+  `defaultLayersStored` qui, eux, le sont) ; la récupération de données
+  (fetch classes/attributs) et l'état de formulaire sont séparés du
+  rendu via le hook `useModeleSectionState.ts` (US3, 2026-12-16),
+  `ModeleSection.tsx` ne consommant plus que le résultat
+- `RoleSection.tsx` — onglet Rôle
+- `ServiceTokensSection.tsx` — onglet Token
+- `IngestionBindingsSection.tsx` — onglet Ingestion
+- `DemoSection.tsx` — onglet Démo
+
+Styles inline partagés (`attrRowStyle`/`smallInput`/`smallSelect`/
+`iconBtn`) et le filtre RBAC `isClassVisibleForTenant` vivent dans
+`pages/ConfigurationPage/styles.ts`/`shared.ts` respectivement, pour
+éviter toute duplication entre sous-modules. Tests Vitest ciblés :
+`frontend/tests/unit/ConfigurationPage/ServiceTokensSection.test.tsx` et
+`IngestionBindingsSection.test.tsx`.
 
 Navigation par onglets (ajout 2026-12-01, `plan-mark5.md` action 6) : le
 reste de la page est réparti en onglets via le composant générique
