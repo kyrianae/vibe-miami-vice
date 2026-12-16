@@ -143,7 +143,7 @@ body {
   width: 100%;
   background: rgba(255, 255, 255, 0.08);
   border: 1px solid rgba(255, 255, 255, 0.15);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   color: var(--color-text);
   padding: 8px 12px;
   font-size: 14px;
@@ -164,13 +164,16 @@ body {
   position: fixed;
   background: var(--color-surface, #1e1e1e);
   border: 1px solid rgba(255, 255, 255, 0.15);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   list-style: none;
   margin: 0;
   padding: 4px 0;
   max-height: 320px;
   overflow-y: auto;
   z-index: 110;
+  /* Élévation (plan-mark16.md action 1) : un dropdown flotte au-dessus
+     du contenu, ombre plus marquée qu'une carte statique. */
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
 }
 
 .navbar-search-result {
@@ -210,7 +213,7 @@ body {
   padding: 40px 48px;
   background: var(--color-surface);
   border: 1px solid var(--color-border);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   box-shadow: 0 8px 32px rgba(0, 0, 0, 0.35);
 }
 
@@ -240,7 +243,7 @@ body {
   padding: 10px 12px;
   background: var(--color-primary);
   border: 1px solid var(--color-border);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   color: var(--color-text);
   font-size: 14px;
 }
@@ -249,7 +252,7 @@ body {
   padding: 10px 12px;
   background: var(--color-accent);
   border: none;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   color: white;
   font-size: 14px;
   font-weight: 600;
@@ -274,7 +277,7 @@ body {
   background: rgba(255,255,255,0.1);
   color: var(--color-text);
   border: 1px solid rgba(255,255,255,0.2);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   padding: 4px 8px;
   font-size: 12px;
   cursor: pointer;
@@ -292,7 +295,7 @@ body {
   background: rgba(255,255,255,0.1);
   color: var(--color-text);
   border: 1px solid rgba(255,255,255,0.2);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   padding: 4px 8px;
   font-size: 12px;
   cursor: pointer;
@@ -340,7 +343,7 @@ body {
   background: rgba(255, 255, 255, 0.1);
   color: var(--color-text);
   border: 1px solid rgba(255, 255, 255, 0.2);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   padding: 4px 8px;
   font-size: 12px;
   cursor: pointer;
@@ -406,7 +409,7 @@ body {
 .sidebar-rail-icon {
   width: 36px;
   height: 36px;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   border: 1px solid var(--color-border);
   background: var(--color-bg);
   color: var(--color-text);
@@ -524,7 +527,7 @@ body {
 .sidebar-panel-pin-btn {
   width: 28px;
   height: 28px;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   border: 1px solid var(--color-border);
   background: var(--color-bg);
   color: var(--color-text);
@@ -565,7 +568,7 @@ body {
   padding: 6px 8px;
   background: var(--color-bg);
   border: 1px solid var(--color-border);
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   cursor: pointer;
 }
 
@@ -603,7 +606,7 @@ body {
   gap: 8px;
   padding: 6px 8px;
   font-size: 12px;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
 }
 
 .sidebar-object-eye-list li:hover {
@@ -646,7 +649,7 @@ body {
   padding: 8px 12px;
   background: var(--color-surface);
   border: 1px solid var(--color-border);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
 }
 
 .context-bar-empty {
@@ -668,7 +671,7 @@ body {
 .context-bar-chip {
   display: inline-block;
   padding: 3px 10px;
-  border-radius: 10px;
+  border-radius: var(--radius-lg);
   font-size: 12px;
   background: var(--color-bg);
   border: 1px solid var(--color-border);
@@ -692,9 +695,14 @@ body {
 .card {
   background: var(--color-surface);
   border: 1px solid var(--color-border);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   padding: 20px;
   margin-bottom: 16px;
+  /* Élévation (plan-mark16.md action 1, 2026-12-17) : ombre douce au
+     lieu d'une bordure plate seule, pour une hiérarchie visuelle entre
+     le contenu et le fond - valeur unique volontairement discrète
+     (rgba noir), reste lisible aussi bien en thème clair que sombre. */
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
 }
 
 .card h2 {
@@ -722,7 +730,7 @@ body {
   padding: 8px 12px;
   background: var(--color-bg);
   border: 1px solid var(--color-border);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   color: var(--color-text);
   font-size: 14px;
 }
@@ -745,11 +753,19 @@ body {
 .btn {
   padding: 8px 20px;
   border: none;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   cursor: pointer;
   font-size: 13px;
   font-weight: 600;
   transition: all 0.2s;
+}
+
+/* Micro-interaction (plan-mark16.md action 2, 2026-12-17) : léger
+   retour tactile au clic, transition courte pour rester réactif. Cible
+   `.btn` générique ET `.btn-primary`/`.btn-secondary` (spécificité CSS
+   suffisante, pas de redéfinition par variante). */
+.btn:active {
+  transform: scale(0.97);
 }
 
 .btn-primary {
@@ -800,6 +816,12 @@ th {
   letter-spacing: 0.5px;
 }
 
+/* Micro-interaction (plan-mark16.md action 2, 2026-12-17) : transition
+   douce au lieu du changement de fond instantané. */
+tr {
+  transition: background-color 0.15s ease;
+}
+
 tr:hover {
   background: rgba(255, 255, 255, 0.03);
 }
@@ -816,7 +838,7 @@ tr:hover {
   padding: 6px 12px;
   background: var(--color-bg);
   border: 1px solid var(--color-border);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   color: var(--color-text);
   font-size: 13px;
 }
@@ -837,7 +859,7 @@ tr:hover {
 
 .toast {
   padding: 12px 20px;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   font-size: 13px;
   font-weight: 500;
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
@@ -889,7 +911,7 @@ tr:hover {
 .badge {
   display: inline-block;
   padding: 2px 8px;
-  border-radius: 10px;
+  border-radius: var(--radius-lg);
   font-size: 11px;
   font-weight: 600;
 }
@@ -922,7 +944,7 @@ tr:hover {
 .modal {
   background: var(--color-surface);
   border: 1px solid var(--color-border);
-  border-radius: 12px;
+  border-radius: var(--radius-lg);
   width: 90%;
   max-width: 600px;
   max-height: 85vh;
@@ -952,7 +974,7 @@ tr:hover {
   font-size: 22px;
   cursor: pointer;
   padding: 4px 8px;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   transition: all 0.2s;
 }
 
@@ -1003,7 +1025,7 @@ tr:hover {
   padding: 8px 12px;
   background: var(--color-surface);
   border: 1px solid var(--color-border);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
 }
 
 .diagram-toolbar-left {
@@ -1022,7 +1044,7 @@ tr:hover {
 
 .diagram-layout-btn {
   padding: 5px 12px;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   border: 1px solid var(--color-border);
   background: transparent;
   color: var(--color-text);
@@ -1053,7 +1075,7 @@ tr:hover {
   flex: 1;
   min-height: 300px;
   border: 1px solid var(--color-border);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   background: var(--color-surface);
 }
 
@@ -1069,7 +1091,7 @@ tr:hover {
   gap: 16px;
   padding: 24px;
   border: 1px solid var(--color-border);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   background: var(--color-surface);
   color: var(--color-text-muted);
   font-size: 1rem;
@@ -1092,8 +1114,10 @@ tr:hover {
 .card-view-card {
   background: var(--color-surface);
   border: 1px solid var(--color-border);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   padding: 16px;
+  /* Élévation (plan-mark16.md action 1) : cohérent avec .card. */
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
 }
 
 .card-view-card h4 {
@@ -1130,7 +1154,7 @@ tr:hover {
 .object-group {
   background: var(--color-surface);
   border: 1px solid var(--color-border);
-  border-radius: 10px;
+  border-radius: var(--radius-lg);
   margin-bottom: 20px;
 }
 
@@ -1150,14 +1174,14 @@ tr:hover {
 .object-subcard {
   background: var(--color-bg);
   border: 1px solid var(--color-border);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   padding: 14px;
 }
 
 .domain-group {
   background: var(--color-bg);
   border: 1px solid var(--color-border);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   padding: 10px 14px 4px;
   margin-bottom: 12px;
 }
@@ -1226,7 +1250,7 @@ tr:hover {
 .segmented-control {
   display: inline-flex;
   border: 1px solid var(--color-border);
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   overflow: hidden;
 }
 
@@ -1286,7 +1310,7 @@ tr:hover {
   padding: 4px 8px;
   background: var(--color-bg);
   border: 1px solid var(--color-border);
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   cursor: pointer;
   text-align: left;
 }
@@ -1299,7 +1323,7 @@ tr:hover {
 .checkable-filter-list-chip {
   display: inline-block;
   padding: 2px 8px;
-  border-radius: 10px;
+  border-radius: var(--radius-lg);
   font-size: 11px;
   font-weight: 600;
   background: color-mix(in srgb, var(--color-accent) 20%, transparent);
@@ -1313,7 +1337,7 @@ tr:hover {
   max-width: 360px;
   background: var(--color-surface);
   border: 1px solid var(--color-border);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
   padding: 10px;
 }
@@ -1330,7 +1354,7 @@ tr:hover {
   padding: 5px 8px;
   background: var(--color-bg);
   border: 1px solid var(--color-border);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   color: var(--color-text);
   font-size: 12px;
 }
@@ -1338,7 +1362,7 @@ tr:hover {
 .checkable-filter-list-flag-btn {
   background: var(--color-bg);
   border: 1px solid var(--color-border);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   color: var(--color-text-muted);
   font-size: 11px;
   font-weight: 600;
@@ -1368,7 +1392,7 @@ tr:hover {
 .checkable-filter-list-bulk-btn {
   background: var(--color-primary);
   border: none;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   color: var(--color-text);
   font-size: 11px;
   padding: 4px 10px;
@@ -1392,7 +1416,7 @@ tr:hover {
   align-items: center;
   gap: 8px;
   padding: 4px 6px;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   font-size: 12px;
   color: var(--color-text);
   cursor: pointer;
@@ -1467,7 +1491,7 @@ tr:hover {
 .file-field-download-btn {
   background: var(--color-primary);
   border: 1px solid var(--color-border);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   color: var(--color-text);
   font-size: 11px;
   padding: 3px 10px;
@@ -1510,7 +1534,7 @@ tr:hover {
   padding: 5px 8px;
   background: var(--color-bg);
   border: 1px solid var(--color-border);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   color: var(--color-text);
   font-size: 12px;
 }

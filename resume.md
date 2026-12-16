@@ -31,8 +31,8 @@
 
 | # | Action | Statut | Complexité | Risque | Commentaire |
 |---|--------|--------|------------|--------|-------------|
-| 1 | Profondeur — ombres et rayons de coin unifiés | 🔲 à faire | Minimal | Faible — CSS seulement | DI non. Aucune dépendance |
-| 2 | Micro-interactions (boutons, hover, tunnel Sidebar) | 🔲 à faire | Réduit | Faible — transitions CSS, animation à vérifier sur le tunnel | DI non. Aucune dépendance |
+| 1 | Profondeur — ombres et rayons de coin unifiés | ✅ fait — box-shadow sur cartes/dropdown, 42 border-radius unifiés en tokens, e2e identique baseline | Minimal | Faible — CSS seulement | DI non. Aucune dépendance |
+| 2 | Micro-interactions (boutons, hover, tunnel Sidebar) | 🔄 partiel — bouton (scale au clic) + hover ligne faits ; tunnel Sidebar volontairement non touché (display non animable, risque a11y disproportionné) | Réduit | Faible — transitions CSS, animation à vérifier sur le tunnel | DI non. Aucune dépendance |
 | 3 | Dashboard en tuiles KPI | ➡️ déplacée vers `plan-mark17.md` action 7 | — | — | « Dashboard plus tard plan 17 » (2026-12-17) |
 | 4 | Skeleton loaders | 🔲 à faire | Minimal | Faible — nouveau composant + adoption ciblée | DI non. Aucune dépendance |
 | 5 | Accent de couleur cohérent | 🔲 à faire | Minimal | Faible — recherche + remplacements | DI non. Aucune dépendance |

@@ -46,7 +46,17 @@
 - **Effort** : faible — ajouts CSS ciblés, pas de changement de
   structure.
 - **Fichiers** : `frontend/src/styles.css`.
-- **Statut** : 🔲 à faire.
+- **Statut** : ✅ fait — `box-shadow` ajoutée sur `.card`,
+  `.card-view-card` (0 2px 8px) et `.navbar-search-results` (dropdown,
+  0 8px 24px, plus marquée) ; `.sidebar-panel`/`.sidebar-settings-panel`
+  avaient déjà une ombre, non touchés. Les 42 occurrences de
+  `border-radius: <N>px` en dur remplacées par `var(--radius-sm/md/lg)`
+  (4/6px→sm, 8px→md, 10/12px→lg) ; le seul cas composé
+  (`0 8px 8px 0`, arrondi asymétrique intentionnel) et le `50%`
+  (avatar circulaire) laissés tels quels. Vérifié visuellement
+  (capture Playwright, Overview + Navigation) : ombres discrètes
+  visibles, coins cohérents. `tsc -b`/`vite build` OK, e2e identique au
+  baseline (25/11).
 
 ## 2. Micro-interactions
 
@@ -68,7 +78,19 @@
   l'animation).
 - **Fichiers** : `frontend/src/styles.css`,
   `frontend/src/components/Sidebar.tsx`.
-- **Statut** : 🔲 à faire.
+- **Statut** : 🔄 partiellement fait — `.btn:active { transform:
+  scale(0.97); }` ajouté (retour tactile au clic) ; `tr { transition:
+  background-color 0.15s ease; }` ajouté (hover de ligne douce).
+  **Tunnel Sidebar volontairement NON touché** (décision explicite,
+  pas un oubli) : le panneau bascule via `display: none/flex` au
+  survol/focus-within — `display` n'est pas animable en CSS, convertir
+  vers `opacity`/`visibility` pour permettre une transition changerait
+  le comportement d'accessibilité (sortie de l'arbre de rendu,
+  interaction avec `focus-within`) pour un gain esthétique mineur ;
+  risque jugé disproportionné par rapport au bénéfice pour cette passe
+  — laissé en l'état, à rouvrir séparément si souhaité avec une
+  démarche dédiée (pas un simple ajustement CSS). `tsc -b`/`vite build`
+  OK, e2e identique au baseline (25/11).
 
 ## 3. Dashboard en tuiles KPI
 
