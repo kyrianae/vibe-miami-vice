@@ -204,6 +204,24 @@ export default function App() {
   const [hiddenObjectIds, setHiddenObjectIds] = useState<Set<number>>(
     () => (searchParams.has('hidden') ? parseNumberSetParam(searchParams, 'hidden') : new Set()),
   );
+  // Changement d'axe niveau 1 (plan-mark18.md, panneau de recherche groupée
+  // Navbar) : remonté depuis Sidebar.tsx, qui en gardait jusqu'ici une copie
+  // locale (ex-`handleAxisChange`, lignes ~337-349 avant ce changement) -
+  // remonté ici pour qu'il soit appelable à l'identique depuis Navbar.tsx
+  // (cocher un layer/module dans le panneau de recherche doit produire
+  // EXACTEMENT le même reset en cascade qu'un changement d'axe dans le
+  // tunnel Sidebar, pas une 2e state machine divergente). Sidebar.tsx
+  // continue d'appliquer ses propres resets locaux (niveaux visuels du
+  // tunnel : level1Done/level2Done/level3Collapsed/openLevel), qui ne
+  // concernent que son propre affichage, pas cet état partagé.
+  const handleAxisChange = (next: TunnelAxis) => {
+    if (next === axis) return;
+    setAxis(next);
+    if (next === 'layer') setSelectedModules(new Set());
+    else setSelectedLayers(new Set());
+    setSelectedClasses(new Set());
+    setHiddenObjectIds(new Set());
+  };
   // Objet sélectionné pour le mini-graphe incrémental (plan-mark5.md action
   // 4) : alimenté par un simple clic sur une ligne de NavigationPage.tsx
   // (actif même en readOnly), consommé par DiagramPage.tsx/
@@ -549,6 +567,16 @@ export default function App() {
         authInfo={authInfo}
         onSelectSearchResult={handleSearchSelectObject}
         connectionState={connectionState}
+        axis={axis}
+        onAxisChange={handleAxisChange}
+        selectedLayers={selectedLayers}
+        onSelectedLayersChange={setSelectedLayers}
+        selectedModules={selectedModules}
+        onSelectedModulesChange={setSelectedModules}
+        selectedClasses={selectedClasses}
+        onSelectedClassesChange={setSelectedClasses}
+        hiddenObjectIds={hiddenObjectIds}
+        onHiddenObjectIdsChange={setHiddenObjectIds}
       />
       <div className="layout">
         {/* Sidebar toujours montée (plan-mark13.md action 11) : le rail
@@ -562,7 +590,7 @@ export default function App() {
           page={page}
           onPageChange={goToPage}
           axis={axis}
-          onAxisChange={setAxis}
+          onAxisChange={handleAxisChange}
           authInfo={authInfo}
           onAuthChange={handleAuthChange}
           readOnly={effectiveReadOnly}

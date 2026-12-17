@@ -124,3 +124,116 @@ test('Navbar recherche : Escape ferme le dropdown et refocus l\'input, réouvert
 
   expect(errors).toEqual([]);
 });
+
+// Recherche groupée multi-sélection (plan-mark18.md,
+// specs/006-navbar-recherche-groupee/) : extension additive du dropdown
+// ci-dessus en 4 groupes (Modules/Layers/Classes/Objets), chacun à case à
+// cocher pilotant le MÊME état partagé que le tunnel Sidebar (jamais une
+// copie locale) - voir quickstart.md de la spec pour le détail des
+// scénarios source.
+test('Navbar recherche groupée : cocher une classe met à jour le même état que le tunnel Sidebar (US1)', async ({ page }) => {
+  const errors = collectConsoleErrors(page);
+  await page.goto('/');
+  await gotoPage(page, 'Navigation');
+
+  const searchInput = page.getByLabel('Rechercher un objet');
+  const results = page.locator('.navbar-search-results');
+
+  // Avant narrowing : plusieurs groupes de classes visibles (demo_vin a
+  // cepage/region/... + d'autres modules de démo chargés en parallèle).
+  await expect(page.locator('.badge-class', { hasText: 'region' })).toBeVisible();
+
+  // Fixture demo_vin/cepage (model/demo_vin.objects.json) - cherche un nom
+  // de classe, pas un attribut d'objet.
+  await searchInput.fill('cepage');
+  const classesGroup = results.locator('.navbar-search-group', { hasText: 'Classes' });
+  const cepageCheckbox = classesGroup.locator('label', { hasText: 'cepage' }).getByRole('checkbox');
+  await expect(cepageCheckbox).toBeVisible({ timeout: 5000 });
+  await cepageCheckbox.check();
+
+  // Narrowing immédiat (SC-002) : seul le groupe "cepage" reste visible sur
+  // Navigation, un groupe d'une autre classe (ex. "region") disparaît -
+  // même effet qu'un cochage équivalent niveau 2 du tunnel Sidebar.
+  await expect(page.locator('.badge-class', { hasText: 'cepage' })).toBeVisible();
+  await expect(page.locator('.badge-class', { hasText: 'region' })).not.toBeVisible();
+
+  // Retaper la même recherche : la case reste cochée (état partagé relu
+  // depuis `selectedClasses`, pas une sélection locale au panneau -
+  // Acceptance Scenario 3 de la User Story).
+  await searchInput.fill('');
+  await searchInput.fill('cepage');
+  await expect(cepageCheckbox).toBeChecked();
+
+  expect(errors).toEqual([]);
+});
+
+test('Navbar recherche groupée : cocher un layer puis un module applique le même reset en cascade que le tunnel Sidebar (US2)', async ({ page }) => {
+  const errors = collectConsoleErrors(page);
+  await page.goto('/');
+  await gotoPage(page, 'Navigation');
+
+  const searchInput = page.getByLabel('Rechercher un objet');
+  const results = page.locator('.navbar-search-results');
+
+  // 1. Cocher le layer "fonctionnel" (config GET /api/config/default_layers,
+  // même registre que Sidebar.tsx niveau 1 axe Layer - PAS une donnée
+  // "layers" de classe comme model/demo_vin.json, qui n'alimente pas cette
+  // liste) - l'axe bascule sur "layer".
+  await searchInput.fill('fonctionnel');
+  const layersGroup = results.locator('.navbar-search-group', { hasText: 'Layers' });
+  const layerCheckbox = layersGroup.locator('label', { hasText: 'fonctionnel' }).getByRole('checkbox');
+  await expect(layerCheckbox).toBeVisible({ timeout: 5000 });
+  await layerCheckbox.check();
+  await expect(page).toHaveURL(/axis=layer/);
+  await expect(page.url()).toContain('layers=fonctionnel');
+
+  // 2. Cocher ensuite le module "demo_vin" : l'axe bascule sur "module",
+  // le layer précédemment coché doit disparaître (reset en cascade
+  // complet, cf. spec Clarifications/FR-006) - vérifié directement sur
+  // l'URL synchronisée par App.tsx (`layers`/`modules`/`axis`), plus fiable
+  // ici que de rouvrir le tunnel Sidebar (dont le niveau affiché ne
+  // réagit, lui, qu'à ses propres clics "Suivant").
+  await searchInput.fill('demo_vin');
+  const modulesGroup = results.locator('.navbar-search-group', { hasText: 'Modules' });
+  const demoVinModuleCheckbox = modulesGroup.locator('label', { hasText: 'demo_vin' }).getByRole('checkbox');
+  await expect(demoVinModuleCheckbox).toBeVisible({ timeout: 5000 });
+  await demoVinModuleCheckbox.check();
+
+  // axis='module' est la valeur par défaut, omise de l'URL (App.tsx) - sa
+  // disparition prouve le retour à l'axe module, pas sa présence littérale.
+  await expect(page).toHaveURL(/modules=demo_vin/);
+  await expect(page.url()).not.toContain('axis=layer');
+  await expect(page.url()).not.toContain('layers=');
+
+  expect(errors).toEqual([]);
+});
+
+test('Navbar recherche groupée : objets groupés par classe, case masque/affiche sans empêcher le clic-ouverture (US3)', async ({ page }) => {
+  const errors = collectConsoleErrors(page);
+  await page.goto('/');
+  await gotoPage(page, 'Navigation');
+
+  const searchInput = page.getByLabel('Rechercher un objet');
+  const results = page.locator('.navbar-search-results');
+
+  await searchInput.fill('Pinot Noir');
+  const objectsGroup = results.locator('.navbar-search-group', { hasText: 'Objets' });
+  await expect(objectsGroup).toContainText('demo_vin / cepage', { timeout: 5000 });
+
+  const resultRow = objectsGroup.locator('.navbar-search-result', { hasText: 'Pinot Noir' });
+  const checkbox = resultRow.getByRole('checkbox');
+  await expect(checkbox).toBeChecked(); // visible par défaut = cochée
+
+  // Décocher ne doit ni fermer le panneau ni naviguer (FR-009 : clic sur le
+  // nom reste le seul moyen d'ouvrir l'objet).
+  await checkbox.uncheck();
+  await expect(searchInput).toHaveValue('Pinot Noir');
+  await expect(resultRow).toBeVisible();
+
+  // Cliquer le NOM (pas la case) ouvre toujours l'objet, comme avant cette
+  // extension (régression explicitement couverte, FR-009).
+  await resultRow.locator('.navbar-search-result-name').click();
+  await expect(searchInput).toHaveValue('');
+
+  expect(errors).toEqual([]);
+});

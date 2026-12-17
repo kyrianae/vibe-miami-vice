@@ -67,6 +67,15 @@ export interface CheckableFilterListProps {
    * la Sidebar. Défaut false.
    */
   autoFocusSearch?: boolean;
+  /**
+   * Masque la barre de recherche + bascules regex/case-sensitive internes
+   * (plan-mark18.md, panneau de recherche groupée Navbar) : utile quand
+   * `items` est déjà pré-filtré par un champ de recherche externe (la
+   * barre Navbar), pour ne pas doubler le filtrage. Défaut false, aucun
+   * impact sur les usages existants (tunnel Sidebar) qui ne le passent
+   * pas.
+   */
+  hideSearch?: boolean;
 }
 
 function compileRegex(search: string, caseSensitive: boolean, lastValid: RegExp | null): { regex: RegExp | null; error: boolean } {
@@ -89,6 +98,7 @@ export default function CheckableFilterList({
   className,
   inline = false,
   autoFocusSearch = false,
+  hideSearch = false,
 }: CheckableFilterListProps) {
   const [open, setOpen] = useState(false);
   const [openedBy, setOpenedBy] = useState<OpenedBy>(null);
@@ -258,34 +268,36 @@ export default function CheckableFilterList({
 
   const body = (
     <>
-      <div className="checkable-filter-list-search-row">
-        <input
-          ref={searchInputRef}
-          type="text"
-          className="checkable-filter-list-search-input"
-          placeholder={searchPlaceholder}
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-        />
-        <button
-          type="button"
-          className={`checkable-filter-list-flag-btn${useRegex ? ' checkable-filter-list-flag-btn-active' : ''}`}
-          aria-pressed={useRegex}
-          title="Interpréter la recherche comme une expression régulière"
-          onClick={() => setUseRegex((v) => !v)}
-        >
-          .*
-        </button>
-        <button
-          type="button"
-          className={`checkable-filter-list-flag-btn${caseSensitive ? ' checkable-filter-list-flag-btn-active' : ''}`}
-          aria-pressed={caseSensitive}
-          title="Respecter la casse"
-          onClick={() => setCaseSensitive((v) => !v)}
-        >
-          Aa
-        </button>
-      </div>
+      {!hideSearch && (
+        <div className="checkable-filter-list-search-row">
+          <input
+            ref={searchInputRef}
+            type="text"
+            className="checkable-filter-list-search-input"
+            placeholder={searchPlaceholder}
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+          <button
+            type="button"
+            className={`checkable-filter-list-flag-btn${useRegex ? ' checkable-filter-list-flag-btn-active' : ''}`}
+            aria-pressed={useRegex}
+            title="Interpréter la recherche comme une expression régulière"
+            onClick={() => setUseRegex((v) => !v)}
+          >
+            .*
+          </button>
+          <button
+            type="button"
+            className={`checkable-filter-list-flag-btn${caseSensitive ? ' checkable-filter-list-flag-btn-active' : ''}`}
+            aria-pressed={caseSensitive}
+            title="Respecter la casse"
+            onClick={() => setCaseSensitive((v) => !v)}
+          >
+            Aa
+          </button>
+        </div>
+      )}
       {regexError && (
         <div className="checkable-filter-list-error">Expression régulière invalide — dernier filtre valide conservé</div>
       )}

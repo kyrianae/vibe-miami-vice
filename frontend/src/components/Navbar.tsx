@@ -42,15 +42,16 @@
 // itération 2 (lacune relevée par l'arbitrage croisé) : même pattern que
 // `CheckableFilterList.tsx`, focus rendu à l'input de recherche via
 // `inputRef`.
-import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
+import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
-  apiReadClasses, apiReadObject, apiSearch, apiGetKnownTenants,
+  apiReadClasses, apiReadObject, apiSearch, apiGetKnownTenants, apiGetDefaultLayers,
   WORKING_TENANT_DEFAULT_SENTINEL, type ConnectionState,
 } from '../api';
 import type { AuthInfo } from '../auth';
-import type { ClassInfo, ObjectDetail, ObjectSummary } from '../types';
+import type { ClassInfo, ObjectDetail, ObjectSummary, TunnelAxis } from '../types';
 import { useToast } from './ToastProvider';
+import CheckableFilterList from './CheckableFilterList';
 
 const MAX_RESULTS = 10;
 const DEBOUNCE_MS = 250;
@@ -58,6 +59,12 @@ const DEBOUNCE_MS = 250;
 // Valeur spéciale de l'option "Tous" dans le <select> HTML (qui ne peut
 // porter que des chaînes) - traduite en `null` vers onWorkingTenantChange.
 const WORKING_TENANT_ALL_OPTION = '__all__';
+
+// Même convention que Sidebar.tsx (clé composite "<module>::<class>",
+// évite toute collision si deux modules partagent un nom de classe) -
+// duplication locale assumée (Constitution V, même précédent que
+// resolveDisplayName ci-dessous).
+const classKey = (c: { module: string; class: string }) => `${c.module}::${c.class}`;
 
 interface NavbarProps {
   workingTenant: string | null;
@@ -72,6 +79,23 @@ interface NavbarProps {
   // centralisé dans api.ts/App.tsx, affiché ici (pas Sidebar.tsx, décision
   // actée en démarche interactive).
   connectionState: ConnectionState;
+  // Panneau de résultats groupés (plan-mark18.md, spec 006-navbar-
+  // recherche-groupee) : pilote le MÊME état partagé que le tunnel Sidebar,
+  // reçu ici en props depuis App.tsx - jamais un état local dupliqué.
+  // `onAxisChange` EST le handler remonté dans App.tsx (reset en cascade
+  // complet), le même que celui reçu par Sidebar - garantit qu'un cocher
+  // layer/module depuis ce panneau produit exactement le même effet qu'un
+  // changement d'axe dans le tunnel (FR-006).
+  axis: TunnelAxis;
+  onAxisChange: (axis: TunnelAxis) => void;
+  selectedLayers: Set<string>;
+  onSelectedLayersChange: (layers: Set<string>) => void;
+  selectedModules: Set<string>;
+  onSelectedModulesChange: (modules: Set<string>) => void;
+  selectedClasses: Set<string>;
+  onSelectedClassesChange: (classes: Set<string>) => void;
+  hiddenObjectIds: Set<number>;
+  onHiddenObjectIdsChange: (ids: Set<number>) => void;
 }
 
 // Exposé à App.tsx pour la puce "tenant" de ContextBar.tsx (ex-
@@ -111,6 +135,9 @@ function resolveDisplayName(detail: ObjectDetail, classes: ClassInfo[]): string 
 
 const Navbar = forwardRef<NavbarHandle, NavbarProps>(function Navbar({
   workingTenant, onWorkingTenantChange, authInfo, onSelectSearchResult, connectionState,
+  axis, onAxisChange, selectedLayers, onSelectedLayersChange,
+  selectedModules, onSelectedModulesChange, selectedClasses, onSelectedClassesChange,
+  hiddenObjectIds, onHiddenObjectIdsChange,
 }, ref) {
   const { addToast } = useToast();
   const [query, setQuery] = useState('');
@@ -123,9 +150,14 @@ const Navbar = forwardRef<NavbarHandle, NavbarProps>(function Navbar({
   // Registre des tenants connus (plan-mark5.md action 12, migré de
   // Sidebar.tsx) : uniquement nécessaire pour un global-admin.
   const [knownTenants, setKnownTenants] = useState<string[]>([]);
+  // Layers connus (plan-mark18.md, panneau de résultats groupés) : même
+  // fetch que Sidebar.tsx (duplication locale assumée, Constitution V -
+  // métadonnée globale non filtrée par le tunnel, pas un état à centraliser
+  // pour ce seul besoin).
+  const [defaultLayers, setDefaultLayers] = useState<string[]>([]);
 
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const dropdownRef = useRef<HTMLUListElement | null>(null);
+  const dropdownRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const tenantSelectRef = useRef<HTMLSelectElement | null>(null);
 
@@ -138,12 +170,68 @@ const Navbar = forwardRef<NavbarHandle, NavbarProps>(function Navbar({
   }, []);
 
   useEffect(() => {
+    apiGetDefaultLayers().then((r) => setDefaultLayers(r.value)).catch(() => setDefaultLayers([]));
+  }, []);
+
+  useEffect(() => {
     if (!authInfo.isGlobalAdmin) return;
     apiGetKnownTenants().then((res) => setKnownTenants(res.value))
       .catch(() => addToast('error', "Échec du chargement de la liste des tenants connus."));
   }, [authInfo.isGlobalAdmin, addToast]);
 
   const selectableTenants = authInfo.isGlobalAdmin ? knownTenants : authInfo.tenants;
+
+  // Modules connus (plan-mark18.md) : dérivés des classes déjà chargées,
+  // pas de nouvel appel réseau (research.md Décision 2).
+  const knownModules = useMemo(
+    () => Array.from(new Set(classes.map((c) => c.module))).sort(),
+    [classes],
+  );
+
+  const moduleResults = useMemo(() => {
+    if (debouncedQuery === '') return [];
+    const needle = debouncedQuery.toLowerCase();
+    return knownModules
+      .filter((m) => m.toLowerCase().includes(needle))
+      .map((m) => ({ value: m, label: m }));
+  }, [knownModules, debouncedQuery]);
+
+  const layerResults = useMemo(() => {
+    if (debouncedQuery === '') return [];
+    const needle = debouncedQuery.toLowerCase();
+    return defaultLayers
+      .filter((l) => l.toLowerCase().includes(needle))
+      .map((l) => ({ value: l, label: l }));
+  }, [defaultLayers, debouncedQuery]);
+
+  const classResults = useMemo(() => {
+    if (debouncedQuery === '') return [];
+    const needle = debouncedQuery.toLowerCase();
+    // Ambiguïté de nom de classe entre 2 modules (rare) : badge module en
+    // plus du nom pour lever le doute, même repli que Sidebar.tsx niveau 2.
+    const classNameCounts = new Map<string, number>();
+    for (const c of classes) classNameCounts.set(c.class, (classNameCounts.get(c.class) ?? 0) + 1);
+    return classes
+      .filter((c) => c.class.toLowerCase().includes(needle))
+      .map((c) => ({
+        value: classKey(c),
+        label: classNameCounts.get(c.class)! > 1 ? `${c.module} / ${c.class}` : c.class,
+      }));
+  }, [classes, debouncedQuery]);
+
+  // Cocher un layer/module bascule l'axe si besoin, via le MÊME handler
+  // partagé que le tunnel Sidebar (`onAxisChange`, reset en cascade complet
+  // - cf. spec Clarifications, FR-006) - l'axe DOIT être basculé avant
+  // d'appliquer la sélection, sinon le reset du handler écraserait aussitôt
+  // la valeur qu'on vient de poser.
+  const handleLayersChange = (values: string[]) => {
+    if (axis !== 'layer') onAxisChange('layer');
+    onSelectedLayersChange(new Set(values));
+  };
+  const handleModulesChange = (values: string[]) => {
+    if (axis !== 'module') onAxisChange('module');
+    onSelectedModulesChange(new Set(values));
+  };
 
   useEffect(() => {
     const trimmed = query.trim();
@@ -243,6 +331,28 @@ const Navbar = forwardRef<NavbarHandle, NavbarProps>(function Navbar({
     setQuery('');
   };
 
+  const handleResultVisibilityChange = (result: SearchResult) => {
+    const next = new Set(hiddenObjectIds);
+    if (next.has(result.object.id)) next.delete(result.object.id);
+    else next.add(result.object.id);
+    onHiddenObjectIdsChange(next);
+  };
+
+  // Objets groupés par classe (FR-003) : même convention d'affichage que
+  // NavigationPage.tsx (badge module/classe au-dessus de chaque sous-liste).
+  const objectGroups = useMemo(() => {
+    const byClass = new Map<string, { module: string; class: string; items: SearchResult[] }>();
+    for (const r of results) {
+      const key = classKey(r.object);
+      if (!byClass.has(key)) byClass.set(key, { module: r.object.module, class: r.object.class, items: [] });
+      byClass.get(key)!.items.push(r);
+    }
+    return Array.from(byClass.values()).sort((a, b) => a.class.localeCompare(b.class));
+  }, [results]);
+
+  const hasAnyGroupResult = moduleResults.length > 0 || layerResults.length > 0
+    || classResults.length > 0 || results.length > 0;
+
   return (
     <nav className="navbar">
       <h1>Miami Vice</h1>
@@ -261,30 +371,98 @@ const Navbar = forwardRef<NavbarHandle, NavbarProps>(function Navbar({
           aria-label="Rechercher un objet"
         />
         {showDropdown && dropdownPos && createPortal(
-          <ul
+          <div
             ref={dropdownRef}
             className="navbar-search-results"
-            role="listbox"
+            role="group"
+            aria-label="Résultats de recherche groupés"
             style={{ top: dropdownPos.top, left: dropdownPos.left, width: dropdownPos.width }}
           >
-            {loading ? (
-              <li className="navbar-search-no-results">Recherche…</li>
-            ) : results.length === 0 ? (
-              <li className="navbar-search-no-results">Aucun résultat</li>
-            ) : (
-              results.map((result) => (
-                <li
-                  key={result.object.id}
-                  role="option"
-                  aria-selected={false}
-                  className="navbar-search-result"
-                  onClick={() => handleResultClick(result)}
-                >
-                  {result.displayName}
-                </li>
-              ))
+            {moduleResults.length > 0 && (
+              <div className="navbar-search-group">
+                <div className="navbar-search-group-title">Modules</div>
+                <CheckableFilterList
+                  inline
+                  hideSearch
+                  items={moduleResults}
+                  selectedValues={[...selectedModules]}
+                  onChange={handleModulesChange}
+                  ariaLabel="Modules trouvés"
+                />
+              </div>
             )}
-          </ul>,
+            {layerResults.length > 0 && (
+              <div className="navbar-search-group">
+                <div className="navbar-search-group-title">Layers</div>
+                <CheckableFilterList
+                  inline
+                  hideSearch
+                  items={layerResults}
+                  selectedValues={[...selectedLayers]}
+                  onChange={handleLayersChange}
+                  ariaLabel="Layers trouvés"
+                />
+              </div>
+            )}
+            {classResults.length > 0 && (
+              <div className="navbar-search-group">
+                <div className="navbar-search-group-title">Classes</div>
+                <CheckableFilterList
+                  inline
+                  hideSearch
+                  items={classResults}
+                  selectedValues={[...selectedClasses]}
+                  onChange={(vals) => onSelectedClassesChange(new Set(vals))}
+                  ariaLabel="Classes trouvées"
+                />
+              </div>
+            )}
+            {(loading || results.length > 0) && (
+              <div className="navbar-search-group">
+                <div className="navbar-search-group-title">Objets</div>
+                {loading ? (
+                  <div className="navbar-search-no-results">Recherche…</div>
+                ) : (
+                  objectGroups.map((group) => (
+                    <div key={classKey(group)} className="navbar-search-object-group">
+                      <div className="navbar-search-group-title navbar-search-object-group-badge">
+                        {group.module} / {group.class}
+                      </div>
+                      <ul className="navbar-search-results-list" role="listbox">
+                        {group.items.map((result) => (
+                          <li
+                            key={result.object.id}
+                            role="option"
+                            aria-selected={false}
+                            className="navbar-search-result"
+                            onClick={() => handleResultClick(result)}
+                          >
+                            <label
+                              className="navbar-search-result-checkbox"
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              <input
+                                type="checkbox"
+                                checked={!hiddenObjectIds.has(result.object.id)}
+                                onChange={() => handleResultVisibilityChange(result)}
+                                title={hiddenObjectIds.has(result.object.id) ? 'Afficher cet objet' : 'Masquer cet objet'}
+                              />
+                            </label>
+                            <span className="navbar-search-result-name">
+                              {result.displayName}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  ))
+                )}
+              </div>
+            )}
+            {!loading && !hasAnyGroupResult && (
+              <div className="navbar-search-no-results">Aucun résultat</div>
+            )}
+          </div>,
           document.body,
         )}
       </div>

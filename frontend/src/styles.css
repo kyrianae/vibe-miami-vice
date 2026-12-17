@@ -214,10 +214,9 @@ body {
   background: var(--color-surface, #1e1e1e);
   border: 1px solid rgba(255, 255, 255, 0.15);
   border-radius: var(--radius-sm);
-  list-style: none;
   margin: 0;
   padding: 4px 0;
-  max-height: 320px;
+  max-height: 420px;
   overflow-y: auto;
   z-index: 110;
   /* Élévation (plan-mark16.md action 1) : un dropdown flotte au-dessus
@@ -225,8 +224,44 @@ body {
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
 }
 
+/* Panneau de résultats groupés (plan-mark18.md, spec 006-navbar-recherche-
+   groupee) : 4 groupes (Modules/Layers/Classes/Objets), chacun affiché
+   seulement s'il a au moins un résultat - séparateur discret entre groupes
+   consécutifs (pas sur le premier). */
+.navbar-search-group + .navbar-search-group {
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.navbar-search-group-title {
+  padding: 6px 12px 2px;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--color-text-muted);
+}
+
+/* Badge module/classe au-dessus de chaque sous-liste d'objets (FR-003) :
+   même esprit que les badges module/classe de NavigationPage.tsx, en plus
+   discret (contexte dropdown, pas une carte pleine page). */
+.navbar-search-object-group-badge {
+  padding-top: 8px;
+  text-transform: none;
+  letter-spacing: normal;
+  font-size: 12px;
+  color: var(--color-text);
+}
+
+.navbar-search-results-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
 .navbar-search-result {
-  padding: 8px 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
   font-size: 13px;
   color: var(--color-text);
   cursor: pointer;
@@ -234,6 +269,16 @@ body {
 
 .navbar-search-result:hover {
   background: rgba(255, 255, 255, 0.1);
+}
+
+.navbar-search-result-checkbox {
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+}
+
+.navbar-search-result-name {
+  flex: 1;
 }
 
 .navbar-search-no-results {

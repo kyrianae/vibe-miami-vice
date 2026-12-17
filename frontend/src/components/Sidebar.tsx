@@ -333,17 +333,18 @@ const Sidebar = forwardRef<SidebarHandle, SidebarProps>(function Sidebar({
   // Changement d'axe (point 5, mapping) : reset en cascade complet - un
   // changement de partition niveau 1 (layer <-> module) invalide tout
   // narrowing aval, jamais un narrowing silencieusement incohérent entre
-  // deux axes différents.
+  // deux axes différents. Le reset de l'état PARTAGÉ (axis/selectedModules/
+  // selectedLayers/selectedClasses/hiddenObjectIds) est désormais remonté
+  // dans App.tsx (plan-mark18.md, `onAxisChange` reçu EST ce handler
+  // partagé, appelé aussi par Navbar.tsx pour un cocher layer/module depuis
+  // le panneau de recherche) - Sidebar n'applique plus ici que ses propres
+  // resets d'affichage du tunnel, purement locaux à son rail.
   const handleAxisChange = (next: string) => {
     const nextAxis = next as TunnelAxis;
     if (nextAxis === axis) return;
     onAxisChange(nextAxis);
-    if (nextAxis === 'layer') onSelectedModulesChange(new Set());
-    else onSelectedLayersChange(new Set());
     setLevel1Done(false);
     setLevel2Done(false);
-    onSelectedClassesChange(new Set());
-    onHiddenObjectIdsChange(new Set());
     setLevel3Collapsed(false);
     setOpenLevel(1);
   };

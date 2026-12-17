@@ -3967,9 +3967,12 @@ multi-abonné) :
 
 **`frontend/src/components/Navbar.tsx`** — indicateur permanent (choix
 de placement tranché en démarche interactive, pas Sidebar) : un `<span
-className="navbar-connection-indicator">` en fin de bandeau (`margin-left:
-auto`), toujours monté, affichant « Connecté »/« Hors ligne » + un point
-coloré (`--color-success`/`--color-danger`, `frontend/src/styles.css`).
+className="navbar-connection-indicator">` en fin de bandeau, toujours
+monté, affichant « Connecté »/« Hors ligne » + un point coloré
+(`--color-success`/`--color-danger`, `frontend/src/styles.css`).
+**Mise à jour §6.40** : le positionnement `margin-left: auto` décrit
+initialement ici a été retiré — l'indicateur vit désormais dans un groupe
+`.navbar-right` dédié (avec le sélecteur de tenant), voir §6.40.
 
 **Choix/arbitrages faits par le worker (à challenger si besoin)** :
 - Ping de connectivité réutilise `apiReadModules()` plutôt qu'un nouvel
@@ -3989,3 +3992,116 @@ coloré (`--color-success`/`--color-danger`, `frontend/src/styles.css`).
 `frontend/src/styles.css` (`.navbar-connection-indicator*`).
 
 Détail complet et suivi : `plan-mark17.md` action 2.
+
+## 6.40 Recherche recentrée, tenant de travail déplacé en Navbar (`components/Navbar.tsx`/`components/Sidebar.tsx`/`components/ContextBar.tsx`/`App.tsx`, ajout 2026-12-17, `plan-mark18.md`)
+
+Deux ajustements de layout demandés directement par l'utilisateur (hors
+cycle de plan formel) :
+
+1. **Zone de recherche recentrée** : `.navbar-search-wrap` (nouveau,
+   `flex: 1; display: flex; justify-content: center`) est désormais le
+   seul enfant direct de `.navbar` à porter `flex: 1` — il absorbe tout
+   l'espace disponible entre le logo et le groupe droit, et centre
+   `.navbar-search` (largeur plafonnée inchangée, 420px) dans cet espace.
+2. **Sélecteur de tenant de travail déplacé** : retiré du panneau
+   Réglages de `Sidebar.tsx` (qui ne garde plus que Thème/Écriture/
+   Affichage), déplacé dans un nouveau groupe `.navbar-right` en fin de
+   Navbar (après l'indicateur de connexion, §6.39 — donc l'élément le
+   plus à droite de la barre). Le `<select className="tenant-select">`
+   (markup/logique repris à l'identique de l'ex-emplacement Sidebar,
+   `WORKING_TENANT_ALL_OPTION`/`WORKING_TENANT_DEFAULT_SENTINEL`, registre
+   `knownTenants` via `apiGetKnownTenants()` pour un global-admin) affiche
+   désormais `Tous (N)` plutôt que simplement `Tous` — N = nombre de
+   tenants sélectionnables (`selectableTenants.length`), seule valeur
+   agrégée du sélecteur (choix unique conservé, pas de vraie multi-
+   sélection — tranché explicitement par l'utilisateur, cf. §6.41 pour la
+   suite directement liée).
+
+**Conséquences côté props** : `Sidebar.tsx` ne reçoit plus
+`onWorkingTenantChange` (garde `workingTenant` en lecture seule, toujours
+nécessaire à ses effets de fetch) ; `SidebarHandle.openSettings` retiré
+(n'était utilisé que par la puce tenant de `ContextBar.tsx`) et remplacé
+par `NavbarHandle.focusTenantSelect` (nouveau, `forwardRef`+
+`useImperativeHandle` sur `Navbar.tsx`, exposé via un `ref` détenu par
+`App.tsx` — même pattern que `SidebarHandle`). `ContextBar.tsx` :
+prop `onReopenSettings` renommée `onReopenTenant`, appelle désormais
+`navbarRef.current?.focusTenantSelect()` plutôt que
+`sidebarRef.current?.openSettings()`.
+
+**Fichiers** : `frontend/src/components/Navbar.tsx`,
+`frontend/src/components/Sidebar.tsx`, `frontend/src/components/
+ContextBar.tsx`, `frontend/src/App.tsx`, `frontend/src/styles.css`
+(`.navbar-search-wrap`, `.navbar-right`, `.tenant-select` déplacé).
+
+## 6.41 Recherche Navbar groupée multi-sélection (`components/Navbar.tsx`/`components/Sidebar.tsx`/`components/CheckableFilterList.tsx`/`App.tsx`, ajout 2026-12-17, démarche Spec Kit, `specs/006-navbar-recherche-groupee/`)
+
+Extension additive de la recherche Navbar (§6.36) : en plus des objets
+(comportement serveur inchangé, `apiSearch`), le texte tapé est désormais
+aussi comparé côté client (sous-chaîne insensible à la casse) aux noms de
+**modules** (dérivés des classes déjà chargées, aucun nouvel appel réseau),
+de **layers** (nouveau fetch `apiGetDefaultLayers()` dans `Navbar.tsx`,
+déjà fait par `Sidebar.tsx` — duplication locale assumée, Constitution V)
+et de **classes** (`apiReadClasses()`, déjà chargé). Le dropdown de
+résultats (`.navbar-search-results`) devient un panneau à 4 groupes
+affichés dans cet ordre, chacun seulement s'il a au moins un résultat :
+Modules, Layers, Classes, Objets (ce dernier regroupé par classe, badge
+`module / classe` au-dessus de chaque sous-liste — même convention que
+`NavigationPage.tsx`).
+
+**État piloté — le MÊME que le tunnel 3 niveaux de `Sidebar.tsx`, jamais
+une copie locale** : chaque ligne de Module/Layer/Classe porte une case à
+cocher reflétant respectivement son appartenance à `selectedModules`/
+`selectedLayers`/`selectedClasses` (tous détenus par `App.tsx`, désormais
+aussi transmis à `Navbar.tsx`) ; chaque ligne d'Objet porte une case
+reflétant `!hiddenObjectIds.has(id)` (cochée = visible), sans retirer le
+clic sur le nom qui ouvre toujours la fiche détaillée (`onClick` sur le
+`<li>`, `stopPropagation()` sur le `<label>` de la case pour ne pas
+déclencher l'ouverture en cochant/décochant).
+
+**`handleAxisChange` remonté dans `App.tsx`** (décision clé, cf.
+`specs/006-navbar-recherche-groupee/research.md` Décision 1) : cocher un
+layer ou un module depuis ce panneau doit produire EXACTEMENT le même
+reset en cascade qu'un changement d'axe dans le tunnel Sidebar (vidage de
+l'autre set `selectedLayers`/`selectedModules`, ET `selectedClasses`, ET
+`hiddenObjectIds` — pas seulement l'axe lui-même). Pour garantir ça sans
+dupliquer la logique, l'ex-`handleAxisChange` local de `Sidebar.tsx` a été
+remonté dans `App.tsx` comme handler partagé (`onAxisChange` reçu par
+Sidebar ET Navbar est désormais cette même fonction) ; `Sidebar.tsx`
+n'applique plus localement que ses 4 resets d'affichage propres à son
+tunnel (`level1Done`/`level2Done`/`level3Collapsed`/`openLevel`), qui
+n'ont jamais fait partie de l'état partagé. **Conséquence UX assumée**
+(actée explicitement par l'utilisateur en `/speckit-clarify`, pas une
+découverte silencieuse) : cocher un layer/module APRÈS avoir déjà coché
+des classes/objets dans la même session de recherche efface ces derniers
+— cocher l'axe D'ABORD, puis classes/objets, évite toute perte.
+
+**`CheckableFilterList.tsx`** : nouveau prop optionnel `hideSearch?:
+boolean` (défaut `false`, aucun impact sur l'usage existant du tunnel
+Sidebar qui ne le passe pas) — masque la barre de recherche/regex/case-
+sensitive interne du composant, redondante ici puisque chaque groupe
+reçoit déjà des `items` pré-filtrés par le texte de la barre Navbar.
+Réutilisé en mode `inline` pour les groupes Modules/Layers/Classes ; le
+groupe Objets garde un rendu dédié (interaction différente : un seul
+geste par ligne dans `CheckableFilterList`, deux ici — clic = ouvrir,
+case = masquer/afficher).
+
+**Scope tenant inchangé** : seul le groupe Objets dépend du tenant de
+travail (`apiSearch` déjà tenant-scopé côté backend) — Modules/Layers/
+Classes sont des métadonnées globales non tenant-scopées, rien à
+recalculer pour eux à un changement de tenant.
+
+**Démarche méthodologique** : Speckit intégral
+(`speckit-specify` → `speckit-clarify` (2 questions : matching des noms de
+module, réutilisation stricte du reset en cascade d'axe) → `speckit-plan`
+→ `speckit-tasks` → `speckit-implement`), décision actée le 2026-12-17 de
+faire de Speckit le défaut permanent du projet (`plan-mark17.md` action 3,
+OpenSpec écarté).
+
+**Fichiers** : `frontend/src/components/Navbar.tsx`,
+`frontend/src/components/Sidebar.tsx` (`handleAxisChange` simplifié),
+`frontend/src/components/CheckableFilterList.tsx` (`hideSearch`),
+`frontend/src/App.tsx` (`handleAxisChange` remonté), `frontend/src/
+styles.css` (`.navbar-search-group*`, `.navbar-search-object-group*`,
+`.navbar-search-result-checkbox`/`-name`). Test e2e :
+`frontend/tests/e2e/navbar-search.spec.ts` (étendu). Détail complet :
+`specs/006-navbar-recherche-groupee/` (spec/plan/tasks).

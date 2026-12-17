@@ -718,3 +718,78 @@
   thread de vérification de connexion, action 2 — fichiers
   volontairement disjoints pour éviter tout conflit).
 
+## 12. Navbar : recherche recentrée, tenant déplacé, recherche groupée multi-sélection
+
+> Demande utilisateur (2026-12-17), en 2 temps : (a) « deplace la zone de
+> recherche au milieu de la barre, deplace la seelection de tenant dans
+> la navbar tout a droite, afficher une seule valeur ou le nombre de
+> tenant selectionné » puis (b), en cours de dispatch, « la zone de
+> recherche de la navbar cherche partout toute les classes (mais
+> toujours dans le tenant actuel, et default), la presentation des
+> resultats presente la liste des clases, la liste des layers, la liste
+> des objets groupées par classes, on peut selectionner plusieurs choix,
+> cela met a jour tos les filtres ».
+
+- **Partie (a)** : CSS recentrage (`.navbar-search-wrap`, flex:1 +
+  justify-content:center) + sélecteur de tenant migré du panneau
+  Réglages de `Sidebar.tsx` vers un nouveau groupe `.navbar-right` en fin
+  de Navbar — affiche `Tous (N)` (N = tenants sélectionnables) plutôt
+  que `Tous` seul, choix unique conservé (tranché en démarche
+  interactive, pas une vraie multi-sélection). `SidebarHandle.openSettings`
+  → `NavbarHandle.focusTenantSelect` (puce tenant de `ContextBar.tsx`).
+- **Partie (b)** : extension additive du dropdown de recherche en 4
+  groupes (Modules/Layers/Classes/Objets), pilotant le MÊME état partagé
+  que le tunnel Sidebar (`selectedModules`/`selectedLayers`/`axis`,
+  `selectedClasses`, `hiddenObjectIds`) — jamais une 2e source de vérité.
+  Conduite intégralement via Speckit (démarche interactive tenue :
+  2 questions posées à l'utilisateur, scope additif confirmé + réutilisation
+  stricte du reset en cascade d'axe) : `specs/006-navbar-recherche-
+  groupee/` (spec/plan/tasks, 23 tâches, toutes closes). Décision connexe
+  actée pendant ce cycle : **Speckit devient le défaut permanent du
+  projet, OpenSpec écarté** — voir action 3 ci-dessus, désormais close.
+- **Effort** : Réduit (a) / Normal (b, remontée de `handleAxisChange`
+  dans `App.tsx`, nouveau prop `hideSearch` sur `CheckableFilterList.tsx`,
+  4 fichiers de composants touchés).
+- **Fichiers** : `frontend/src/components/Navbar.tsx`,
+  `frontend/src/components/Sidebar.tsx`,
+  `frontend/src/components/ContextBar.tsx`,
+  `frontend/src/components/CheckableFilterList.tsx`, `frontend/src/
+  App.tsx`, `frontend/src/styles.css`,
+  `frontend/tests/e2e/navbar-search.spec.ts` (étendu),
+  `specifications/05-frontend.md` (§6.40, §6.41).
+- **Statut** : ✅ fait — partie (a) et (b) livrées, vérifiées (`tsc
+  --noEmit` propre, captures CDP manuelles, 5/6 tests e2e de
+  `navbar-search.spec.ts` verts). Le 6e test en échec est documenté sans
+  être corrigé ici — voir action 13 (bug pré-existant, non causé par ce
+  travail).
+
+## 13. Bug pré-existant découvert : conflit z-index recherche Navbar / panneau Filtres Sidebar
+
+> Découvert en validant l'action 12 (test e2e
+> `navbar-search.spec.ts` : *"Aucun résultat", et visibilité malgré le
+> narrowing du tunnel Sidebar*) — reproduit à l'identique sur le commit
+> `a082343` (état du code avant toute action de ce cycle, vérifié par
+> bascule temporaire des fichiers concernés puis restauration) : **non
+> causé par l'action 12**, bug pré-existant jamais remarqué jusqu'ici.
+
+- **Symptôme** : quand le dropdown de résultats de recherche Navbar est
+  ouvert (`.navbar-search-results`, z-index 110, position fixed calculée
+  depuis le rect de `.navbar-search`) et que le panneau flottant
+  "Filtres" de la Sidebar est révélé au survol (z-index 60, overlay),
+  les deux peuvent se chevaucher à l'écran selon la largeur de viewport —
+  le dropdown Navbar passe au-dessus et intercepte les clics destinés au
+  bouton 📌 ("Afficher le panneau de filtres") du panneau Sidebar,
+  rendant ce bouton temporairement incliquable.
+- **Correctif** : à diagnostiquer puis corriger (probablement : fermer le
+  dropdown de recherche Navbar au survol/focus de la Sidebar, ou revoir
+  la hiérarchie des z-index pour que le panneau actionné par l'utilisateur
+  passe toujours au-dessus d'un dropdown non actionné) — non fait ici,
+  hors périmètre de l'action 12.
+- **Effort** : Réduit (probable, un ajustement de z-index ou un handler
+  de fermeture supplémentaire) — à confirmer après diagnostic.
+- **Fichiers** : `frontend/src/components/Navbar.tsx`,
+  `frontend/src/styles.css` (z-index `.navbar-search-results` vs
+  `.sidebar-panel`/`.sidebar-settings-panel`).
+- **Statut** : 🔲 à faire — découvert et documenté le 2026-12-17, pas
+  encore diagnostiqué en profondeur ni corrigé.
+
