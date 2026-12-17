@@ -260,32 +260,45 @@
   Aucun `setInterval`/polling périodique, aucune détection
   `navigator.onLine`, aucun WebSocket — rien qui vérifie l'état de la
   connexion en tâche de fond, indépendamment d'une action utilisateur.
-- **Correctif** : **démarche interactive à ouvrir** — portée exacte non
-  définie. Questions à poser le moment venu : le besoin est-il de
-  détecter une perte de connectivité réseau (offline/online navigateur)
-  ou une expiration de session (token Keycloak expiré sans action
-  utilisateur récente) ou les deux ? Vérification sur un intervalle
-  fixe (polling) ou réactive à un événement navigateur
-  (`navigator.onLine`, `visibilitychange`) ? Comportement souhaité à la
-  reconnexion après coupure : reconnexion silencieuse, bannière
-  d'information, ou re-demande de login si la session a expiré entre
-  temps ? Lien avec le Toast du socle partagé (action 9 de
-  `plan-mark13.md`) pour notifier l'utilisateur d'un changement d'état
-  de connexion ?
-- **Speckit ?** À déterminer une fois le périmètre connu — règle 1bis
-  de `.claude/agents/orchestrateur.md` : si la démarche interactive
-  aboutit à un simple polling réactif sur le mécanisme d'auth déjà
-  existant (variation d'un pattern en place), pas de Speckit, agents
-  seuls ; si elle aboutit à une architecture réellement nouvelle (ex.
-  WebSocket de présence, synchronisation temps réel), alors la
-  condition (a) « forme structurellement nouvelle » serait remplie et,
-  si ça ship en prod (condition b, probable), Speckit + agents se
-  justifierait. Trancher APRÈS la démarche interactive, pas avant.
-- **Effort** : indéterminé avant la démarche interactive.
-- **Fichiers** : `frontend/src/api.ts`, `frontend/src/App.tsx`,
-  probablement `frontend/src/components/Navbar.tsx`/`Sidebar.tsx` pour
-  l'affichage d'un indicateur d'état.
-- **Statut** : 🔲 à faire — démarche interactive à ouvrir.
+- **Démarche interactive tenue (2026-12-17)** :
+  - **Besoin** : les deux — détecter à la fois l'expiration de session
+    (token Keycloak) ET la perte de connectivité réseau.
+  - **Mécanisme** : les deux combinés — polling en tâche de fond PLUS
+    réaction immédiate aux événements navigateur (`navigator.onLine`,
+    `visibilitychange`) dès qu'ils sont disponibles, sans attendre le
+    prochain tick de polling.
+  - **Intervalle de polling** : 60 secondes — `accessTokenLifespan:
+    1800` (30 min) confirmé dans `keycloak/miami-vice-realm.json:7`,
+    aucun `ssoSessionIdleTimeout`/`ssoSessionMaxLifespan` explicite
+    (valeurs par défaut Keycloak ~30 min côté session SSO également) —
+    60s est très largement suffisant pour détecter une expiration bien
+    avant qu'elle ne surprenne l'utilisateur, sans solliciter le
+    backend en continu.
+  - **Retour utilisateur** : les deux — Toast (socle partagé, Mark13
+    action 9) au moment d'un changement d'état (coupure détectée,
+    reconnexion, session expirée) PLUS un indicateur permanent de
+    l'état courant.
+  - **Emplacement de l'indicateur permanent** : Navbar (pas Sidebar).
+  - **Comportement à la reconnexion si la session a expiré pendant la
+    coupure** : reconnexion silencieuse si possible (refresh_token
+    encore valide, renouvellement en tâche de fond sans rien demander)
+    — sinon (refresh_token lui-même expiré) le mécanisme de
+    déconnexion forcée déjà existant (`setOnForcedLogout`) prend le
+    relais normalement, pas de nouveau comportement à inventer pour ce
+    cas.
+- **Speckit ?** Non — règle 1bis de `.claude/agents/orchestrateur.md` :
+  le périmètre cadré ci-dessus est une variation du mécanisme d'auth
+  réactif déjà en place (`getValidAuthToken`/`setOnForcedLogout`), pas
+  une forme structurellement nouvelle (pas de WebSocket, pas de
+  synchronisation temps réel) — agents seuls, cycle normal.
+- **Effort** : réduit — polling + listeners d'événements navigateur
+  + 1 indicateur Navbar + câblage Toast, réutilise des mécanismes déjà
+  en place (auth réactive, socle Toast).
+- **Fichiers** : `frontend/src/api.ts` (polling, détection), `frontend/
+  src/App.tsx` (état de connexion partagé), `frontend/src/components/
+  Navbar.tsx` (indicateur permanent).
+- **Statut** : 🔲 à faire — démarche interactive close, prêt pour
+  dispatch.
 
 ## 3. Remplacer Spec Kit par OpenSpec (convention projet)
 
