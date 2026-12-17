@@ -399,9 +399,13 @@
   `resume.md` (section "Convention Speckit"), `.specify/` et
   `specs/001-datasource-requester/` (devenir à trancher), installation
   OpenSpec (CLI/structure de fichiers à mettre en place).
-- **Statut** : 🔄 en cours — 2 bake-offs menés, résultat 1-1, objectif
-  recadré vers des critères de choix par tâche plutôt qu'une bascule
-  unique ; d'autres tests à mener avant conclusion.
+- **Statut** : ✅ clos — **décision actée (2026-12-17)** : OpenSpec est
+  écarté, Speckit devient le défaut sur tout le travail réel jusqu'à
+  nouvel ordre explicite de l'utilisateur (remplace l'override
+  temporaire du 2026-12-15, qui restait conditionné à un futur bilan
+  comparatif — ce bilan n'aura plus lieu, la question est tranchée).
+  `.claude/agents/orchestrateur.md` (règle 1bis) et `resume.md` mis à
+  jour en conséquence.
 
 ## 4. Ajouter des hooks
 

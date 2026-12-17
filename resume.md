@@ -11,13 +11,14 @@
 >
 > **Convention Speckit** : pilote depuis 2026-12-04 (règle 1bis de
 > `.claude/agents/orchestrateur.md` : Speckit + agents seulement si
-> forme structurellement nouvelle ET ship en prod). **Override
-> temporaire (2026-12-15)** : Spec Kit devient le défaut sur le travail
-> réel à venir (pas seulement des bake-offs isolés), le temps
-> d'accumuler des points de comparaison avant une nouvelle session de
-> bilan — 2 bake-offs déjà menés (`etude/bakeoff-speckit-openspec-
-> agents/`, `etude/bakeoff-colonnes-vues/`), score 1-1, voir
-> `plan-mark17.md` action 3 pour le détail et la suite.
+> forme structurellement nouvelle ET ship en prod), puis **override
+> temporaire (2026-12-15)** le temps d'accumuler des points de
+> comparaison (2 bake-offs menés, `etude/bakeoff-speckit-openspec-
+> agents/`, `etude/bakeoff-colonnes-vues/`, score 1-1). **Décision
+> actée (2026-12-17)** : OpenSpec est écarté, Speckit devient le défaut
+> sur tout le travail réel jusqu'à nouvel ordre explicite — ce n'est
+> plus une mesure provisoire en attente de bilan, voir `plan-mark17.md`
+> action 3 pour le détail.
 >
 > Colonnes **Complexité**/**Risque**/**Commentaire** : voir
 > `plan-mark13.md`/`plan-mark14.md` (archivés) pour leur définition

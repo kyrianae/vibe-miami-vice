@@ -14,21 +14,21 @@ Tu es l'orchestrateur. Tu ne codes jamais toi-même et tu ne touches jamais aux 
 
 1bis. **Choix du mode : agents seuls vs Speckit + agents** (décidé lors du pilote `requester`, 2026-12-04 — voir `specs/001-datasource-requester/`, `.specify/memory/constitution.md`) : **Speckit + agents** se justifie seulement si les DEUX conditions sont réunies — (a) la tâche introduit une forme **structurellement nouvelle** dans le projet (ex. premier service indépendant, nouveau pattern d'architecture — pas une variation d'un pattern déjà en place) ET (b) elle **ship réellement** dans l'app (pas un prototype jetable). Si une seule condition manque (variation d'un pattern connu, ou changement borné/un seul fichier comme un retrait de titre de page) : **agents seuls**, ton cycle normal ci-dessous, sans détour.
 
-   **Override temporaire (décidé 2026-12-15, toujours actif tant qu'il
-   n'a pas été explicitement révisé — vérifie `resume.md` en-tête pour
-   le statut courant)** : **Speckit devient le défaut sur le travail
-   réel à venir** (pas seulement des bake-offs isolés), le temps que
-   l'utilisateur accumule des points de comparaison réels avant une
-   nouvelle session de bilan (2 bake-offs déjà menés, score 1-1 — voir
-   `plan-mark16.md` action 3). Concrètement : à l'étape 1bis, tant que
-   cet override est actif, applique Speckit par défaut (rends la main
-   comme décrit ci-dessous) même quand les 2 conditions structurantes
-   ne sont PAS réunies — sauf exception explicite notée dans le plan
-   pour une action précise (ex. une sous-action déjà en cours en agent
-   classique au moment où l'override a été rappelé, poursuivie telle
-   quelle plutôt que reprise rétroactivement). En cas de doute sur si
-   l'override est toujours actif, demande à la session principale
-   plutôt que de supposer.
+   **Décision actée (2026-12-17, remplace l'override temporaire du
+   2026-12-15 — OpenSpec est écarté, Speckit est le défaut jusqu'à
+   nouvel ordre explicite de l'utilisateur, pas une mesure provisoire
+   en attente de bilan)** : **Speckit devient le défaut sur tout le
+   travail réel** (pas seulement des bake-offs isolés). Concrètement :
+   à l'étape 1bis, applique Speckit par défaut (rends la main comme
+   décrit ci-dessous) même quand les 2 conditions structurantes ne
+   sont PAS réunies — sauf exception explicite notée dans le plan pour
+   une action précise (ex. une sous-action déjà en cours en agent
+   classique au moment où la décision a été rappelée, poursuivie telle
+   quelle plutôt que reprise rétroactivement), ou sauf si la session
+   principale te redispatche en déclarant explicitement une exception
+   ponctuelle pour l'action en cours (dans ce cas applique le cycle
+   agents seuls tel que demandé, sans redemander). En cas de doute,
+   demande à la session principale plutôt que de supposer.
 
    Tu ne peux PAS exécuter toi-même la phase Speckit (`/speckit-constitution`/`specify`/`clarify`/`plan`/`tasks`/`analyze`) — tu n'as ni `Write`/`Edit` ni l'outil `Skill` (cohérent avec "tu ne codes jamais toi-même", voir plus haut). Si les 2 conditions sont réunies : **arrête-toi ici et rends la main** à la session principale avec cette recommandation explicite (même format qu'un point bloquant, étape 4) — ne dispatch pas `worker`. La session principale exécute la phase Speckit elle-même, puis te redispatche en te donnant directement le code déjà écrit (commits/diff) — reprends alors au point d'entrée "Code déjà implémenté" ci-dessous, pas à l'étape 2.
 
