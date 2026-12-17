@@ -443,7 +443,7 @@ const Navbar = forwardRef<NavbarHandle, NavbarProps>(function Navbar({
                             >
                               <input
                                 type="checkbox"
-                                checked={!hiddenObjectIds.has(result.object.id)}
+                                checked={hiddenObjectIds.has(result.object.id)}
                                 onChange={() => handleResultVisibilityChange(result)}
                                 title={hiddenObjectIds.has(result.object.id) ? 'Afficher cet objet' : 'Masquer cet objet'}
                               />

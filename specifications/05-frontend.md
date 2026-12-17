@@ -4053,10 +4053,17 @@ une copie locale** : chaque ligne de Module/Layer/Classe porte une case à
 cocher reflétant respectivement son appartenance à `selectedModules`/
 `selectedLayers`/`selectedClasses` (tous détenus par `App.tsx`, désormais
 aussi transmis à `Navbar.tsx`) ; chaque ligne d'Objet porte une case
-reflétant `!hiddenObjectIds.has(id)` (cochée = visible), sans retirer le
+reflétant `hiddenObjectIds.has(id)` (cochée = masqué), sans retirer le
 clic sur le nom qui ouvre toujours la fiche détaillée (`onClick` sur le
 `<li>`, `stopPropagation()` sur le `<label>` de la case pour ne pas
-déclencher l'ouverture en cochant/décochant).
+déclencher l'ouverture en cochant/décochant). **Correctif post-livraison
+(2026-12-17, demande utilisateur « sélection vide par défaut »)** : la
+polarité a été inversée par rapport à la 1ère version (`!hiddenObjectIds.
+has(id)`, cochée = visible) — un objet non masqué (cas courant,
+`hiddenObjectIds` vide au départ) apparaît désormais décoché, cohérent
+avec les 3 autres groupes (rien de coché tant que l'utilisateur n'a rien
+choisi) ; un objet déjà masqué avant l'ouverture de la recherche reste,
+lui, coché (reflet fidèle, pour pouvoir le décocher et le réafficher).
 
 **`handleAxisChange` remonté dans `App.tsx`** (décision clé, cf.
 `specs/006-navbar-recherche-groupee/research.md` Décision 1) : cocher un

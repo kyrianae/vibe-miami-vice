@@ -222,11 +222,15 @@ test('Navbar recherche groupée : objets groupés par classe, case masque/affich
 
   const resultRow = objectsGroup.locator('.navbar-search-result', { hasText: 'Pinot Noir' });
   const checkbox = resultRow.getByRole('checkbox');
-  await expect(checkbox).toBeChecked(); // visible par défaut = cochée
+  // Sélection vide par défaut (demande utilisateur 2026-12-17) : la case
+  // part décochée même pour un objet non masqué - cochée = "à masquer",
+  // symétrique au comportement par défaut (rien de coché) des groupes
+  // Modules/Layers/Classes, pas un reflet direct de hiddenObjectIds inversé.
+  await expect(checkbox).not.toBeChecked();
 
-  // Décocher ne doit ni fermer le panneau ni naviguer (FR-009 : clic sur le
-  // nom reste le seul moyen d'ouvrir l'objet).
-  await checkbox.uncheck();
+  // Cocher ne doit ni fermer le panneau ni naviguer (FR-009 : clic sur le
+  // nom reste le seul moyen d'ouvrir l'objet) - et doit masquer l'objet.
+  await checkbox.check();
   await expect(searchInput).toHaveValue('Pinot Noir');
   await expect(resultRow).toBeVisible();
 
