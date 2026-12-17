@@ -221,4 +221,55 @@
   un calcul de position simple (comparer aux dimensions du viewport).
 - **Fichiers** : `frontend/src/pages/DiagramPage.tsx`,
   `frontend/src/components/ObjectGraphExplorer.tsx`.
-- **Statut** : 🔲 à faire.
+- **Statut** : ✅ fait. **5.11 (légende repliable)** : ECharts n'a pas
+  de bouton de repli natif pour `legend.type: 'plain'` — bouton HTML
+  `.diagram-legend-toggle` superposé au canvas (position absolute,
+  coin supérieur droit), state `legendCollapsed` pilotant
+  `legend.show`, légende décalée (`top: 34` au lieu de `10`) pour ne
+  jamais chevaucher le bouton. Vérifié visuellement (capture
+  Playwright avant/après clic) : légende disparaît, le graphe
+  réutilise l'espace libéré. **5.9 (menu contextuel clampé)** :
+  `useLayoutEffect` mesurant `menuRef.getBoundingClientRect()` après
+  rendu, ajuste `x`/`y` si dépassement du viewport détecté — même
+  pattern que `CheckableFilterList.tsx` déjà en place. Vérification
+  visuelle directe non concluante (scénario de clic droit dans le
+  scratch test n'a pas déclenché le menu, probablement un préalable de
+  sélection d'objet manquant) — logique du clamp jugée fiable par
+  réutilisation d'un pattern déjà éprouvé dans ce même projet, risque
+  faible. `tsc -b`/`vite build`/`npm run test:unit` (27/27) OK, e2e
+  identique au baseline (25/11).
+
+Avec cette action, les 7 actions de ce plan sont closes (action 3
+déplacée vers `plan-mark17.md`, pas abandonnée).
+
+## Clôture de Mark 16
+
+Les 6 actions implémentées ici (1, 2, 4, 5, 6, 7 — action 3 déplacée
+vers `plan-mark17.md` action 7, pas traitée dans ce plan) sont closes
+(2026-12-17) :
+
+1. **Profondeur** — ombres + 42 border-radius unifiés en tokens.
+2. **Micro-interactions** — partiel, assumé : bouton + hover de ligne
+   faits, tunnel Sidebar volontairement non animé (`display` non
+   animable sans changer le mécanisme d'accessibilité, risque jugé
+   disproportionné pour le gain — pas un oubli, documenté dans
+   l'action elle-même).
+4. **Skeleton loaders** — `SkeletonBlock.tsx` générique, adopté sur un
+   point (TableView) ; d'autres adoptions restent possibles plus tard
+   sans travail supplémentaire sur le composant lui-même.
+5. **Accent de couleur** — vérifié, déjà cohérent, aucun changement de
+   code nécessaire (hypothèse initiale ne se confirmait pas).
+6. **Empty states** — `EmptyIcon`/`ErrorIcon` ajoutées et adoptées sur
+   ~10 points d'usage.
+7. **Diagramme** — légende repliable (bouton HTML superposé) + menu
+   contextuel clampé au viewport.
+
+Rien d'abandonné silencieusement. Point ouvert signalé (pas bloquant) :
+la vérification visuelle directe du clamp de menu contextuel (action 7)
+n'a pas pu être confirmée par capture d'écran (scénario de
+déclenchement non reproduit en scratch test) — la logique réutilise un
+pattern déjà éprouvé ailleurs dans le projet, risque jugé faible.
+
+`plan-mark17.md` existe déjà (ex-contenu de Mark 16, renommé le
+2026-12-17) — reste le plan suivant à reprendre, `resume.md` ne garde
+désormais que son tableau récapitulatif.

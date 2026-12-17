@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import * as echarts from 'echarts';
 import { apiReadObject, apiReadObjectRelated, apiGetClassColorPalette } from '../api';
 import type { StandardPalette } from '../api';
@@ -328,6 +328,26 @@ export default function ObjectGraphExplorer({ rootObjectId, classes }: ObjectGra
     };
     document.addEventListener('mousedown', handleOutside);
     return () => document.removeEventListener('mousedown', handleOutside);
+  }, [contextMenu]);
+
+  // Clamp au viewport (plan-mark16.md action 7, audit UX 2026-12-09
+  // point 5.9) : `position: fixed` seul laissait le menu déborder hors
+  // écran près des bords (clic droit en bas/à droite du graphe), même
+  // logique que le clamp déjà en place ailleurs (CheckableFilterList.tsx,
+  // Navbar.tsx) - mesuré après rendu (taille réelle variable selon
+  // l'état loading/candidats), ajusté seulement si un dépassement est
+  // effectivement constaté (pas de re-render en boucle).
+  useLayoutEffect(() => {
+    if (!contextMenu || !menuRef.current) return;
+    const rect = menuRef.current.getBoundingClientRect();
+    const margin = 8;
+    const maxX = window.innerWidth - rect.width - margin;
+    const maxY = window.innerHeight - rect.height - margin;
+    const clampedX = Math.max(margin, Math.min(contextMenu.x, maxX));
+    const clampedY = Math.max(margin, Math.min(contextMenu.y, maxY));
+    if (clampedX !== contextMenu.x || clampedY !== contextMenu.y) {
+      setContextMenu((prev) => (prev ? { ...prev, x: clampedX, y: clampedY } : prev));
+    }
   }, [contextMenu]);
 
   // Initialisation/mise à jour du graphe ECharts - instance propre à ce

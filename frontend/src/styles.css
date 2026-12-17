@@ -1079,6 +1079,34 @@ tr:hover {
   background: var(--color-surface);
 }
 
+/* Bouton de repli de la légende (plan-mark16.md action 7, 2026-12-17) :
+   superposé au canvas ECharts (aucun mécanisme de repli natif pour
+   legend.type 'plain'). */
+.diagram-legend-toggle {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 5;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  color: var(--color-text-muted);
+  font-size: 11px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.15s ease;
+}
+
+.diagram-legend-toggle:hover {
+  color: var(--color-accent);
+  border-color: var(--color-accent);
+}
+
 /* Message bloquant volume trop important (plan-mark5.md action 10) */
 .diagram-too-many {
   flex: 1;

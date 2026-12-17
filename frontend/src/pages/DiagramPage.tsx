@@ -266,6 +266,12 @@ export default function DiagramPage({ selectedModules, selectedClasses, selected
   // CLASS_COLORS local) - source unique GET /api/config/class_color_palette.
   const [activePalette, setActivePalette] = useState<StandardPalette | undefined>(undefined);
   const [layout, setLayout] = useState<LayoutType>('force');
+  // Légende repliable (plan-mark16.md action 7, 2026-12-17 - audit UX
+  // 2026-12-09 point 5.11) : la légende ECharts fixe pouvait masquer des
+  // nœuds par-dessus le graphe sans aucun moyen de la replier. ECharts
+  // n'a pas de bouton de repli natif pour `legend.type: 'plain'` - un
+  // simple bouton HTML superposé au canvas bascule `legend.show`.
+  const [legendCollapsed, setLegendCollapsed] = useState(false);
   // Vue d'ensemble (existante, inchangée) vs vue incrémentale (action 4,
   // ObjectGraphExplorer.tsx) : deux mécanismes de graphe entièrement
   // distincts, ce switch ne fait que choisir laquelle des deux monter.
@@ -904,7 +910,13 @@ export default function DiagramPage({ selectedModules, selectedClasses, selected
           data: graphData.categories.map((c) => ({ name: c.name, itemStyle: { color: c.itemStyle.color } })),
           orient: 'vertical',
           right: 10,
-          top: 10,
+          // top décalé (34 au lieu de 10) pour laisser la place au
+          // bouton de repli HTML superposé (plan-mark16.md action 7),
+          // sans quoi les deux se chevauchent visuellement.
+          top: 34,
+          // Repli (plan-mark16.md action 7) : piloté par le bouton HTML
+          // superposé au canvas, pas un mécanisme ECharts natif.
+          show: !legendCollapsed,
           textStyle: { color: resolveCssVar('--color-text', '#ccc') },
           inactiveColor: '#555',
         },
@@ -1077,7 +1089,7 @@ export default function DiagramPage({ selectedModules, selectedClasses, selected
       window.removeEventListener('resize', handleResize);
       ro.disconnect();
     };
-  }, [graphData, layout, objects, viewMode]);
+  }, [graphData, layout, objects, viewMode, legendCollapsed]);
 
   // Cleanup on unmount
   useEffect(() => {
@@ -1180,7 +1192,24 @@ export default function DiagramPage({ selectedModules, selectedClasses, selected
             </div>
 
             {/* Chart */}
-            <div ref={chartRef} className="diagram-chart" />
+            <div style={{ position: 'relative', flex: 1, minHeight: 300 }}>
+              <div ref={chartRef} className="diagram-chart" style={{ height: '100%' }} />
+              {graphData.categories.length > 0 && (
+                <button
+                  type="button"
+                  className="diagram-legend-toggle"
+                  onClick={() => setLegendCollapsed((v) => !v)}
+                  title={legendCollapsed ? 'Afficher la légende' : 'Replier la légende'}
+                  aria-label={legendCollapsed ? 'Afficher la légende' : 'Replier la légende'}
+                >
+                  {/* Convention panneau latéral droit : ▶ quand
+                      repliée (cliquer la ramène vers la gauche/dans
+                      l'écran), ◀ quand dépliée (cliquer la renvoie
+                      vers le bord droit). */}
+                  {legendCollapsed ? '▶' : '◀'}
+                </button>
+              )}
+            </div>
           </>
         )
       )}
