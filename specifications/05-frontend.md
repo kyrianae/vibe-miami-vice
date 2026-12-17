@@ -4112,3 +4112,47 @@ styles.css` (`.navbar-search-group*`, `.navbar-search-object-group*`,
 `.navbar-search-result-checkbox`/`-name`). Test e2e :
 `frontend/tests/e2e/navbar-search.spec.ts` (étendu). Détail complet :
 `specs/006-navbar-recherche-groupee/` (spec/plan/tasks).
+
+**Correctif post-livraison (2026-12-17, demande utilisateur « sélection
+vide par défaut »)** : la case du groupe Objets partait cochée par défaut
+(cochée = visible, `!hiddenObjectIds.has(id)`) — incohérent avec les 3
+autres groupes (rien de coché tant que l'utilisateur n'a rien choisi).
+Polarité inversée : `hiddenObjectIds.has(id)` (cochée = masqué) — un objet
+non masqué apparaît désormais décoché par défaut, un objet déjà masqué
+reste coché (reflet fidèle, pour pouvoir le réafficher).
+
+## 6.42 Recherche Navbar groupée : conflit avec le panneau Sidebar, surlignage (plan-mark17.md actions 13-14, 2026-12-17)
+
+**Conflit de survol avec le panneau flottant Sidebar (action 13)** :
+découvert en validant §6.41 — le dropdown de résultats Navbar et le
+panneau "Filtres"/Réglages de `Sidebar.tsx` (révélé au survol CSS
+`:hover`) démarrent tous deux juste sous la Navbar et peuvent se
+chevaucher à l'écran, chacun pouvant bloquer les clics de l'autre selon
+lequel passe au-dessus (`z-index`). Une 1ère tentative (réordonner les
+z-index pour que les panneaux Sidebar passent au-dessus) a cassé le sens
+inverse (le panneau Sidebar, révélé incidemment au survol, bloquait alors
+les propres cases à cocher du dropdown Navbar) — abandonnée, documentée
+dans `plan-mark17.md` action 13 par transparence (Constitution IV)
+plutôt qu'effacée. **Correctif retenu** : `Navbar.tsx` ferme son dropdown
+dès que le pointeur entre dans `.sidebar` (écouteur `mouseover` sur
+`document`, `e.target.closest('.sidebar')`, dans le même effet que la
+fermeture au clic extérieur déjà en place, §6.36) — les deux overlays ne
+coexistent donc plus jamais à l'écran, pas besoin d'ordre de z-index
+particulier (valeurs inchangées : `.navbar-search-results` 110,
+`.sidebar-panel` 60, `.sidebar-settings-panel` 70).
+
+**Surlignage du texte tapé (action 14)** : demande utilisateur (« il
+faudrait l'highlight sur l'affichage, peut-être vidéo inverse ? ») —
+toutes les occurrences du texte tapé sont surlignées dans les 4 groupes
+de résultats (`highlightMatch()` dans `Navbar.tsx`), rendu en vidéo
+inversée (fond `--color-accent`, texte `--color-surface`, classe
+`.navbar-search-highlight`). `CheckableFilterList.tsx` gagne un prop
+optionnel `labelNode?: ReactNode` sur `CheckableFilterListItem` (rendu à
+la place de `label` si présent ; `label`, string, reste seul utilisé pour
+le filtrage interne et l'attribut accessible) — additif, aucun impact sur
+l'usage existant du tunnel Sidebar.
+
+**Fichiers** : `frontend/src/components/Navbar.tsx` (écouteur
+`mouseover`, `highlightMatch`), `frontend/src/components/
+CheckableFilterList.tsx` (`labelNode`), `frontend/src/styles.css`
+(`.navbar-search-highlight`, commentaires de z-index mis à jour).

@@ -780,16 +780,79 @@
   le dropdown Navbar passe au-dessus et intercepte les clics destinés au
   bouton 📌 ("Afficher le panneau de filtres") du panneau Sidebar,
   rendant ce bouton temporairement incliquable.
-- **Correctif** : à diagnostiquer puis corriger (probablement : fermer le
-  dropdown de recherche Navbar au survol/focus de la Sidebar, ou revoir
-  la hiérarchie des z-index pour que le panneau actionné par l'utilisateur
-  passe toujours au-dessus d'un dropdown non actionné) — non fait ici,
-  hors périmètre de l'action 12.
-- **Effort** : Réduit (probable, un ajustement de z-index ou un handler
-  de fermeture supplémentaire) — à confirmer après diagnostic.
-- **Fichiers** : `frontend/src/components/Navbar.tsx`,
-  `frontend/src/styles.css` (z-index `.navbar-search-results` vs
-  `.sidebar-panel`/`.sidebar-settings-panel`).
-- **Statut** : 🔲 à faire — découvert et documenté le 2026-12-17, pas
-  encore diagnostiqué en profondeur ni corrigé.
+- **1ère tentative (abandonnée)** : réordonner la hiérarchie des z-index
+  — `.sidebar-panel` 60→120, `.sidebar-settings-panel` 70→125, toutes
+  deux au-dessus de `.navbar-search-results` (110). Corrigeait bien le
+  symptôme initial (pin button bloqué), mais cassait le sens inverse :
+  revérifié avec les tests e2e `navbar-search.spec.ts` US1/US2/US3 en
+  isolation (qui passaient avant ce changement), ils se sont mis à échouer
+  — le panneau Filtres, révélé incidemment au survol pendant les actions
+  Playwright, passait désormais AU-DESSUS du dropdown de recherche et
+  bloquait le clic sur SES PROPRES cases à cocher. Un ordre de z-index
+  fixe ne peut pas être correct dans les deux sens à la fois quand les
+  deux overlays peuvent légitimement être sollicités l'un ou l'autre —
+  z-index restaurés à leurs valeurs d'origine (60/70/110).
+- **Correctif retenu** : `Navbar.tsx` ferme son dropdown de résultats dès
+  que le pointeur entre dans `.sidebar` (écouteur `mouseover` sur
+  `document`, `e.target.closest('.sidebar')` → `setDismissed(true)`,
+  dans le même effet que la fermeture au clic extérieur déjà en place).
+  Les deux overlays ne coexistent donc plus jamais à l'écran — pas
+  besoin de trancher un ordre de priorité entre eux.
+- **Vérification** : test e2e précédemment en échec
+  (`navbar-search.spec.ts` : *"Aucun résultat", et visibilité malgré le
+  narrowing du tunnel Sidebar*) repasse au vert, ET les 3 tests US1/US2/
+  US3 (cassés par la 1ère tentative) repassent aussi au vert — suite
+  `navbar-search.spec.ts` complète (6/6) rejouée 2 fois d'affilée pour
+  écarter la flakiness, + `tsc --noEmit` revérifié.
+- **Effort** : Minimal (1 écouteur d'événement ajouté, z-index inchangés
+  au final).
+- **Fichiers** : `frontend/src/components/Navbar.tsx` (écouteur
+  `mouseover`), `frontend/src/styles.css` (commentaires mis à jour, pas
+  de valeur de z-index changée au final).
+- **Statut** : ✅ fait — corrigé et vérifié le 2026-12-17 (2 itérations,
+  la 1ère tentative documentée ci-dessus par transparence plutôt
+  qu'effacée, cf. Constitution IV).
 
+> **Découverte additionnelle (hors ce correctif)** : en comparant un run
+> complet de `npx playwright test` (toute la suite, pas seulement
+> `navbar-search.spec.ts`) sur le code d'aujourd'hui vs sur le commit
+> `a082343` (avant toute action de ce cycle), le MÊME cluster de ~12
+> échecs apparaît dans les deux cas (`column-views.spec.ts`,
+> `configuration.spec.ts`, `contextbar.spec.ts`, `test-column-sort-
+> filter.spec.ts` — légèrement différent d'un run à l'autre, 12 puis 13
+> échecs, jamais exactement les mêmes tests). Confirmé pré-existant et
+> non lié aux actions 12/13 — probable contention de ressources en
+> exécutant toute la suite séquentiellement dans cet environnement
+> (conteneur Playwright officiel en réseau host, lui-même dans un
+> environnement contraint — cf. le commentaire `workers: 1` déjà présent
+> dans `playwright.config.ts` à ce sujet). Non diagnostiqué plus avant ni
+> corrigé ici — à reprendre dans une action dédiée si le besoin se
+> confirme (lancer la suite complète régulièrement, CI...).
+
+
+## 14. Recherche Navbar : surlignage du texte tapé dans les résultats
+
+> Demande utilisateur (2026-12-17) : « lorsqu'on tape un mot pour une
+> recherche il faudrait l'highlight sur l'affichage, peut-être vidéo
+> inverse ? ».
+
+- **Correctif** : toutes les occurrences du texte tapé sont désormais
+  surlignées (`highlightMatch`, `Navbar.tsx`) dans les 4 groupes de
+  résultats (Modules/Layers/Classes/Objets) — rendu en "vidéo inversée"
+  (fond `--color-accent`, texte `--color-surface`, nouvelle classe
+  `.navbar-search-highlight`) plutôt qu'un simple gras/jaune, conforme à
+  la suggestion de l'utilisateur.
+- **`CheckableFilterList.tsx`** : nouveau prop optionnel `labelNode?:
+  ReactNode` sur `CheckableFilterListItem` (défaut absent → fallback sur
+  `label`) — `label` (string) reste seul utilisé pour le filtrage interne
+  du composant et l'attribut accessible, `labelNode` ne change que le
+  rendu visuel. Aucun impact sur les usages existants (`Sidebar.tsx`, qui
+  ne passe pas ce prop).
+- **Effort** : Réduit — 1 fonction utilitaire, 1 prop additif, 1 classe
+  CSS.
+- **Fichiers** : `frontend/src/components/Navbar.tsx`
+  (`highlightMatch`), `frontend/src/components/CheckableFilterList.tsx`
+  (`labelNode`), `frontend/src/styles.css`
+  (`.navbar-search-highlight`).
+- **Statut** : ✅ fait — vérifié visuellement (capture CDP) et par
+  `tsc --noEmit` + suite `navbar-search.spec.ts` (6/6, rejouée 2 fois).

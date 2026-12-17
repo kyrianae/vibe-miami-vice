@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 
 /**
@@ -44,6 +44,13 @@ import { createPortal } from 'react-dom';
 export interface CheckableFilterListItem {
   value: string;
   label: string;
+  /**
+   * Rendu optionnel en remplacement du texte brut de `label` (plan-mark17
+   * action 12, surlignage de la recherche Navbar groupée) - `label`
+   * reste utilisé tel quel pour le filtrage interne (recherche/regex) et
+   * l'attribut accessible, seul l'affichage change. Défaut : `label`.
+   */
+  labelNode?: ReactNode;
 }
 
 export interface CheckableFilterListProps {
@@ -335,7 +342,7 @@ export default function CheckableFilterList({
                 checked={checked}
                 onChange={() => toggleItem(it.value)}
               />
-              {it.label}
+              {it.labelNode ?? it.label}
             </label>
           );
         })}

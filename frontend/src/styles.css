@@ -218,6 +218,15 @@ body {
   padding: 4px 0;
   max-height: 420px;
   overflow-y: auto;
+  /* Chevauchement possible avec .sidebar-panel/.sidebar-settings-panel
+     (tous deux juste sous la Navbar aussi) - pas réglé par un ordre de
+     z-index fixe (essayé puis abandonné, plan-mark17 action 13 : passer
+     ce dropdown au-dessus cassait le survol du rail Sidebar, le passer
+     en dessous cassait le clic sur ses propres cases à cocher - aucun
+     ordre fixe n'est correct quand les deux peuvent légitimement être
+     sollicités). Résolu autrement : `Navbar.tsx` ferme ce dropdown dès
+     que le pointeur entre dans `.sidebar` (voir son commentaire dédié),
+     les deux overlays ne coexistent donc plus jamais à l'écran. */
   z-index: 110;
   /* Élévation (plan-mark16.md action 1) : un dropdown flotte au-dessus
      du contenu, ombre plus marquée qu'une carte statique. */
@@ -279,6 +288,21 @@ body {
 
 .navbar-search-result-name {
   flex: 1;
+}
+
+/* Surlignage du texte tapé (demande utilisateur 2026-12-17) : "vidéo
+   inversée" - fond accent, texte dans la couleur de fond du panneau,
+   plutôt qu'un simple jaune/gras - cohérent avec `--color-accent` déjà
+   utilisé comme couleur de mise en avant ailleurs dans la Navbar (titre,
+   indicateur de connexion hors-ligne). Appliqué dans les 4 groupes de
+   résultats (Modules/Layers/Classes/Objets), via `CheckableFilterList`
+   (prop `labelNode`) pour les 3 premiers, directement dans le `<span>`
+   du nom d'objet pour le 4e. */
+.navbar-search-highlight {
+  background: var(--color-accent);
+  color: var(--color-surface, #1e1e1e);
+  border-radius: 2px;
+  padding: 0 1px;
 }
 
 .navbar-search-no-results {

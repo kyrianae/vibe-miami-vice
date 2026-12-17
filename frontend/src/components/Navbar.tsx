@@ -42,7 +42,7 @@
 // itération 2 (lacune relevée par l'arbitrage croisé) : même pattern que
 // `CheckableFilterList.tsx`, focus rendu à l'input de recherche via
 // `inputRef`.
-import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
+import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import {
   apiReadClasses, apiReadObject, apiSearch, apiGetKnownTenants, apiGetDefaultLayers,
@@ -108,6 +108,35 @@ export interface NavbarHandle {
 interface SearchResult {
   object: ObjectSummary;
   displayName: string;
+}
+
+// Surlignage du texte tapé dans les 4 groupes de résultats (demande
+// utilisateur 2026-12-17, "highlight... video inverse ?") : toutes les
+// occurrences (pas seulement la 1ère) du texte tapé sont enveloppées dans
+// un <mark> stylé en vidéo inversée (fond accent, texte clair, cf.
+// `.navbar-search-highlight` dans styles.css). Retourne `text` tel quel
+// si `query` est vide ou ne matche rien (pas de <mark> inutile).
+function highlightMatch(text: string, query: string): ReactNode {
+  if (!query) return text;
+  const lowerText = text.toLowerCase();
+  const lowerQuery = query.toLowerCase();
+  const firstIdx = lowerText.indexOf(lowerQuery);
+  if (firstIdx === -1) return text;
+  const parts: ReactNode[] = [];
+  let cursor = 0;
+  let idx = firstIdx;
+  while (idx !== -1) {
+    if (idx > cursor) parts.push(text.slice(cursor, idx));
+    parts.push(
+      <mark key={idx} className="navbar-search-highlight">
+        {text.slice(idx, idx + query.length)}
+      </mark>,
+    );
+    cursor = idx + query.length;
+    idx = lowerText.indexOf(lowerQuery, cursor);
+  }
+  if (cursor < text.length) parts.push(text.slice(cursor));
+  return parts;
 }
 
 // Résolution du nom affiché (même convention que Sidebar.tsx niveau 3 /
@@ -193,7 +222,7 @@ const Navbar = forwardRef<NavbarHandle, NavbarProps>(function Navbar({
     const needle = debouncedQuery.toLowerCase();
     return knownModules
       .filter((m) => m.toLowerCase().includes(needle))
-      .map((m) => ({ value: m, label: m }));
+      .map((m) => ({ value: m, label: m, labelNode: highlightMatch(m, debouncedQuery) }));
   }, [knownModules, debouncedQuery]);
 
   const layerResults = useMemo(() => {
@@ -201,7 +230,7 @@ const Navbar = forwardRef<NavbarHandle, NavbarProps>(function Navbar({
     const needle = debouncedQuery.toLowerCase();
     return defaultLayers
       .filter((l) => l.toLowerCase().includes(needle))
-      .map((l) => ({ value: l, label: l }));
+      .map((l) => ({ value: l, label: l, labelNode: highlightMatch(l, debouncedQuery) }));
   }, [defaultLayers, debouncedQuery]);
 
   const classResults = useMemo(() => {
@@ -213,10 +242,19 @@ const Navbar = forwardRef<NavbarHandle, NavbarProps>(function Navbar({
     for (const c of classes) classNameCounts.set(c.class, (classNameCounts.get(c.class) ?? 0) + 1);
     return classes
       .filter((c) => c.class.toLowerCase().includes(needle))
-      .map((c) => ({
-        value: classKey(c),
-        label: classNameCounts.get(c.class)! > 1 ? `${c.module} / ${c.class}` : c.class,
-      }));
+      .map((c) => {
+        const label = classNameCounts.get(c.class)! > 1 ? `${c.module} / ${c.class}` : c.class;
+        return {
+          value: classKey(c),
+          label,
+          // Le module ajouté au repli ambigu n'a jamais matché la recherche
+          // (elle ne porte que sur `c.class`) - seul le nom de classe est
+          // surligné, pas le préfixe module.
+          labelNode: classNameCounts.get(c.class)! > 1
+            ? <>{c.module} / {highlightMatch(c.class, debouncedQuery)}</>
+            : highlightMatch(c.class, debouncedQuery),
+        };
+      });
   }, [classes, debouncedQuery]);
 
   // Cocher un layer/module bascule l'axe si besoin, via le MÊME handler
@@ -314,13 +352,28 @@ const Navbar = forwardRef<NavbarHandle, NavbarProps>(function Navbar({
         inputRef.current?.focus();
       }
     };
+    // Correctif plan-mark17 action 13 (conflit découvert avec le panneau
+    // flottant "Filtres"/Réglages de Sidebar.tsx, révélé au survol CSS
+    // :hover - les deux overlays démarrent juste sous la Navbar et
+    // peuvent se chevaucher à l'écran) : fermer ce dropdown dès que le
+    // pointeur entre dans `.sidebar`, AVANT que son panneau ne se révèle
+    // et ne risque de se faire masquer par ce dropdown resté ouvert (ou
+    // l'inverse - un ordre de z-index fixe ne peut pas être correct dans
+    // les deux sens, essayé puis abandonné). `mouseover` (bubbling) sur
+    // `document` plutôt que `mouseenter` sur `.sidebar` : évite toute
+    // dépendance à l'existence/au montage de ce nœud depuis Navbar.tsx.
+    const onMouseOverSidebar = (e: MouseEvent) => {
+      if ((e.target as HTMLElement | null)?.closest('.sidebar')) setDismissed(true);
+    };
     document.addEventListener('mousedown', onMouseDown);
     document.addEventListener('keydown', onKeyDown);
+    document.addEventListener('mouseover', onMouseOverSidebar);
     window.addEventListener('resize', onReposition);
     window.addEventListener('scroll', onReposition, true);
     return () => {
       document.removeEventListener('mousedown', onMouseDown);
       document.removeEventListener('keydown', onKeyDown);
+      document.removeEventListener('mouseover', onMouseOverSidebar);
       window.removeEventListener('resize', onReposition);
       window.removeEventListener('scroll', onReposition, true);
     };
@@ -449,7 +502,7 @@ const Navbar = forwardRef<NavbarHandle, NavbarProps>(function Navbar({
                               />
                             </label>
                             <span className="navbar-search-result-name">
-                              {result.displayName}
+                              {highlightMatch(result.displayName, debouncedQuery)}
                             </span>
                           </li>
                         ))}
