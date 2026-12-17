@@ -1,7 +1,7 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import {
   apiReadClasses, apiGetDefaultLayers, apiReadObjects, apiCountObjects,
-  clearTokens, apiGetKnownTenants, WORKING_TENANT_DEFAULT_SENTINEL,
+  clearTokens,
 } from '../api';
 import type { AuthInfo } from '../auth';
 import type { ClassInfo, ObjectCountEntry, ObjectSummary, Page, Theme, ViewMode, CardsPerRow, TunnelAxis } from '../types';
@@ -15,11 +15,6 @@ const THEME_LABELS: Record<Theme, string> = {
   midnight: '🌙 Midnight',
   light: '☀️ Light',
 };
-
-// Valeur spéciale de l'option "Tous" dans le <select> HTML (qui ne peut
-// porter que des chaînes) - traduite en `null` vers onWorkingTenantChange
-// (reprise telle quelle de l'ex-Navbar.tsx, plan-mark13.md action 11).
-const WORKING_TENANT_ALL_OPTION = '__all__';
 
 /**
  * Sidebar (plan-mark13.md action 1, refonte complète — démarche
@@ -43,8 +38,9 @@ const WORKING_TENANT_ALL_OPTION = '__all__';
  * `ConfigurationPage.tsx` qui gère déjà ses propres permissions fines en
  * interne), puis l'icône Overview (🌡️, toujours visible, correctif
  * 2026-12-10 — dernier élément du rail, après Configuration), puis l'icône
- * Réglages (🎛️, panneau thème/tenant de travail/RO-RW/vue tableau-carte,
- * ex-groupes Navbar) et l'icône Déconnexion (🚪, action directe sans
+ * Réglages (🎛️, panneau thème/RO-RW/vue tableau-carte, ex-groupes Navbar -
+ * le tenant de travail, lui, a été redéplacé vers la Navbar elle-même par
+ * plan-mark18.md, tout à droite) et l'icône Déconnexion (🚪, action directe sans
  * panneau, fidèle à l'ex-bouton "Quitter" toujours visible en un clic).
  * `Sidebar` est désormais TOUJOURS
  * montée par `App.tsx`, quelle que soit la page (y compris Dashboard/
@@ -135,7 +131,6 @@ export interface SidebarProps {
   hiddenObjectIds: Set<number>;
   onHiddenObjectIdsChange: (ids: Set<number>) => void;
   workingTenant: string | null;
-  onWorkingTenantChange: (tenant: string | null) => void;
 }
 
 export type TunnelLevel = 1 | 2 | 3;
@@ -148,7 +143,6 @@ const classKey = (c: { module: string; class: string }) => `${c.module}::${c.cla
 // ce seul besoin), un `ref` ciblé suffit à les piloter depuis l'extérieur.
 export interface SidebarHandle {
   openTunnelLevel: (level: TunnelLevel) => void;
-  openSettings: () => void;
   resetTunnelView: () => void;
 }
 
@@ -177,7 +171,6 @@ const Sidebar = forwardRef<SidebarHandle, SidebarProps>(function Sidebar({
   hiddenObjectIds,
   onHiddenObjectIdsChange,
   workingTenant,
-  onWorkingTenantChange,
 }: SidebarProps, ref) {
   const { addToast } = useToast();
   const [classes, setClasses] = useState<ClassInfo[]>([]);
@@ -186,19 +179,9 @@ const Sidebar = forwardRef<SidebarHandle, SidebarProps>(function Sidebar({
   const [defaultLayers, setDefaultLayers] = useState<string[]>([]);
   const [countsError, setCountsError] = useState(false);
   const [objectsError, setObjectsError] = useState(false);
-  // Registre des tenants connus (plan-mark5.md action 12, migré depuis
-  // Navbar.tsx par plan-mark13.md action 11) : uniquement nécessaire pour
-  // un global-admin.
-  const [knownTenants, setKnownTenants] = useState<string[]>([]);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const settingsToggleRef = useRef<HTMLButtonElement>(null);
   const settingsPanelRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!authInfo.isGlobalAdmin) return;
-    apiGetKnownTenants().then((res) => setKnownTenants(res.value))
-      .catch(() => addToast('error', "Échec du chargement de la liste des tenants connus."));
-  }, [authInfo.isGlobalAdmin, addToast]);
 
   useEffect(() => {
     if (!settingsOpen) return;
@@ -219,7 +202,6 @@ const Sidebar = forwardRef<SidebarHandle, SidebarProps>(function Sidebar({
     };
   }, [settingsOpen]);
 
-  const selectableTenants = authInfo.isGlobalAdmin ? knownTenants : authInfo.tenants;
   const showFilterTunnel = page !== 'dashboard' && page !== 'overview';
   const showConfigurationIcon = authInfo.isGlobalAdmin || authInfo.isTenantAdmin;
 
@@ -494,7 +476,6 @@ const Sidebar = forwardRef<SidebarHandle, SidebarProps>(function Sidebar({
       if (level >= 3) setLevel2Done(true);
       setOpenLevel(level);
     },
-    openSettings: () => setSettingsOpen(true),
     resetTunnelView: () => {
       setLevel1Done(false);
       setLevel2Done(false);
@@ -557,7 +538,7 @@ const Sidebar = forwardRef<SidebarHandle, SidebarProps>(function Sidebar({
           aria-pressed={settingsOpen}
           aria-haspopup="true"
           aria-expanded={settingsOpen}
-          aria-label="Réglages (thème, tenant de travail, lecture/écriture, affichage)"
+          aria-label="Réglages (thème, lecture/écriture, affichage)"
           title="Réglages"
           onClick={() => setSettingsOpen((o) => !o)}
         >
@@ -586,20 +567,6 @@ const Sidebar = forwardRef<SidebarHandle, SidebarProps>(function Sidebar({
               {(Object.keys(THEME_LABELS) as Theme[]).map((t) => (
                 <option key={t} value={t}>{THEME_LABELS[t]}</option>
               ))}
-            </select>
-          </div>
-
-          <div className="navbar-dropdown-row">
-            <span className="navbar-dropdown-label">Tenant de travail</span>
-            <select
-              className="tenant-select"
-              value={workingTenant ?? WORKING_TENANT_ALL_OPTION}
-              onChange={(e) => onWorkingTenantChange(e.target.value === WORKING_TENANT_ALL_OPTION ? null : e.target.value)}
-              title="Tenant de travail"
-            >
-              <option value={WORKING_TENANT_ALL_OPTION}>Tous</option>
-              <option value={WORKING_TENANT_DEFAULT_SENTINEL}>Défaut (sans tenant)</option>
-              {selectableTenants.map((t) => <option key={t} value={t}>{t}</option>)}
             </select>
           </div>
 

@@ -133,9 +133,20 @@ body {
 
 /* Bandeau de recherche Navbar (plan-mark14.md action 2, bake-off Spec Kit,
    specs/002-navbar-recherche/) : zone de texte + liste déroulante de
-   résultats en overlay. */
-.navbar-search {
+   résultats en overlay. Centré au milieu de la barre (plan-mark18.md,
+   démarche interactive) : `.navbar-search-wrap` est le seul enfant direct
+   de `.navbar` à porter `flex: 1` (absorbe tout l'espace disponible entre
+   le logo et `.navbar-right`), `.navbar-search` lui-même garde sa largeur
+   plafonnée et se centre dedans via `justify-content`. */
+.navbar-search-wrap {
   flex: 1;
+  display: flex;
+  justify-content: center;
+  min-width: 0;
+}
+
+.navbar-search {
+  width: 100%;
   max-width: 420px;
 }
 
@@ -153,16 +164,26 @@ body {
   color: var(--color-text-muted);
 }
 
+/* Groupe droit de la Navbar (plan-mark18.md, démarche interactive) :
+   indicateur de connexion + sélecteur de tenant de travail (migré du
+   panneau Réglages de Sidebar.tsx), dans cet ordre - le sélecteur de tenant
+   reste le tout dernier élément, donc le plus à droite de la barre. Pas de
+   `margin-left: auto` ici : c'est `.navbar-search-wrap` (flex: 1) qui
+   absorbe l'espace disponible et pousse ce groupe contre le bord droit. */
+.navbar-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
 /* Indicateur permanent de connexion (plan-mark17.md action 2) : état
-   session + réseau exposé par api.ts, consommé ici via App.tsx. Placé en
-   fin de Navbar (après la recherche), toujours visible - pas d'overlay. */
+   session + réseau exposé par api.ts, consommé ici via App.tsx. */
 .navbar-connection-indicator {
   display: flex;
   align-items: center;
   gap: 6px;
   font-size: 12px;
   color: var(--color-text-muted);
-  margin-left: auto;
   white-space: nowrap;
 }
 
@@ -317,8 +338,9 @@ body {
   color: var(--color-text);
 }
 
-/* Sélecteur de tenant de travail (plan-mark10.md action 1) : même style que
-   .theme-select, marge à droite pour le séparer du toggle RO/RW suivant. */
+/* Sélecteur de tenant de travail (plan-mark10.md action 1, déplacé dans la
+   Navbar tout à droite par plan-mark18.md - démarche interactive) : même
+   style que .theme-select. */
 .tenant-select {
   background: rgba(255,255,255,0.1);
   color: var(--color-text);

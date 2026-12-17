@@ -42,21 +42,43 @@
 // itération 2 (lacune relevée par l'arbitrage croisé) : même pattern que
 // `CheckableFilterList.tsx`, focus rendu à l'input de recherche via
 // `inputRef`.
-import { useEffect, useRef, useState } from 'react';
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { apiReadClasses, apiReadObject, apiSearch, type ConnectionState } from '../api';
+import {
+  apiReadClasses, apiReadObject, apiSearch, apiGetKnownTenants,
+  WORKING_TENANT_DEFAULT_SENTINEL, type ConnectionState,
+} from '../api';
+import type { AuthInfo } from '../auth';
 import type { ClassInfo, ObjectDetail, ObjectSummary } from '../types';
+import { useToast } from './ToastProvider';
 
 const MAX_RESULTS = 10;
 const DEBOUNCE_MS = 250;
 
+// Valeur spéciale de l'option "Tous" dans le <select> HTML (qui ne peut
+// porter que des chaînes) - traduite en `null` vers onWorkingTenantChange.
+const WORKING_TENANT_ALL_OPTION = '__all__';
+
 interface NavbarProps {
   workingTenant: string | null;
+  // Sélecteur de tenant de travail (plan-mark18.md, démarche interactive) :
+  // migré du panneau Réglages de Sidebar.tsx vers la Navbar, tout à droite -
+  // Sidebar ne reçoit plus que `workingTenant` en lecture (toujours
+  // nécessaire à ses propres effets de fetch), plus `onWorkingTenantChange`.
+  onWorkingTenantChange: (tenant: string | null) => void;
+  authInfo: AuthInfo;
   onSelectSearchResult: (obj: ObjectSummary) => void;
   // Indicateur permanent de connexion (plan-mark17.md action 2) : état
   // centralisé dans api.ts/App.tsx, affiché ici (pas Sidebar.tsx, décision
   // actée en démarche interactive).
   connectionState: ConnectionState;
+}
+
+// Exposé à App.tsx pour la puce "tenant" de ContextBar.tsx (ex-
+// `SidebarHandle.openSettings`, devenu obsolète : le sélecteur n'est plus
+// caché dans un panneau à ouvrir, juste à focus/ouvrir directement ici).
+export interface NavbarHandle {
+  focusTenantSelect: () => void;
 }
 
 interface SearchResult {
@@ -87,7 +109,10 @@ function resolveDisplayName(detail: ObjectDetail, classes: ClassInfo[]): string 
   return parts.length > 0 ? parts.join(' ') : `${detail.class} #${detail.id}`;
 }
 
-export default function Navbar({ workingTenant, onSelectSearchResult, connectionState }: NavbarProps) {
+const Navbar = forwardRef<NavbarHandle, NavbarProps>(function Navbar({
+  workingTenant, onWorkingTenantChange, authInfo, onSelectSearchResult, connectionState,
+}, ref) {
+  const { addToast } = useToast();
   const [query, setQuery] = useState('');
   const [debouncedQuery, setDebouncedQuery] = useState('');
   const [classes, setClasses] = useState<ClassInfo[]>([]);
@@ -95,14 +120,30 @@ export default function Navbar({ workingTenant, onSelectSearchResult, connection
   const [loading, setLoading] = useState(false);
   const [dismissed, setDismissed] = useState(false);
   const [dropdownPos, setDropdownPos] = useState<{ top: number; left: number; width: number } | null>(null);
+  // Registre des tenants connus (plan-mark5.md action 12, migré de
+  // Sidebar.tsx) : uniquement nécessaire pour un global-admin.
+  const [knownTenants, setKnownTenants] = useState<string[]>([]);
 
   const containerRef = useRef<HTMLDivElement | null>(null);
   const dropdownRef = useRef<HTMLUListElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const tenantSelectRef = useRef<HTMLSelectElement | null>(null);
+
+  useImperativeHandle(ref, () => ({
+    focusTenantSelect: () => tenantSelectRef.current?.focus(),
+  }), []);
 
   useEffect(() => {
     apiReadClasses().then(setClasses).catch(() => setClasses([]));
   }, []);
+
+  useEffect(() => {
+    if (!authInfo.isGlobalAdmin) return;
+    apiGetKnownTenants().then((res) => setKnownTenants(res.value))
+      .catch(() => addToast('error', "Échec du chargement de la liste des tenants connus."));
+  }, [authInfo.isGlobalAdmin, addToast]);
+
+  const selectableTenants = authInfo.isGlobalAdmin ? knownTenants : authInfo.tenants;
 
   useEffect(() => {
     const trimmed = query.trim();
@@ -205,6 +246,7 @@ export default function Navbar({ workingTenant, onSelectSearchResult, connection
   return (
     <nav className="navbar">
       <h1>Miami Vice</h1>
+      <div className="navbar-search-wrap">
       <div className="navbar-search" ref={containerRef}>
         <input
           ref={inputRef}
@@ -246,13 +288,34 @@ export default function Navbar({ workingTenant, onSelectSearchResult, connection
           document.body,
         )}
       </div>
-      <span
-        className={`navbar-connection-indicator navbar-connection-indicator-${connectionState}`}
-        title={connectionState === 'online' ? 'Connexion active' : 'Connexion perdue'}
-      >
-        <span className="navbar-connection-dot" aria-hidden="true" />
-        {connectionState === 'online' ? 'Connecté' : 'Hors ligne'}
-      </span>
+      </div>
+      <div className="navbar-right">
+        <span
+          className={`navbar-connection-indicator navbar-connection-indicator-${connectionState}`}
+          title={connectionState === 'online' ? 'Connexion active' : 'Connexion perdue'}
+        >
+          <span className="navbar-connection-dot" aria-hidden="true" />
+          {connectionState === 'online' ? 'Connecté' : 'Hors ligne'}
+        </span>
+        <select
+          ref={tenantSelectRef}
+          className="tenant-select navbar-tenant-select"
+          value={workingTenant ?? WORKING_TENANT_ALL_OPTION}
+          onChange={(e) => onWorkingTenantChange(e.target.value === WORKING_TENANT_ALL_OPTION ? null : e.target.value)}
+          title="Tenant de travail"
+          aria-label="Tenant de travail"
+        >
+          {/* Libellé "Tous (N)" (démarche interactive, plan-mark18.md) :
+              seule valeur agrégée du sélecteur (choix unique conservé, pas de
+              vraie multi-sélection) - affiche le nombre de tenants
+              sélectionnés dans ce cas, le nom seul sinon. */}
+          <option value={WORKING_TENANT_ALL_OPTION}>Tous ({selectableTenants.length})</option>
+          <option value={WORKING_TENANT_DEFAULT_SENTINEL}>Défaut (sans tenant)</option>
+          {selectableTenants.map((t) => <option key={t} value={t}>{t}</option>)}
+        </select>
+      </div>
     </nav>
   );
-}
+});
+
+export default Navbar;

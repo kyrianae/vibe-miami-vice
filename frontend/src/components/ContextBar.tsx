@@ -12,9 +12,10 @@ import { WORKING_TENANT_DEFAULT_SENTINEL } from '../api';
  * l'URL par l'effet existant d'`App.tsx`).
  *
  * Puces cliquables : rouvrent le niveau du tunnel Sidebar correspondant via
- * `onReopenLevel`/`onReopenSettings` (callbacks appelant en pratique
- * `SidebarHandle.openTunnelLevel`/`openSettings` d'un `ref` détenu par
- * `App.tsx`). Sur Dashboard/Overview (`canReopenTunnel` false), les puces de
+ * `onReopenLevel` (`SidebarHandle.openTunnelLevel` d'un `ref` détenu par
+ * `App.tsx`), ou focus le sélecteur de tenant de la Navbar via
+ * `onReopenTenant` (`NavbarHandle.focusTenantSelect`, même pattern de
+ * `ref`). Sur Dashboard/Overview (`canReopenTunnel` false), les puces de
  * narrowing (level1/classes/objets masqués/filtres colonne) sont masquées
  * entièrement - pas seulement rendues non cliquables - car ces pages ne
  * consomment aucun de ces états (seuls `readOnly`/`workingTenant` leur sont
@@ -37,7 +38,7 @@ export interface ContextBarProps {
   columnFilters: ColumnFiltersState | null;
   canReopenTunnel: boolean;
   onReopenLevel: (level: 1 | 2 | 3) => void;
-  onReopenSettings: () => void;
+  onReopenTenant: () => void;
   onResetAll: () => void;
 }
 
@@ -73,15 +74,15 @@ export default function ContextBar({
   columnFilters,
   canReopenTunnel,
   onReopenLevel,
-  onReopenSettings,
+  onReopenTenant,
   onResetAll,
 }: ContextBarProps) {
   const chips: Chip[] = [];
 
   if (workingTenant === WORKING_TENANT_DEFAULT_SENTINEL) {
-    chips.push({ key: 'tenant', text: 'tenant : Défaut (sans tenant)', onClick: onReopenSettings });
+    chips.push({ key: 'tenant', text: 'tenant : Défaut (sans tenant)', onClick: onReopenTenant });
   } else if (workingTenant) {
-    chips.push({ key: 'tenant', text: `tenant : ${workingTenant}`, onClick: onReopenSettings });
+    chips.push({ key: 'tenant', text: `tenant : ${workingTenant}`, onClick: onReopenTenant });
   }
 
   // Puces narrowing (level1/classes/objets masqués/filtres colonne) :

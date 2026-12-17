@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
-import Navbar from './components/Navbar';
+import Navbar, { type NavbarHandle } from './components/Navbar';
 import Sidebar, { type SidebarHandle } from './components/Sidebar';
 import ContextBar from './components/ContextBar';
 import LoginScreen from './components/LoginScreen';
@@ -133,6 +133,7 @@ export default function App() {
   // à Sidebar.tsx, non liftés ici - seul un `ref` ciblé (SidebarHandle) est
   // nécessaire pour les piloter depuis une puce de la ContextBar.
   const sidebarRef = useRef<SidebarHandle>(null);
+  const navbarRef = useRef<NavbarHandle>(null);
 
   // Cohabitation URL/localStorage (correctif régression plan-mark13.md
   // action 7) : résolution PAR CHAMP, plus par flag global - un lien partagé
@@ -542,7 +543,10 @@ export default function App() {
   return (
     <>
       <Navbar
+        ref={navbarRef}
         workingTenant={workingTenant}
+        onWorkingTenantChange={setWorkingTenant}
+        authInfo={authInfo}
         onSelectSearchResult={handleSearchSelectObject}
         connectionState={connectionState}
       />
@@ -579,7 +583,6 @@ export default function App() {
           hiddenObjectIds={hiddenObjectIds}
           onHiddenObjectIdsChange={setHiddenObjectIds}
           workingTenant={workingTenant}
-          onWorkingTenantChange={setWorkingTenant}
         />
         <div className="main-content">
           {/* ContextBar (plan-mark13.md action 8) : pas sur Configuration
@@ -599,7 +602,7 @@ export default function App() {
               columnFilters={page === 'navigation' ? columnFilters : null}
               canReopenTunnel={page === 'navigation' || page === 'diagramme'}
               onReopenLevel={(level) => sidebarRef.current?.openTunnelLevel(level)}
-              onReopenSettings={() => sidebarRef.current?.openSettings()}
+              onReopenTenant={() => navbarRef.current?.focusTenantSelect()}
               onResetAll={() => {
                 setSelectedLayers(new Set());
                 setSelectedModules(new Set());
