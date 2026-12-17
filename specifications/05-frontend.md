@@ -3876,3 +3876,116 @@ pour l'instant, pas du code mort (cf. §6 note sous-action 1a).
 `frontend/src/pages/ConfigurationPage.tsx`,
 `frontend/src/pages/OverviewPage.tsx` ; `doc/conventions-frontend.md`
 (nouveau).
+
+## 6.39 Détection de connexion en tâche de fond — reconnexion/déconnexion automatique (`frontend/src/api.ts`/`App.tsx`/`components/Navbar.tsx`, ajout 2026-12-17, `plan-mark17.md` action 2)
+
+> Avant cette action, le mécanisme d'authentification était purement
+> RÉACTIF (`getValidAuthToken`/`authorizedFetch`/`setOnForcedLogout`, §6.25
+> ci-dessus) : la validité du token n'était vérifiée qu'au moment d'un
+> appel réseau déclenché par une action utilisateur. Aucun polling,
+> aucune détection `navigator.onLine`, rien qui surveille l'état de la
+> connexion en tâche de fond. Cette action ajoute cette surveillance SANS
+> toucher au mécanisme réactif existant (voir « Non-duplication » plus
+> bas).
+
+**`frontend/src/api.ts`** — nouvel état de connexion exposé, pub-sub
+minimal (même esprit que `onForcedLogout`/`setOnForcedLogout`, §6.25, mais
+multi-abonné) :
+- `type ConnectionState = 'online' | 'offline'`, exporté.
+- `getConnectionState(): ConnectionState` — lecture synchrone, `'online'`
+  par défaut (pas de faux « hors ligne » avant le premier check).
+- `subscribeConnectionState(cb) => () => void` — s'abonne aux
+  changements ; appelé uniquement sur une transition réelle (pas de
+  rappel si l'état est stable d'un poll à l'autre — évite tout spam côté
+  abonnés).
+- `checkConnectivity(): Promise<void>` — le ping lui-même. Si
+  `navigator.onLine === false`, court-circuite directement vers
+  `'offline'` (évite un aller-retour réseau inutile). Sinon, appelle
+  `apiReadModules()` (route déjà existante, légère — **aucun nouvel
+  endpoint backend créé pour ce ping**, `apiReadModules()` passe déjà par
+  `fetchJson` → `authorizedFetch` → `getValidAuthToken()`) : succès →
+  `'online'`.
+- **Classification des échecs (correctif itération 2, revue croisée
+  2026-12-17)** : seul un échec RÉSEAU réel (le `fetch()` sous-jacent qui
+  rejette — DNS, timeout, coupure) fait passer `connectionState` à
+  `'offline'`. Une réponse HTTP reçue mais en erreur (`fetchJson` lève
+  en interne une `HttpError` typée pour tout `!res.ok`, y compris
+  401/403/404/5xx) est traitée comme une erreur APPLICATIVE et n'a AUCUN
+  effet sur `connectionState` — distinction faite via
+  `err instanceof HttpError` dans le `catch` de `checkConnectivity()`.
+  Ceci évite deux faux positifs : (1) une erreur serveur normale
+  (403/404/5xx) affichée à tort comme « Hors ligne » ; (2) un double
+  toast/indicateur trompeur quand le token ET le refresh_token sont
+  expirés au moment d'un poll — `getValidAuthToken()` déclenche déjà
+  `forceLogout()` (toast « Session expirée » via `onForcedLogout`), la
+  requête `apiReadModules()` qui suit échoue ensuite en 401 (plus de
+  Bearer attaché) mais ce 401 est un `HttpError`, donc ignoré ici sans
+  second `reportConnectivity(false)`/second toast.
+- Verrou anti-concurrence : un flag module-level ignore tout appel à
+  `checkConnectivity()` déclenché pendant qu'un appel précédent est
+  encore en cours (le `setInterval` 60s et les listeners
+  `online`/`offline`/`visibilitychange` peuvent se chevaucher sans
+  mutex sinon).
+- Anti-rebond `offline → online` (`RECONNECT_CONFIRM_MS = 2000`) : un
+  retour en ligne n'est confirmé qu'après ce délai sans nouvel échec —
+  si un check ultérieur redétecte une coupure entre-temps, le minuteur
+  est annulé et aucune notification « reconnecté » parasite n'est émise.
+  Le passage à `'offline'`, lui, reste immédiat (information de coupure
+  jamais retardée). Rien de symétrique côté session expirée : ce
+  événement passe par le canal `setOnForcedLogout` existant, inchangé.
+- **Non-duplication (point d'attention explicite du cadrage)** :
+  `checkConnectivity()` ne réimplémente AUCUNE logique de refresh —
+  `apiReadModules()` traverse le flux d'auth réactif déjà en place tel
+  quel ; si le token est expirable, `getValidAuthToken()` le rafraîchit
+  silencieusement comme pour n'importe quel autre appel ; si le
+  `refresh_token` est lui-même rejeté, `forceLogout()` (inchangé) prend
+  le relais et déclenche `onForcedLogout` (branché dans `App.tsx`,
+  §6.25) — le polling se contente d'observer le résultat (succès/échec)
+  pour mettre à jour l'état de connexion exposé, jamais un second chemin
+  de refresh/déconnexion.
+
+**`frontend/src/App.tsx`** — câblage :
+- `useState<ConnectionState>(getConnectionState)` + `useEffect` qui
+  s'abonne via `subscribeConnectionState` : met à jour ce state local et
+  déclenche un `addToast` (`useToast()`, socle Mark13 action 9, §6.28 —
+  réutilisé tel quel, pas de nouveau socle Toast) — `'error'` « Connexion
+  perdue. » / `'success'` « Connexion rétablie. ».
+- Un second `useEffect` démarre `checkConnectivity()` au montage puis un
+  `setInterval(checkConnectivity, 60_000)` (60s — marge large sous les 30
+  min d'`accessTokenLifespan` Keycloak, `keycloak/miami-vice-realm.json:7`),
+  et ajoute des listeners `window.addEventListener('online'|'offline', …)`
+  + `document.addEventListener('visibilitychange', …)` (ce dernier ne
+  déclenche un check que si `document.visibilityState === 'visible'`,
+  retour d'onglet) qui appellent `checkConnectivity()` immédiatement,
+  sans attendre le prochain tick de polling.
+- Le callback `setOnForcedLogout(...)` existant (§6.25) appelle désormais
+  en plus `addToast('error', 'Session expirée, veuillez vous
+  reconnecter.')` — seul ajout à ce callback, le comportement de
+  redémontage de l'écran de connexion est inchangé.
+- `connectionState` est transmis en prop à `<Navbar>` (nouvelle prop
+  `connectionState: ConnectionState`).
+
+**`frontend/src/components/Navbar.tsx`** — indicateur permanent (choix
+de placement tranché en démarche interactive, pas Sidebar) : un `<span
+className="navbar-connection-indicator">` en fin de bandeau (`margin-left:
+auto`), toujours monté, affichant « Connecté »/« Hors ligne » + un point
+coloré (`--color-success`/`--color-danger`, `frontend/src/styles.css`).
+
+**Choix/arbitrages faits par le worker (à challenger si besoin)** :
+- Ping de connectivité réutilise `apiReadModules()` plutôt qu'un nouvel
+  endpoint `/api/ping` dédié — aucun endpoint de health/ping léger
+  authentifié n'existait déjà (`routes_overview.py` n'expose que des
+  pings de vivacité vers Prometheus, non pertinents ici) ; réutiliser une
+  route déjà authentifiée évite d'ajouter de la surface d'API pour un
+  simple ping, au prix d'un payload un peu plus lourd qu'un ping vide
+  (jugé négligeable à 60s d'intervalle).
+- Anti-rebond limité à la transition `offline → online` (2s) : le sens
+  inverse (passage à `offline`) reste notifié immédiatement, jugé plus
+  important à signaler sans délai qu'à protéger contre un flapping.
+
+**Fichiers** : `frontend/src/api.ts` (`ConnectionState`,
+`getConnectionState`, `subscribeConnectionState`, `checkConnectivity`),
+`frontend/src/App.tsx`, `frontend/src/components/Navbar.tsx`,
+`frontend/src/styles.css` (`.navbar-connection-indicator*`).
+
+Détail complet et suivi : `plan-mark17.md` action 2.

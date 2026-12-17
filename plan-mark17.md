@@ -297,10 +297,20 @@
 - **Fichiers** : `frontend/src/api.ts` (polling, détection), `frontend/
   src/App.tsx` (état de connexion partagé), `frontend/src/components/
   Navbar.tsx` (indicateur permanent).
-- **Statut** : 🔄 en cours — itération 2, correctifs en application
-  (revue croisée du 2026-12-17 : double toast/faux hors-ligne sur
-  expiration de session, faux hors-ligne sur erreur HTTP applicative,
-  dédup toast, mutex checkConnectivity).
+- **Statut** : ✅ fait — implémenté en 2 itérations : 1re passe
+  (polling 60s + listeners navigateur + toast/indicateur Navbar + ping
+  via `apiReadModules`), correctifs 2e itération (classe `HttpError`
+  pour distinguer erreur réseau réelle d'erreur HTTP applicative, évite
+  double toast/faux hors-ligne sur session expirée et sur 500/403/404 ;
+  mutex `checkConnectivityInFlight` contre appels concurrents).
+  Testeur-global vert (`npx tsc --noEmit` confirmé propre, vérifié par
+  l'orchestrateur via `docker compose exec node-tools`). **Limite
+  connue/dette assumée, hors périmètre du cadrage, pas à corriger** : un
+  502 renvoyé via le proxy Vite en dev si le backend tombe, ou une panne
+  Keycloak isolée (refresh impossible mais backend lui-même joignable),
+  ne déclenchent plus aucun signal visuel (ni toast ni indicateur) —
+  accepté car le cadrage ne couvrait que « expiration de session ET
+  perte réseau », pas « panne backend »/« panne Keycloak isolée ».
 
 ## 3. Remplacer Spec Kit par OpenSpec (convention projet)
 

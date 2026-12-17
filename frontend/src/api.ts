@@ -76,6 +76,105 @@ function forceLogout(): void {
   onForcedLogout?.();
 }
 
+// État de connexion exposé (plan-mark17.md action 2) : pub-sub minimal, même
+// esprit que onForcedLogout ci-dessus mais multi-abonné (App.tsx ET
+// Navbar.tsx consomment l'état). 'online' par défaut pour ne jamais afficher
+// un faux "hors ligne" avant le premier check. N'émet un événement QUE sur
+// changement réel (pas de rappel sur chaque poll si l'état est stable) -
+// évite tout spam de notification côté abonnés.
+export type ConnectionState = 'online' | 'offline';
+
+let connectionState: ConnectionState = 'online';
+const connectionListeners = new Set<(state: ConnectionState) => void>();
+
+export function getConnectionState(): ConnectionState {
+  return connectionState;
+}
+
+export function subscribeConnectionState(cb: (state: ConnectionState) => void): () => void {
+  connectionListeners.add(cb);
+  return () => {
+    connectionListeners.delete(cb);
+  };
+}
+
+function setConnectionState(next: ConnectionState): void {
+  if (connectionState === next) return;
+  connectionState = next;
+  connectionListeners.forEach((cb) => cb(next));
+}
+
+// Anti-rebond de la transition offline -> online (plan-mark17.md action 2,
+// point d'attention "éviter le spam si l'état oscille") : un retour en ligne
+// n'est confirmé qu'après RECONNECT_CONFIRM_MS sans nouvel échec détecté -
+// si un check/evenement repasse hors-ligne entre-temps, le minuteur est
+// annulé et aucun aller-retour "reconnecté" n'est émis. Le passage hors-ligne
+// lui-même reste immédiat (l'utilisateur doit être informé sans délai d'une
+// coupure réelle).
+const RECONNECT_CONFIRM_MS = 2_000;
+let pendingOnlineTimer: ReturnType<typeof setTimeout> | null = null;
+
+function reportConnectivity(ok: boolean): void {
+  if (!ok) {
+    if (pendingOnlineTimer) {
+      clearTimeout(pendingOnlineTimer);
+      pendingOnlineTimer = null;
+    }
+    setConnectionState('offline');
+    return;
+  }
+  if (connectionState === 'online' || pendingOnlineTimer) return;
+  pendingOnlineTimer = setTimeout(() => {
+    pendingOnlineTimer = null;
+    setConnectionState('online');
+  }, RECONNECT_CONFIRM_MS);
+}
+
+// Ping de connectivité (plan-mark17.md action 2) : réutilise apiReadModules
+// (route déjà existante, légère), lui-même passé par fetchJson ->
+// authorizedFetch -> getValidAuthToken - le refresh silencieux de token et la
+// déconnexion forcée déjà en place s'appliquent donc tels quels ici, cette
+// fonction se contente d'OBSERVER le résultat pour exposer un état de
+// connexion, aucune logique de refresh dupliquée. navigator.onLine est
+// vérifié en amont pour éviter un aller-retour réseau inutile quand le
+// navigateur sait déjà qu'il est hors ligne.
+//
+// Correctifs itération 2 (revue croisée 2026-12-17) :
+// - Seul un échec RÉSEAU réel (fetch() qui rejette - DNS, timeout, coupure)
+//   fait passer `connectionState` à 'offline'. Une réponse HTTP reçue mais en
+//   erreur (`HttpError` ci-dessous, levée par fetchJson pour tout !res.ok -
+//   401/403/404/5xx) est une erreur APPLICATIVE, jamais une coupure réseau :
+//   elle ne doit jamais toucher `connectionState` (point 2 de la revue).
+// - Ceci résout aussi le double toast/faux "hors ligne" sur expiration de
+//   session (point 1) : un 401 consécutif à `forceLogout()` déjà déclenché
+//   par `getValidAuthToken` (plus de Bearer attaché, ou refresh_token rejeté)
+//   est un `HttpError`, donc ignoré ici sans appeler `reportConnectivity`
+//   une seconde fois - le seul toast affiché reste celui de
+//   `onForcedLogout` (App.tsx).
+// - Verrou anti-concurrence (point 4) : `setInterval` (60s) et les listeners
+//   `online`/`offline`/`visibilitychange` peuvent se chevaucher ; un appel
+//   déjà en vol fait sauter silencieusement tout déclenchement concurrent
+//   plutôt que de dupliquer l'appel réseau.
+let checkConnectivityInFlight = false;
+
+export async function checkConnectivity(): Promise<void> {
+  if (!getAuthToken()) return;
+  if (checkConnectivityInFlight) return;
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    reportConnectivity(false);
+    return;
+  }
+  checkConnectivityInFlight = true;
+  try {
+    await apiReadModules();
+    reportConnectivity(true);
+  } catch (err) {
+    if (!(err instanceof HttpError)) reportConnectivity(false);
+  } finally {
+    checkConnectivityInFlight = false;
+  }
+}
+
 function isExpiredOrExpiringSoon(token: string): boolean {
   const payload = decodeJwtPayload(token);
   const exp = payload && typeof payload.exp === 'number' ? payload.exp : null;
@@ -133,6 +232,18 @@ async function authorizedFetch(url: string, init?: RequestInit): Promise<Respons
   return retryRes;
 }
 
+// Erreur HTTP applicative (réponse reçue, status en erreur) - distincte d'un
+// échec réseau réel (fetch() qui rejette) pour checkConnectivity ci-dessus
+// (plan-mark17.md action 2, correctif itération 2, points 1/2) : un
+// 401/403/404/5xx n'est jamais une coupure réseau.
+class HttpError extends Error {
+  status: number;
+  constructor(status: number, body: string) {
+    super(`${status}: ${body}`);
+    this.status = status;
+  }
+}
+
 // Attache systématiquement l'en-tête Authorization: Bearer <token> (depuis
 // le localStorage) quand un token est présent, y compris pour les routes de
 // lecture. Depuis plan-mark8.md action 1 (liste noire côté backend), toutes
@@ -143,7 +254,7 @@ async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await authorizedFetch(url, init);
   if (!res.ok) {
     const body = await res.text();
-    throw new Error(`${res.status}: ${body}`);
+    throw new HttpError(res.status, body);
   }
   return res.json();
 }

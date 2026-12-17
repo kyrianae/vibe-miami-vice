@@ -153,6 +153,34 @@ body {
   color: var(--color-text-muted);
 }
 
+/* Indicateur permanent de connexion (plan-mark17.md action 2) : état
+   session + réseau exposé par api.ts, consommé ici via App.tsx. Placé en
+   fin de Navbar (après la recherche), toujours visible - pas d'overlay. */
+.navbar-connection-indicator {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--color-text-muted);
+  margin-left: auto;
+  white-space: nowrap;
+}
+
+.navbar-connection-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--color-success);
+}
+
+.navbar-connection-indicator-offline .navbar-connection-dot {
+  background: var(--color-danger);
+}
+
+.navbar-connection-indicator-offline {
+  color: var(--color-danger);
+}
+
 /* Correctif de régression (2026-12-15) : `.navbar` porte `overflow-y:
    hidden` (plan-mark12.md action 7) qui clippait ce dropdown en
    `position: absolute`. Rendu désormais via `createPortal` vers

@@ -44,7 +44,7 @@
 // `inputRef`.
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { apiReadClasses, apiReadObject, apiSearch } from '../api';
+import { apiReadClasses, apiReadObject, apiSearch, type ConnectionState } from '../api';
 import type { ClassInfo, ObjectDetail, ObjectSummary } from '../types';
 
 const MAX_RESULTS = 10;
@@ -53,6 +53,10 @@ const DEBOUNCE_MS = 250;
 interface NavbarProps {
   workingTenant: string | null;
   onSelectSearchResult: (obj: ObjectSummary) => void;
+  // Indicateur permanent de connexion (plan-mark17.md action 2) : état
+  // centralisé dans api.ts/App.tsx, affiché ici (pas Sidebar.tsx, décision
+  // actée en démarche interactive).
+  connectionState: ConnectionState;
 }
 
 interface SearchResult {
@@ -83,7 +87,7 @@ function resolveDisplayName(detail: ObjectDetail, classes: ClassInfo[]): string 
   return parts.length > 0 ? parts.join(' ') : `${detail.class} #${detail.id}`;
 }
 
-export default function Navbar({ workingTenant, onSelectSearchResult }: NavbarProps) {
+export default function Navbar({ workingTenant, onSelectSearchResult, connectionState }: NavbarProps) {
   const [query, setQuery] = useState('');
   const [debouncedQuery, setDebouncedQuery] = useState('');
   const [classes, setClasses] = useState<ClassInfo[]>([]);
@@ -242,6 +246,13 @@ export default function Navbar({ workingTenant, onSelectSearchResult }: NavbarPr
           document.body,
         )}
       </div>
+      <span
+        className={`navbar-connection-indicator navbar-connection-indicator-${connectionState}`}
+        title={connectionState === 'online' ? 'Connexion active' : 'Connexion perdue'}
+      >
+        <span className="navbar-connection-dot" aria-hidden="true" />
+        {connectionState === 'online' ? 'Connecté' : 'Hors ligne'}
+      </span>
     </nav>
   );
 }

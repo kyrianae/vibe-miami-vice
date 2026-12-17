@@ -9,7 +9,17 @@ import NavigationPage from './pages/NavigationPage';
 import DiagramPage from './pages/DiagramPage';
 import DashboardPage from './pages/DashboardPage';
 import OverviewPage from './pages/OverviewPage';
-import { getValidAuthToken, setOnForcedLogout, setWorkingTenant as setWorkingTenantInApi, WORKING_TENANT_DEFAULT_SENTINEL } from './api';
+import {
+  getValidAuthToken,
+  setOnForcedLogout,
+  setWorkingTenant as setWorkingTenantInApi,
+  WORKING_TENANT_DEFAULT_SENTINEL,
+  checkConnectivity,
+  getConnectionState,
+  subscribeConnectionState,
+  type ConnectionState,
+} from './api';
+import { useToast } from './components/ToastProvider';
 import { getAuthInfo, type AuthInfo } from './auth';
 import type { ViewMode, CardsPerRow, Page, Theme, TunnelAxis, ObjectSummary } from './types';
 import { parseStringSetParam, parseNumberSetParam, setOrDeleteParam, setOrDeleteSetParam, parseColState, serializeColState, type ColumnSortState, type ColumnFiltersState } from './urlState';
@@ -206,6 +216,12 @@ export default function App() {
   // le même AuthInfo par défaut (fail-closed, getAuthInfo), donc authInfo ne
   // suffit pas à décider si l'app doit se monter.
   const [authenticated, setAuthenticated] = useState<boolean | null>(null);
+  // État de connexion (session + réseau), plan-mark17.md action 2 : partagé
+  // via api.ts (connectionState/subscribeConnectionState), affiché en
+  // permanence dans Navbar.tsx. Initialisé depuis getConnectionState() pour
+  // éviter un flash "hors ligne" alors que l'état réel n'a pas encore changé.
+  const [connectionState, setConnectionStateLocal] = useState<ConnectionState>(getConnectionState);
+  const { addToast } = useToast();
   // Tenant de travail : l'URL (`tenant`) encode une INTENTION d'affichage
   // (plan-mark13.md action 7, tranché 2026-12-10) - un destinataire ouvrant
   // un lien pointant vers un tenant hors de son périmètre RBAC n'obtient
@@ -322,8 +338,45 @@ export default function App() {
     setOnForcedLogout(() => {
       setAuthenticated(false);
       setAuthInfo(getAuthInfo(null));
+      addToast('error', 'Session expirée, veuillez vous reconnecter.');
     });
     return () => setOnForcedLogout(null);
+  }, [addToast]);
+
+  // Indicateur de connexion permanent + Toast de changement d'état
+  // (plan-mark17.md action 2) : s'abonne à l'état centralisé dans api.ts,
+  // ne notifie QUE sur un changement réel (déjà garanti par
+  // setConnectionState côté api.ts, pas de re-filtrage ici).
+  useEffect(() => {
+    return subscribeConnectionState((next) => {
+      setConnectionStateLocal(next);
+      if (next === 'offline') addToast('error', 'Connexion perdue.');
+      else addToast('success', 'Connexion rétablie.');
+    });
+  }, [addToast]);
+
+  // Détection proactive (plan-mark17.md action 2) : polling 60s EN PLUS
+  // d'une réaction immédiate aux événements navigateur `online`/`offline`
+  // et `visibilitychange` (retour d'onglet) - ne jamais attendre le
+  // prochain tick de polling pour ces événements. `checkConnectivity`
+  // réutilise le flux d'auth réactif existant (getValidAuthToken via
+  // apiReadModules), aucune logique de refresh dupliquée ici.
+  useEffect(() => {
+    checkConnectivity();
+    const interval = setInterval(checkConnectivity, 60_000);
+    const onNetworkEvent = () => checkConnectivity();
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') checkConnectivity();
+    };
+    window.addEventListener('online', onNetworkEvent);
+    window.addEventListener('offline', onNetworkEvent);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener('online', onNetworkEvent);
+      window.removeEventListener('offline', onNetworkEvent);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
   }, []);
 
   // Persistance localStorage (plan-mark3.md action 14, point 2) : écrite à
@@ -488,7 +541,11 @@ export default function App() {
 
   return (
     <>
-      <Navbar workingTenant={workingTenant} onSelectSearchResult={handleSearchSelectObject} />
+      <Navbar
+        workingTenant={workingTenant}
+        onSelectSearchResult={handleSearchSelectObject}
+        connectionState={connectionState}
+      />
       <div className="layout">
         {/* Sidebar toujours montée (plan-mark13.md action 11) : le rail
             d'icônes est désormais le point d'entrée de navigation entre les
