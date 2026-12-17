@@ -297,8 +297,10 @@
 - **Fichiers** : `frontend/src/api.ts` (polling, détection), `frontend/
   src/App.tsx` (état de connexion partagé), `frontend/src/components/
   Navbar.tsx` (indicateur permanent).
-- **Statut** : 🔲 à faire — démarche interactive close, prêt pour
-  dispatch.
+- **Statut** : 🔄 en cours — itération 2, correctifs en application
+  (revue croisée du 2026-12-17 : double toast/faux hors-ligne sur
+  expiration de session, faux hors-ligne sur erreur HTTP applicative,
+  dédup toast, mutex checkConnectivity).
 
 ## 3. Remplacer Spec Kit par OpenSpec (convention projet)
 
@@ -669,4 +671,36 @@
 - **Statut** : ✅ fait — 3 occurrences de `http://localhost:3000/...`
   trouvées dans ce même fichier (pas seulement celle qui avait échoué),
   toutes remplacées par des chemins relatifs cohérents avec `baseURL`.
+
+## 11. Bug : changement de tenant ne rafraîchit pas Navigation/Diagramme
+
+> Signalé par l'utilisateur (2026-12-17) : « le changement de tenant ne
+> refresh le contenu de l'affichage, il faut faire F5 » — confirmé sur
+> Navigation ET Diagramme (pas Dashboard/Overview, pas testé partout).
+
+- **Existant (confirmé par lecture de code, investigation partielle)** :
+  `NavigationPage.tsx:404-409` et `DiagramPage.tsx:318-339` ont bien
+  `workingTenant` dans la chaîne de dépendances de leur effet de
+  chargement principal (`loadObjects` dépend de `workingTenant`,
+  `}, [workingTenant, addToast])`) — la mécanique de base semble
+  correcte à première lecture, la cause exacte reste à confirmer en
+  reproduisant réellement (navigateur ou Playwright) plutôt qu'en
+  pure lecture de code. Pistes à vérifier en priorité : `apiReadClasses()`
+  est-elle elle-même sensible au tenant (RBAC peut filtrer les classes
+  visibles par tenant-admin) alors que son appel ne dépend QUE de
+  `loadObjects`/`addToast`, pas directement de `workingTenant` — un
+  changement de tenant pourrait ne pas re-filtrer `classes` même si
+  `objects` se recharge correctement ; état mémorisé (groupes dépliés,
+  sélection) qui masquerait un rechargement réel sans le rendre visible
+  à l'écran ; ou tout autre point non identifié avant reproduction
+  réelle.
+- **Correctif** : à diagnostiquer puis corriger après reproduction
+  réelle (pas seulement par lecture de code).
+- **Effort** : indéterminé avant diagnostic confirmé.
+- **Fichiers** : `frontend/src/pages/NavigationPage.tsx`,
+  `frontend/src/pages/DiagramPage.tsx`, possiblement
+  `frontend/src/api.ts` (`apiReadClasses`).
+- **Statut** : 🔄 en cours — dispatché 2026-12-17 (cycle parallèle au
+  thread de vérification de connexion, action 2 — fichiers
+  volontairement disjoints pour éviter tout conflit).
 
